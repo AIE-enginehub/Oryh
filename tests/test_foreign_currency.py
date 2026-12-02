@@ -233,3 +233,187 @@ def test_settled_foreign_side_leaves_the_exchange_and_who_may_read(book) -> None
                      who=who).status_code == 403
     member = invite_member(b["c"], b["admin"], "member", [], email="m@harbour.example", employee="Member")
     assert b["call"]("GET", "exchange-rates", who={"X-API-Key": member["X-API-Key"]}).status_code == 403
+
+
+# --- phase 2: realised differences ---------------------------------------------------------------
+
+
+def _documents(b) -> dict:
+    """A clerk, a vendor, a USD payable and an expense account for the settlement tests."""
+    clerk = b["ok"](b["call"]("POST", "employees", {"name": "Clerk"}))["id"]
+    vendor = b["ok"](b["call"]("POST", "vendors", {"name": "Shenzhen Parts"}))["id"]
+    for code, kind, extra in (("2202", "liability", {"currency": "USD", "subledger": "vendor"}),
+                              ("6603", "expense", {}), ("1405", "asset", {})):
+        b["accounts"][code] = b["ok"](b["call"]("POST", "ledger-accounts", {
+            "account_code": code, "name": f"Account {code}", "account_type": kind, **extra}))["id"]
+    return {"clerk": clerk, "vendor": vendor}
+
+
+def _settle(b, payment_id: str, target: str, amount: float, kind: str = "invoice") -> str:
+    result = b["ok"](b["call"]("POST", f"payments/{payment_id}/apply", {"lines": [
+        {"applied_to_type": kind, "applied_to_id": target, "amount_applied": amount}]}), 200)
+    return result["applications"][0]["id"]
+
+
+def _foreign_line(account: str, side: str, usd: float, at: float, **party) -> dict:
+    return {"ledger_account_id": account, side: round(usd * at, 2), "currency": "USD", "foreign_amount": usd,
+            "exchange_rate": at, **party}
+
+
+def test_a_settlement_at_another_rate_leaves_a_realised_difference(book) -> None:
+    b = book
+    a = b["accounts"]
+    d = _documents(b)
+    invoice = b["ok"](b["call"]("POST", "invoices", {
+        "direction": "sales", "employee_id": d["clerk"], "customer_id": b["customer"], "title": "goods",
+        "invoice_date": "2026-06-10", "status": "issued", "total_amount": 1000, "currency": "USD"}))
+    b["entry"]("2026-06-10", [_foreign_line(a["1122"], "debit", 1000, 7.8, customer_id=b["customer"]),
+                              {"ledger_account_id": a["6001"], "credit": 7800}],
+               source_type="invoice", source_id=invoice["id"], source_event="issued")
+    payment = b["ok"](b["call"]("POST", "payments", {
+        "direction": "inbound", "employee_id": d["clerk"], "customer_id": b["customer"], "amount": 600,
+        "currency": "USD", "payment_date": "2026-07-10", "status": "paid"}))
+    application = _settle(b, payment["id"], invoice["id"], 600)
+
+    early = b["read"]("fx-settlements", date_from="2026-07-01", date_to="2026-07-31")
+    assert early["rows"] == [] and "payment" in early["unresolved"][0]["reason"], \
+        "a settlement the book has no rate for is unresolved, never assumed"
+    b["entry"]("2026-07-10", [_foreign_line(a["1012"], "debit", 600, 7.79),
+                              _foreign_line(a["1122"], "credit", 600, 7.79, customer_id=b["customer"])],
+               source_type="payment", source_id=payment["id"], source_event="received")
+    s = b["read"]("fx-settlements", date_from="2026-07-01", date_to="2026-07-31")
+    row = s["rows"][0]
+    assert (row["payment_application_id"], row["target_no"], row["amount"]) == (application, invoice["invoice_no"],
+                                                                                 600.0)
+    assert (row["booked_rate"], row["settled_rate"], row["difference"], row["effect"]) == (7.8, 7.79, -6.0, "loss")
+    assert row["customer_id"] == b["customer"] and row["posted_entry_no"] is None
+    assert s["totals"] == {"gains": 0.0, "losses": 6.0, "net": -6.0, "unposted": -6.0}
+    assert b["read"]("fx-settlements", date_from="2026-06-01", date_to="2026-06-30")["rows"] == [], \
+        "by the payment's date"
+
+    # the agent posts it against the settlement; the read then names the entry
+    b["entry"]("2026-07-10", [
+        {"ledger_account_id": a["1122"], "credit": 6, "currency": "USD", "foreign_amount": 0, "exchange_rate": 7.79,
+         "customer_id": b["customer"]},
+        {"ledger_account_id": a["6061"], "debit": 6}],
+        source_type="payment_application", source_id=application, source_event="fx_settled")
+    s = b["read"]("fx-settlements", date_from="2026-07-01", date_to="2026-07-31")
+    assert s["rows"][0]["posted_entry_no"] and s["totals"]["unposted"] == 0.0
+
+    # what is left open is revalued from where the book now stands
+    r = b["read"]("fx-revaluation", as_of="2026-07-31", rates="USD:7.79")
+    receivable = next(x for x in r["rows"] if x["account_code"] == "1122")
+    assert (receivable["foreign_balance"], receivable["book_balance"], receivable["difference"]) == (
+        400.0, 3120.0, -4.0)
+
+
+def test_a_payable_settled_dearer_is_a_loss_and_home_currency_is_skipped(book) -> None:
+    b = book
+    a = b["accounts"]
+    d = _documents(b)
+    bill = b["ok"](b["call"]("POST", "invoices", {
+        "direction": "purchase", "employee_id": d["clerk"], "vendor_id": d["vendor"], "title": "parts",
+        "invoice_date": "2026-06-10", "status": "issued", "total_amount": 100, "currency": "USD"}))
+    b["entry"]("2026-06-10", [{"ledger_account_id": a["1405"], "debit": 780},
+                              _foreign_line(a["2202"], "credit", 100, 7.8, vendor_id=d["vendor"])],
+               source_type="invoice", source_id=bill["id"], source_event="received")
+    paid = b["ok"](b["call"]("POST", "payments", {
+        "direction": "outbound", "employee_id": d["clerk"], "vendor_id": d["vendor"], "amount": 100,
+        "currency": "USD", "payment_date": "2026-07-05", "status": "paid"}))
+    application = _settle(b, paid["id"], bill["id"], 100)
+    # this time the settlement's own entry states the rate
+    b["entry"]("2026-07-05", [_foreign_line(a["2202"], "debit", 100, 7.9, vendor_id=d["vendor"]),
+                              _foreign_line(a["1012"], "credit", 100, 7.9)],
+               source_type="payment_application", source_id=application, source_event="settled")
+    home = b["ok"](b["call"]("POST", "invoices", {
+        "direction": "purchase", "employee_id": d["clerk"], "vendor_id": d["vendor"], "title": "local",
+        "invoice_date": "2026-06-10", "status": "issued", "total_amount": 50, "currency": "HKD"}))
+    hkd = b["ok"](b["call"]("POST", "payments", {
+        "direction": "outbound", "employee_id": d["clerk"], "vendor_id": d["vendor"], "amount": 50,
+        "currency": "HKD", "payment_date": "2026-07-05", "status": "paid"}))
+    _settle(b, hkd["id"], home["id"], 50)
+
+    s = b["read"]("fx-settlements", date_from="2026-07-01", date_to="2026-07-31")
+    assert len(s["rows"]) == 1 and s["unresolved"] == [], "a settlement in the book's own currency has no exchange"
+    row = s["rows"][0]
+    assert (row["booked_rate"], row["settled_rate"], row["difference"], row["effect"]) == (7.8, 7.9, -10.0, "loss")
+    assert row["vendor_id"] == d["vendor"] and row["settled_entry_no"]
+    assert b["call"]("GET", "fx-settlements", date_from="2026-07-31", date_to="2026-07-01").status_code == 422
+
+
+# --- phase 3: cross-currency settlement --------------------------------------------------------
+
+
+def test_an_hkd_payment_settles_a_usd_invoice_at_a_stated_rate(book) -> None:
+    b = book
+    a = b["accounts"]
+    d = _documents(b)
+    invoice = b["ok"](b["call"]("POST", "invoices", {
+        "direction": "sales", "employee_id": d["clerk"], "customer_id": b["customer"], "title": "goods",
+        "invoice_date": "2026-08-03", "status": "issued", "total_amount": 1000, "currency": "USD"}))
+    b["entry"]("2026-08-03", [_foreign_line(a["1122"], "debit", 1000, 7.8, customer_id=b["customer"]),
+                              {"ledger_account_id": a["6001"], "credit": 7800}],
+               source_type="invoice", source_id=invoice["id"], source_event="issued")
+    payment = b["ok"](b["call"]("POST", "payments", {
+        "direction": "inbound", "employee_id": d["clerk"], "customer_id": b["customer"], "amount": 8000,
+        "currency": "HKD", "payment_date": "2026-08-20", "status": "paid"}))
+    spot = b["rate"]("USD/HKD", "2026-08-20", 7.79)
+
+    def apply(**line):
+        return b["call"]("POST", f"payments/{payment['id']}/apply", {"lines": [
+            {"applied_to_type": "invoice", "applied_to_id": invoice["id"], **line}]})
+
+    no_rate = apply(amount_applied=7790)
+    assert no_rate.status_code == 409 and "target_amount" in no_rate.text and "never picks" in no_rate.text
+    wrong = apply(amount_applied=7790, target_amount=1001, exchange_rate=0.1283697)
+    assert wrong.status_code == 422 and "is 1000.00 USD, not 1001" in wrong.text
+    other_fact = b["rate"]("USD/HKD", "2026-08-19", 7.8)
+    disagrees = apply(amount_applied=7790, target_amount=1000, exchange_rate=0.1283697,
+                      exchange_rate_id=other_fact["id"])
+    assert disagrees.status_code == 422 and "cited rate gives 0.12820513" in disagrees.text
+    applied = b["ok"](apply(amount_applied=7790, target_amount=1000, exchange_rate=0.1283697,
+                            exchange_rate_id=spot["id"]), 200)
+    row = applied["applications"][0]
+    assert (row["amount_applied"], row["target_amount"], row["exchange_rate"]) == (7790.0, 1000.0, 0.1283697)
+    assert (applied["applied_amount"], applied["unapplied_amount"]) == (7790.0, 210.0), "the payment in HKD"
+    target = applied["targets"][0]
+    assert target["applied_amount"] == 1000.0, "the invoice in USD"
+
+    # neither side over-applied, each in its own currency
+    more = apply(amount_applied=200, target_amount=25.67, exchange_rate=0.1283697)
+    assert more.status_code == 409 and "over-applying this invoice" in more.text
+    cited = b["call"]("PATCH", f"exchange-rates/{spot['id']}", {"rate": 7.8})
+    assert cited.status_code == 409 and "settlement" in cited.text
+
+    # the realised difference reads the document's amount
+    b["entry"]("2026-08-20", [{"ledger_account_id": a["1002"], "debit": 7790},
+                              _foreign_line(a["1122"], "credit", 1000, 7.79, customer_id=b["customer"])],
+               source_type="payment", source_id=payment["id"], source_event="received")
+    s = b["read"]("fx-settlements", date_from="2026-08-01", date_to="2026-08-31")
+    realised = s["rows"][0]
+    assert (realised["amount"], realised["payment_currency"], realised["payment_amount"]) == (1000.0, "HKD", 7790.0)
+    assert (realised["difference"], realised["effect"]) == (-10.0, "loss")
+
+    # a counter-row undoes both sides exactly
+    undone = b["ok"](apply(amount_applied=-7790, target_amount=-1000, exchange_rate=0.1283697), 200)
+    assert undone["applied_amount"] == 0.0 and undone["targets"][0]["applied_amount"] == 0.0
+
+
+def test_same_currency_settlement_is_unchanged_and_says_so(book) -> None:
+    b = book
+    d = _documents(b)
+    invoice = b["ok"](b["call"]("POST", "invoices", {
+        "direction": "sales", "employee_id": d["clerk"], "customer_id": b["customer"], "title": "local",
+        "invoice_date": "2026-08-03", "status": "issued", "total_amount": 500, "currency": "HKD"}))
+    payment = b["ok"](b["call"]("POST", "payments", {
+        "direction": "inbound", "employee_id": d["clerk"], "customer_id": b["customer"], "amount": 500,
+        "currency": "HKD", "payment_date": "2026-08-20", "status": "paid"}))
+    line = {"applied_to_type": "invoice", "applied_to_id": invoice["id"], "amount_applied": 500}
+    stated = b["call"]("POST", f"payments/{payment['id']}/apply",
+                       {"lines": [{**line, "target_amount": 500, "exchange_rate": 1}]})
+    assert stated.status_code == 422 and "both in HKD" in stated.text
+    half = b["call"]("POST", f"payments/{payment['id']}/apply",
+                     {"lines": [{**line, "target_amount": 64.1}]})
+    assert half.status_code == 422, "target_amount and exchange_rate together"
+    plain = b["ok"](b["call"]("POST", f"payments/{payment['id']}/apply", {"lines": [line]}), 200)
+    assert plain["applications"][0]["target_amount"] is None and plain["targets"][0]["applied_amount"] == 500.0

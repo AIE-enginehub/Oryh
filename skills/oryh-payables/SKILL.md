@@ -248,9 +248,12 @@ POST /payments/{payment_id}/apply
   control; escalate it, never work around it by blanking the number.
 - Unit prices far from the vendor's history
   (`GET /supplier-products?vendor_id=` shows `last_price`) → show both and ask.
-- Over-applying, cross-currency, or an outbound payment aimed at a customer
-  invoice are all 409s that name the reason. Read them; do not retry the same
-  numbers.
+- Over-applying, a cross-currency payment without a stated rate, or an
+  outbound payment aimed at a customer invoice are all 409s that name the
+  reason. Read them; do not retry the same numbers. Paying a USD bill from an
+  HKD account: state `target_amount` (USD) and the bank's `exchange_rate`
+  (one HKD in USD) on the line, from the bank's advice — never a rate you
+  derived or remember.
 
 ## Settling from our account at the vendor
 

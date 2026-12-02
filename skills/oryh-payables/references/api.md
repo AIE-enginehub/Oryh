@@ -184,6 +184,11 @@ POST /payments/{payment_id}/apply
 }
 ```
 
+Across currencies (a USD bill paid from an HKD account), a line adds
+`target_amount` (USD, on the bill) and `exchange_rate` (one HKD in USD),
+optionally `exchange_rate_id`; they must multiply out to the cent, and each
+side is bounded in its own currency. Invoices and expense claims only.
+
 An expense claim is settled by ONE of two routes, and the workspace chooses:
 apply to the reimbursement invoice raised from it (as above), or apply to the
 claim itself with `"applied_to_type": "expense_claim"`. Not both — a 409 names

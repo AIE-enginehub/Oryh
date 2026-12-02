@@ -261,7 +261,8 @@ class _Applications:
         self.by_invoice: dict[str, Decimal] = defaultdict(lambda: ZERO)
         self.by_claim: dict[str, Decimal] = defaultdict(lambda: ZERO)
         for row, kind in rows:
-            amount = money(row.amount_applied)
+            # what it settled on the document, in the document's currency
+            amount = money(row.target_amount if row.target_amount is not None else row.amount_applied)
             if kind == "credit_note":
                 # a refund settles a credit note: cash running the other way,
                 # as its (negative) lines do

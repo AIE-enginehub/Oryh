@@ -77,7 +77,9 @@ def office():
                                                "items": [{"product_id": product, "quantity": 1, "unit_price": 10}]}, "quotation")
             ids["quotation_item"] = quote["items"][0]["id"]
             order = post("/sales-orders", {"employee_id": emp, "customer_id": customer, "title": mark,
-                                           "items": [{"product_id": product, "quantity": 1, "unit_price": 10}]}, "order")
+                                           "items": [{"product_id": product, "quantity": 1, "unit_price": 10,
+                                                      "attributions": [{"employee_id": emp, "share_ratio": 1,
+                                                                        "notes": mark}]}]}, "order")
             ids["order_item"] = order["items"][0]["id"]
             post("/leads", {"employee_id": emp, "contact_name": mark, "company_name": mark}, "lead")
             post("/opportunities", {"employee_id": emp, "customer_id": customer, "title": mark}, "opportunity")
@@ -139,6 +141,8 @@ def test_i_still_read_my_own(office) -> None:
             f"{path}: a row I may not read does not exist for me"
     lines = c.get("/api/v1/sales-order-items", headers=alice).json()["data"]
     assert [row["id"] for row in lines] == [ids["order_item"]], "lines follow their document"
+    attributions = c.get("/api/v1/sales-order-item-attributions", headers=alice).json()["data"]
+    assert [row["order_item_id"] for row in attributions] == [ids["order_item"]]
 
 
 def test_the_workspace_key_and_the_admin_read_everything(office) -> None:

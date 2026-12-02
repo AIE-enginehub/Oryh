@@ -32,6 +32,7 @@ from app.models import (
     PurchaseRequestItem,
     SalesOrder,
     SalesOrderItem,
+    SalesOrderItemAttribution,
     SalesQuotation,
     SalesQuotationItem,
     Todo,
@@ -39,6 +40,7 @@ from app.models import (
 from app.schemas import (
     PurchaseOrderItemRead,
     PurchaseRequestItemRead,
+    SalesOrderItemAttributionRow,
     SalesOrderItemRead,
     SalesQuotationItemRead,
 )
@@ -241,6 +243,124 @@ def dry_run_readback(db: Session, document, read_model, rows, row_model, key: st
     return {"data": data, "meta": {"validate_only": True, "written": False}}
 
 
+def replace_sales_order_item_attributions(
+    db: Session,
+    tenant_id: str,
+    item: SalesOrderItem,
+    rows,
+) -> list[SalesOrderItemAttribution]:
+    """Atomically validate and replace all live staff attributions on a sales
+    order item. Enforces employee existence, status/employee pairing,
+    per-employee and unattributed uniqueness, and total share_ratio <= 1."""
+    seen_employees: set[str] = set()
+    seen_unattributed = False
+    ratio_sum = 0.0
+    prepared: list[dict] = []
+    for raw_row in rows:
+        row = SalesOrderItemAttributionRow.model_validate(raw_row) if isinstance(raw_row, dict) else raw_row
+        attr_status = row.attribution_status or ("attributed" if row.employee_id else "unattributed")
+        if attr_status == "attributed":
+            if not row.employee_id:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="an attributed share requires employee_id",
+                )
+            if row.employee_id in seen_employees:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=f"duplicate attribution for employee_id {row.employee_id}",
+                )
+            get_scoped_or_404(db, Employee, tenant_id, row.employee_id)
+            seen_employees.add(row.employee_id)
+        else:
+            if row.employee_id is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="an unattributed share cannot specify employee_id",
+                )
+            if seen_unattributed:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="at most one unattributed share is allowed per order item",
+                )
+            seen_unattributed = True
+        ratio_sum += float(row.share_ratio)
+        if ratio_sum > 1.0001:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"attribution share_ratio total ({ratio_sum:.6f}) cannot exceed 1",
+            )
+        eligible = (attr_status == "attributed") if row.eligible_for_ranking is None else bool(row.eligible_for_ranking)
+        prepared.append({
+            "employee_id": row.employee_id,
+            "attribution_status": attr_status,
+            "share_ratio": row.share_ratio,
+            "share_amount": row.share_amount,
+            "eligible_for_ranking": eligible,
+            "role": row.role,
+            "notes": row.notes,
+            "metadata_jsonb": row.metadata,
+        })
+
+    now = datetime.now(timezone.utc)
+    existing = db.scalars(
+        select(SalesOrderItemAttribution).where(
+            SalesOrderItemAttribution.tenant_id == tenant_id,
+            SalesOrderItemAttribution.order_item_id == item.id,
+            SalesOrderItemAttribution.deleted_at.is_(None),
+        )
+    ).all()
+    for old in existing:
+        old.deleted_at = now
+    if existing:
+        db.flush()
+
+    created: list[SalesOrderItemAttribution] = []
+    for entry in prepared:
+        attr = SalesOrderItemAttribution(
+            tenant_id=tenant_id,
+            order_item_id=item.id,
+            **entry,
+        )
+        db.add(attr)
+        created.append(attr)
+    if created:
+        db.flush()
+    return created
+
+
+def validate_return_total_amount(order_kind: str | None, total_amount: float | None) -> None:
+    """Return documents carry non-positive header totals so net sums across
+    orders and returns subtract returns without sign-flipping by kind."""
+    if order_kind == "return" and total_amount is not None and total_amount > 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="return total_amount must be less than or equal to 0",
+        )
+
+
+def validate_order_item_sign(parent, quantity: float | None, amount: float | None) -> None:
+    """Enforce signed line rules on sales and purchase orders: quantity is
+    always non-zero, and return documents (order_kind='return') require
+    negative quantity and non-positive amount."""
+    if quantity is not None and quantity == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="quantity must be non-zero",
+        )
+    if getattr(parent, "order_kind", None) == "return":
+        if quantity is not None and quantity > 0:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="return items must have a negative quantity",
+            )
+        if amount is not None and amount > 0:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="return items must have a non-positive amount",
+            )
+
+
 def build_item(db: Session, actor: Actor, model, payload, *, parent=None):
     """One validated line, standalone or inline — the single set of rules for
     both paths; the inline path exists to save turns, not to skip checks.
@@ -254,7 +374,7 @@ def build_item(db: Session, actor: Actor, model, payload, *, parent=None):
     require_permission(actor, family.permission)
     if parent is None:
         parent_id = getattr(payload, family.parent_field)
-        _item_write_gate(db, actor, family, parent_id)
+        parent = _item_write_gate(db, actor, family, parent_id)
     else:
         named = getattr(payload, family.parent_field)
         if named and named != parent.id:
@@ -291,6 +411,11 @@ def build_item(db: Session, actor: Actor, model, payload, *, parent=None):
                 db, tenant_id, product_id, sku_id, currency=getattr(parent, "currency", None),
             )
         values["list_price_snapshot"] = list_price_snapshot
+    derived_amount = derive_line_amount(
+        payload.quantity, payload.unit_price, payload.amount,
+        is_gift=bool(values.get("is_gift")),
+    )
+    validate_order_item_sign(parent, payload.quantity, derived_amount)
     item = model(
         tenant_id=tenant_id,
         **{family.parent_field: parent_id},
@@ -301,8 +426,7 @@ def build_item(db: Session, actor: Actor, model, payload, *, parent=None):
         quantity=payload.quantity,
         unit=unit,
         unit_price=payload.unit_price,
-        amount=derive_line_amount(payload.quantity, payload.unit_price, payload.amount,
-                                  is_gift=bool(values.get("is_gift"))),
+        amount=derived_amount,
         attachment_id=payload.attachment_id,
         notes=payload.notes,
         custom_fields_jsonb=payload.custom_fields,
@@ -310,6 +434,8 @@ def build_item(db: Session, actor: Actor, model, payload, *, parent=None):
     )
     db.add(item)
     db.flush()
+    if model is SalesOrderItem and getattr(payload, "attributions", None):
+        replace_sales_order_item_attributions(db, tenant_id, item, payload.attributions)
     return item
 
 
@@ -441,6 +567,7 @@ def apply_item_updates(db: Session, actor: Actor, model, item, updates: dict) ->
         updates.pop("unit", None)
     if "custom_fields" in updates:
         item.custom_fields_jsonb = updates.pop("custom_fields")
+    pending_attributions = updates.pop("attributions", None) if model is SalesOrderItem else None
     # F-28: a stored amount is an override, and an override written for the
     # OLD price is stale the moment the price or quantity changes. Unless this
     # write sets amount itself, drop it so the line reads as price × quantity
@@ -453,6 +580,10 @@ def apply_item_updates(db: Session, actor: Actor, model, item, updates: dict) ->
         # one is recomputed (a gift line is 0)
         item.amount = derive_line_amount(
             item.quantity, item.unit_price, updates.get("amount"), is_gift=bool(getattr(item, "is_gift", False)))
+        parent = db.get(family.parent_model, getattr(item, family.parent_field))
+        validate_order_item_sign(parent, item.quantity, item.amount)
+    if pending_attributions is not None:
+        replace_sales_order_item_attributions(db, tenant_id, item, pending_attributions)
     record_line_audit(
         db, actor, family.parent_model, getattr(item, family.parent_field),
         item.id, "line_changed",

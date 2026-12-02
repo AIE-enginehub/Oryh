@@ -34,6 +34,7 @@ from app.api.points import router as points_router
 from app.api.parties import router as parties_router
 from app.api.crm import router as crm_router
 from app.api.shipments import router as shipments_router
+from app.api.transfers import router as transfers_router
 from app.api.sales import router as sales_router
 from app.api.skills import router as skills_router
 from app.api.treasury import router as treasury_router
@@ -136,6 +137,7 @@ app.include_router(geo_router, prefix=API_PREFIX)
 app.include_router(points_router, prefix=API_PREFIX)
 app.include_router(parties_router, prefix=API_PREFIX)
 app.include_router(shipments_router, prefix=API_PREFIX)
+app.include_router(transfers_router, prefix=API_PREFIX)
 app.include_router(treasury_router, prefix=API_PREFIX)
 app.include_router(workspace_router, prefix=API_PREFIX)
 app.include_router(auth_router, prefix=API_PREFIX)

@@ -39,6 +39,9 @@ from app.api.common import (
     apply_status_change,
     attachments_for_items,
     build_item,
+    employee_names,
+    replace_sales_order_item_attributions,
+    validate_return_total_amount,
     catalog_list_price,
     CENT,
     commit_or_conflict,
@@ -59,6 +62,7 @@ from app.api.common import (
     normalize_customer_context,
     order_billed_on_account,
     recheck_charged_document,
+    record_line_audit,
     register_attachment_source,
     requested_pagination,
     require_active_row,
@@ -84,6 +88,7 @@ from app.models import (
     SalesOrder,
     SalesOrderAdjustment,
     SalesOrderItem,
+    SalesOrderItemAttribution,
     SalesQuotation,
     Shipment,
     Store,
@@ -117,6 +122,7 @@ from app.schemas import (
     QuotationProductReferenceRead,
     QuotationSkuReferenceRead,
     QuoteDriftRead,
+    ReplaceSalesOrderItemAttributionsRequest,
     RestoreSalesOrderRequest,
     RestoreSalesQuotationRequest,
     ReviseSalesOrderRequest,
@@ -126,6 +132,8 @@ from app.schemas import (
     SalesOrderAdjustmentRead,
     SalesOrderDetailEnvelope,
     SalesOrderDetailRead,
+    SalesOrderItemAttributionListEnvelope,
+    SalesOrderItemAttributionRead,
     SalesOrderItemDetailRead,
     SalesOrderItemEnvelope,
     SalesOrderItemListEnvelope,
@@ -1012,7 +1020,8 @@ def create_sales_order(
 ):
     tenant_id = actor.tenant_id
     require_permission(actor, "order.submit_own")
-    get_scoped_or_404(db, Employee, tenant_id, payload.employee_id)
+    if payload.employee_id is not None:
+        get_scoped_or_404(db, Employee, tenant_id, payload.employee_id)
     enforce_member_employee(actor, payload.employee_id)
     if payload.order_kind == "return":
         # a return runs its own machine and reverses money rather than owing
@@ -1032,6 +1041,7 @@ def create_sales_order(
                     "is a payment document; leave billing_account_id off"
                 ),
             )
+        validate_return_total_amount(payload.order_kind, payload.total_amount)
     elif payload.original_order_id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -1240,6 +1250,8 @@ def update_sales_order(
                     "is a payment document"
                 ),
             )
+        if "total_amount" in updates:
+            validate_return_total_amount(order.order_kind, updates["total_amount"])
     if "status" in updates and updates["status"] != order.status:
         # flow advancement is the workflow admin's write: members submit via
         # POST .../submit — never a raw status patch (no self-approval)
@@ -1755,6 +1767,32 @@ def get_sales_order_detail(
             unit_price=float(line.unit_price) if line.unit_price is not None else None,
         ),
     )
+    item_ids = [item.id for item in items]
+    raw_attrs = (
+        db.scalars(
+            select(SalesOrderItemAttribution)
+            .where(
+                SalesOrderItemAttribution.tenant_id == tenant_id,
+                SalesOrderItemAttribution.order_item_id.in_(item_ids),
+                SalesOrderItemAttribution.deleted_at.is_(None),
+            )
+            .order_by(SalesOrderItemAttribution.created_at.asc(), SalesOrderItemAttribution.id.asc())
+        ).all()
+        if item_ids
+        else []
+    )
+    attr_emp_names = employee_names(db, tenant_id, (a.employee_id for a in raw_attrs))
+    attrs_by_line: dict[str, list[SalesOrderItemAttributionRead]] = {}
+    for a in raw_attrs:
+        attrs_by_line.setdefault(a.order_item_id, []).append(
+            SalesOrderItemAttributionRead(
+                **{
+                    **SalesOrderItemAttributionRead.model_validate(a).model_dump(),
+                    "order_id": order.id,
+                    "employee_name": attr_emp_names.get(a.employee_id),
+                }
+            )
+        )
     detail_items: list[SalesOrderItemDetailRead] = []
     for item in items:
         product, sku = resolve_item_refs(item, skus_by_id, products_by_id)
@@ -1786,6 +1824,7 @@ def get_sales_order_detail(
                 ),
                 sku_pending=sku_pending_flag(item, products_with_skus),
                 purchase_items=purchase_by_line.get(item.id, []),
+                attributions=attrs_by_line.get(item.id, []),
             )
         )
     effective_amounts = [quotation_item_effective_amount(item) for item in items]
@@ -1913,3 +1952,115 @@ def save_sales_order_lines(
     order is still editable (draft / returned) — a confirmed order's content
     is closed and this answers 409 like every other line write."""
     return save_document_lines(db, actor, SalesOrder, order_id, payload, validate_only=validate_only)
+
+
+def _render_attributions(
+    db: Session,
+    tenant_id: str,
+    rows: list[SalesOrderItemAttribution],
+    order_ids_by_item: dict[str, str],
+) -> list[dict]:
+    names = employee_names(db, tenant_id, (r.employee_id for r in rows))
+    rendered: list[dict] = []
+    for row in rows:
+        data = SalesOrderItemAttributionRead.model_validate(row).model_dump(by_alias=True)
+        data["order_id"] = order_ids_by_item.get(row.order_item_id)
+        data["employee_name"] = names.get(row.employee_id)
+        rendered.append(data)
+    return rendered
+
+
+@router.get(
+    "/sales-order-items/{item_id}/attributions",
+    response_model=SalesOrderItemAttributionListEnvelope,
+    response_model_exclude_unset=True,
+)
+def list_sales_order_item_attributions_for_item(
+    item_id: str,
+    tenant_id: Annotated[str, Depends(get_tenant_id)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    item = get_scoped_or_404(db, SalesOrderItem, tenant_id, item_id)
+    if item.deleted_at is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="sales order item not found")
+    rows = db.scalars(
+        select(SalesOrderItemAttribution)
+        .where(
+            SalesOrderItemAttribution.tenant_id == tenant_id,
+            SalesOrderItemAttribution.order_item_id == item.id,
+            SalesOrderItemAttribution.deleted_at.is_(None),
+        )
+        .order_by(SalesOrderItemAttribution.created_at.asc(), SalesOrderItemAttribution.id.asc())
+    ).all()
+    data = _render_attributions(db, tenant_id, list(rows), {item.id: item.order_id})
+    return envelope(data, total=len(data))
+
+
+@router.put(
+    "/sales-order-items/{item_id}/attributions",
+    response_model=SalesOrderItemAttributionListEnvelope,
+    response_model_exclude_unset=True,
+)
+def put_sales_order_item_attributions(
+    item_id: str,
+    payload: ReplaceSalesOrderItemAttributionsRequest,
+    actor: Annotated[Actor, Depends(get_actor)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    tenant_id = actor.tenant_id
+    require_permission(actor, "order.submit_own")
+    item = get_scoped_or_404(db, SalesOrderItem, tenant_id, item_id)
+    if item.deleted_at is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="sales order item not found")
+    order = get_active_document_or_404(db, SalesOrder, tenant_id, item.order_id)
+    enforce_member_employee(actor, order.employee_id)
+    created = replace_sales_order_item_attributions(db, tenant_id, item, payload.attributions)
+    record_line_audit(db, actor, SalesOrder, order.id, item.id, "attributions_replaced")
+    db.commit()
+    for row in created:
+        db.refresh(row)
+    data = _render_attributions(db, tenant_id, created, {item.id: item.order_id})
+    return envelope(data, total=len(data))
+
+
+@router.get(
+    "/sales-order-item-attributions",
+    response_model=SalesOrderItemAttributionListEnvelope,
+    response_model_exclude_unset=True,
+)
+def list_sales_order_item_attributions(
+    tenant_id: Annotated[str, Depends(get_tenant_id)],
+    db: Annotated[Session, Depends(get_db)],
+    order_id: str | None = None,
+    order_item_id: str | None = None,
+    employee_id: str | None = None,
+    attribution_status: str | None = None,
+    eligible_for_ranking: bool | None = None,
+):
+    stmt = (
+        select(SalesOrderItemAttribution, SalesOrderItem.order_id)
+        .join(SalesOrderItem, SalesOrderItemAttribution.order_item_id == SalesOrderItem.id)
+        .join(SalesOrder, SalesOrderItem.order_id == SalesOrder.id)
+        .where(
+            SalesOrderItemAttribution.tenant_id == tenant_id,
+            SalesOrderItemAttribution.deleted_at.is_(None),
+            SalesOrderItem.deleted_at.is_(None),
+            SalesOrder.deleted_at.is_(None),
+        )
+    )
+    if order_id is not None:
+        stmt = stmt.where(SalesOrderItem.order_id == order_id)
+    if order_item_id is not None:
+        stmt = stmt.where(SalesOrderItemAttribution.order_item_id == order_item_id)
+    if employee_id is not None:
+        stmt = stmt.where(SalesOrderItemAttribution.employee_id == employee_id)
+    if attribution_status is not None:
+        stmt = stmt.where(SalesOrderItemAttribution.attribution_status == attribution_status)
+    if eligible_for_ranking is not None:
+        stmt = stmt.where(SalesOrderItemAttribution.eligible_for_ranking.is_(eligible_for_ranking))
+    stmt = stmt.order_by(SalesOrderItemAttribution.created_at.asc(), SalesOrderItemAttribution.id.asc())
+    pairs = db.execute(scoped(db, stmt, SalesOrder)).all()
+    rows = [pair[0] for pair in pairs]
+    order_ids_by_item = {pair[0].order_item_id: pair[1] for pair in pairs}
+    data = _render_attributions(db, tenant_id, rows, order_ids_by_item)
+    return envelope(data, total=len(data))

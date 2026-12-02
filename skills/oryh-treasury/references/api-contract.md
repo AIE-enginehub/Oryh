@@ -383,7 +383,6 @@ Body:
 |---|---|---|---|
 | `amount` | number (≤9999999999.99) | required |  |
 | `direction` | `inbound` | `outbound` | required |  |
-| `employee_id` | string | required |  |
 | `attachment_id` | string | optional |  |
 | `bank_account` | string (≤200 chars) | optional |  |
 | `contract_id` | string | optional |  |
@@ -392,6 +391,7 @@ Body:
 | `currency` | string (≤3 chars) | optional |  |
 | `custom_fields` | object | optional |  |
 | `customer_id` | string | optional |  |
+| `employee_id` | string | optional |  |
 | `payee_employee_id` | string | optional |  |
 | `payment_date` | date | optional |  |
 | `payment_method` | string (pattern `^[a-z][a-z0-9_]{0,49}$`) | optional |  |
@@ -453,9 +453,12 @@ Body:
 | ↳ each `lines[]` item: | | | |
   | `amount_applied` | number (≥-9999999999.99, ≤9999999999.99) | required |  |
   | `applied_to_id` | string | required |  |
-  | `applied_to_type` | `invoice` | `expense_claim` | `billing_account` | `payment` | required |  |
+  | `applied_to_type` | `invoice` | `expense_claim` | `billing_account` | `payment` | `sales_order` | required |  |
+  | `exchange_rate` | number | optional |  |
+  | `exchange_rate_id` | string | optional |  |
   | `invoice_item_id` | string | optional |  |
   | `note` | string (≤500 chars) | optional |  |
+  | `target_amount` | number (≥-9999999999.99, ≤9999999999.99) | optional |  |
 | `idempotency_key` | string (≤64 chars) | optional |  |
 
 ## POST /payments/{payment_id}/restore

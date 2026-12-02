@@ -14,7 +14,7 @@ Three facts shape everything here:
   `outstanding_amount`, derived from the settlement ledger. A half-paid invoice does
   not get a special state, and you must never invent one.
 - **The server guards the money, not the process.** It refuses to let anything
-  be over-applied, to settle across currencies, or to apply an inbound payment
+  be over-applied, to settle across currencies at a rate nobody stated, or to apply an inbound payment
   to a supplier's bill. It does NOT gate settlement on either document's status —
   state names belong to the workspace, so which of them mean "collectable" is
   your judgment, read from the tenant's invoice machine
@@ -248,8 +248,17 @@ policy decision: confirm with the principal, never take it on your own reading.
   editable.
 - An invoice payments have settled cannot be deleted (409). Reverse the
   applications first.
-- Currency must match between a payment and what it settles. A 409 here is real:
-  cross-currency settlement needs a rate nobody has stated yet.
+- A payment in another currency than the invoice (an HKD receipt for a USD
+  invoice) settles it only at a rate you state from the bank's advice: on the
+  line, `amount_applied` in the payment's currency, `target_amount` in the
+  invoice's, and `exchange_rate` (one unit of the payment's currency in the
+  invoice's; cite `exchange_rate_id` when the rate is in the table). The
+  server checks they multiply out to the cent, and each side is bounded in
+  its own currency. Never work the rate out yourself from the two amounts
+  when the bank's advice states it; if nobody has the rate, ask. The 409
+  without them is real. The exchange difference is `oryh-ledger`'s
+  (`GET /fx-settlements`). Billing accounts and payment-to-payment netting
+  stay in one currency.
 
 ## Credit And Debit Notes
 

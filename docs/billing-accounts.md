@@ -197,7 +197,7 @@ the sign of the effect comes from the payment's direction instead.
 The server will not turn points into money. The rate is a business rule that
 belongs in the tenant's workflow definition, and a record layer that quietly
 applied one would be inventing policy — the same position that makes
-cross-currency settlement a 409 rather than a conversion.
+settling across currencies without a stated rate a 409 rather than a conversion.
 
 The same line holds for earning rules, tiers, birthday multipliers and which
 products earn at all. None of them are here.

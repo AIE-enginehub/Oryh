@@ -287,8 +287,10 @@ def test_the_side_doors_hold_what_the_front_door_refuses(shop) -> None:
     po_return = client.post("/api/v1/purchase-orders", headers=admin, json={
         "vendor_id": vendor, "employee_id": shop["employee"], "title": _ZH_TEXT['TEXT_F9EDC0E9EC47966F'],
         "order_kind": "return",
-        "items": [{"line_no": 1, "product_id": product, "quantity": 2, "unit_price": 5.0}],
+        "items": [{"line_no": 1, "product_id": product, "quantity": -2, "unit_price": 5.0}],
     }).json()["data"]
+    assert po_return["items"][0]["quantity"] == -2.0
+    assert po_return["items"][0]["amount"] == -10.0
     received = client.post(f"/api/v1/purchase-orders/{po_return['id']}/receive",
                            headers=admin,
                            json={"lines": [{"po_item_id": po_return["items"][0]["id"],
@@ -359,3 +361,155 @@ def test_a_platform_return_number_links_the_return_row(shop) -> None:
                        params={"source": "tmall", "external_no": "TMR-2026-88"},
                        headers=admin).json()["data"]
     assert [r["entity_id"] for r in found] == [ret["id"]]
+
+
+def test_sales_and_purchase_returns_require_negative_quantities_and_non_positive_totals(shop) -> None:
+    """Return documents carry negative line quantities and non-positive amounts
+    and totals on both sales and purchase orders, across create, PATCH, and
+    standalone line writes."""
+    client, admin = shop["client"], shop["admin"]
+    product = client.post(
+        "/api/v1/products",
+        json={"name": "Wool Coat", "product_code": "WC-01"},
+        headers=admin,
+    ).json()["data"]["id"]
+    vendor = client.post(
+        "/api/v1/vendors",
+        json={"name": "Fabric Mill"},
+        headers=admin,
+    ).json()["data"]["id"]
+
+    # Sales return: rejects positive quantity inline, positive unpriced amount, and positive total_amount
+    bad_qty = client.post("/api/v1/sales-orders", headers=admin, json={
+        "employee_id": shop["employee"], "customer_id": shop["customer"],
+        "title": "Bad return qty", "order_kind": "return",
+        "items": [{"line_no": 1, "product_id": product, "quantity": 1, "unit_price": 100.0}],
+    })
+    assert bad_qty.status_code == 422, bad_qty.text
+
+    bad_total = client.post("/api/v1/sales-orders", headers=admin, json={
+        "employee_id": shop["employee"], "customer_id": shop["customer"],
+        "title": "Bad return total", "order_kind": "return", "total_amount": 50.0,
+    })
+    assert bad_total.status_code == 422, bad_total.text
+
+    good_sr = client.post("/api/v1/sales-orders", headers=admin, json={
+        "employee_id": shop["employee"], "customer_id": shop["customer"],
+        "title": "Good sales return", "order_kind": "return", "total_amount": -200.0,
+        "items": [{"line_no": 1, "product_id": product, "quantity": -2, "unit_price": 100.0}],
+    })
+    assert good_sr.status_code == 201, good_sr.text
+    sr = good_sr.json()["data"]
+    assert sr["total_amount"] == -200.0
+    assert sr["items"][0]["quantity"] == -2.0
+    assert sr["items"][0]["amount"] == -200.0
+
+    # Standalone line create/PATCH and header PATCH enforce the same return rules
+    assert client.post("/api/v1/sales-order-items", headers=admin, json={
+        "order_id": sr["id"], "product_id": product, "quantity": 1, "unit_price": 100.0,
+    }).status_code == 422
+    assert client.post("/api/v1/sales-order-items", headers=admin, json={
+        "order_id": sr["id"], "product_name_snapshot": "Unpriced fee", "quantity": -1, "amount": 10.0,
+    }).status_code == 422
+    assert client.patch(
+        f"/api/v1/sales-order-items/{sr['items'][0]['id']}",
+        headers=admin,
+        json={"quantity": 2},
+    ).status_code == 422
+    assert client.patch(
+        f"/api/v1/sales-orders/{sr['id']}",
+        headers=admin,
+        json={"total_amount": 10.0},
+    ).status_code == 422
+
+    # Purchase return: identical rules
+    bad_pr_qty = client.post("/api/v1/purchase-orders", headers=admin, json={
+        "vendor_id": vendor, "employee_id": shop["employee"],
+        "title": "Bad purchase return qty", "order_kind": "return",
+        "items": [{"line_no": 1, "product_id": product, "quantity": 3, "unit_price": 40.0}],
+    })
+    assert bad_pr_qty.status_code == 422, bad_pr_qty.text
+
+    bad_pr_total = client.post("/api/v1/purchase-orders", headers=admin, json={
+        "vendor_id": vendor, "employee_id": shop["employee"],
+        "title": "Bad purchase return total", "order_kind": "return", "total_amount": 120.0,
+    })
+    assert bad_pr_total.status_code == 422, bad_pr_total.text
+
+    good_pr = client.post("/api/v1/purchase-orders", headers=admin, json={
+        "vendor_id": vendor, "employee_id": shop["employee"],
+        "title": "Good purchase return", "order_kind": "return", "total_amount": -120.0,
+        "items": [{"line_no": 1, "product_id": product, "quantity": -3, "unit_price": 40.0}],
+    })
+    assert good_pr.status_code == 201, good_pr.text
+    pr = good_pr.json()["data"]
+    assert pr["total_amount"] == -120.0
+    assert pr["items"][0]["quantity"] == -3.0
+    assert pr["items"][0]["amount"] == -120.0
+
+    assert client.post("/api/v1/purchase-order-items", headers=admin, json={
+        "po_id": pr["id"], "product_id": product, "quantity": 1, "unit_price": 40.0,
+    }).status_code == 422
+    assert client.patch(
+        f"/api/v1/purchase-order-items/{pr['items'][0]['id']}",
+        headers=admin,
+        json={"quantity": 1},
+    ).status_code == 422
+    assert client.patch(
+        f"/api/v1/purchase-orders/{pr['id']}",
+        headers=admin,
+        json={"total_amount": 10.0},
+    ).status_code == 422
+
+
+def test_orders_support_mixed_signed_lines_and_reject_zero_quantity(shop) -> None:
+    """Regular sales and purchase orders accept both positive and negative
+    quantities (e.g. mixed sale+return POS receipts) and signed totals, while
+    still refusing zero quantity."""
+    client, admin = shop["client"], shop["admin"]
+    product = client.post(
+        "/api/v1/products",
+        json={"name": "Silk Scarf", "product_code": "SS-01"},
+        headers=admin,
+    ).json()["data"]["id"]
+    vendor = client.post(
+        "/api/v1/vendors",
+        json={"name": "Silk Supplier"},
+        headers=admin,
+    ).json()["data"]["id"]
+
+    mixed_so = client.post("/api/v1/sales-orders", headers=admin, json={
+        "employee_id": shop["employee"], "customer_id": shop["customer"],
+        "title": "POS mixed receipt", "total_amount": -50.0,
+        "items": [
+            {"line_no": 1, "product_id": product, "quantity": 1, "unit_price": 100.0},
+            {"line_no": 2, "product_id": product, "quantity": -1, "unit_price": 150.0},
+        ],
+    })
+    assert mixed_so.status_code == 201, mixed_so.text
+    so = mixed_so.json()["data"]
+    assert so["total_amount"] == -50.0
+    assert [i["quantity"] for i in so["items"]] == [1.0, -1.0]
+    assert [i["amount"] for i in so["items"]] == [100.0, -150.0]
+
+    assert client.post("/api/v1/sales-order-items", headers=admin, json={
+        "order_id": so["id"], "product_id": product, "quantity": 0, "unit_price": 100.0,
+    }).status_code == 422
+
+    mixed_po = client.post("/api/v1/purchase-orders", headers=admin, json={
+        "vendor_id": vendor, "employee_id": shop["employee"],
+        "title": "Mixed PO adjustment", "total_amount": -20.0,
+        "items": [
+            {"line_no": 1, "product_id": product, "quantity": 2, "unit_price": 30.0},
+            {"line_no": 2, "product_id": product, "quantity": -2, "unit_price": 40.0},
+        ],
+    })
+    assert mixed_po.status_code == 201, mixed_po.text
+    po = mixed_po.json()["data"]
+    assert po["total_amount"] == -20.0
+    assert [i["quantity"] for i in po["items"]] == [2.0, -2.0]
+    assert [i["amount"] for i in po["items"]] == [60.0, -80.0]
+
+    assert client.post("/api/v1/purchase-order-items", headers=admin, json={
+        "po_id": po["id"], "product_id": product, "quantity": 0, "unit_price": 30.0,
+    }).status_code == 422

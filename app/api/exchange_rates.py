@@ -277,3 +277,29 @@ def get_fx_revaluation(
     if not rate_type and not stated:
         raise HTTPException(status_code=_422, detail="name a rate_type to look rates up, or state rates=CUR:rate")
     return envelope(rates.revaluation(db, actor.tenant_id, as_of or business_today(), rate_type, stated))
+
+
+@router.get("/fx-settlements")
+def get_fx_settlements(
+    actor: Annotated[Actor, Depends(get_actor)],
+    db: Annotated[Session, Depends(get_db)],
+    date_from: Annotated[date | None, Query(description="default: the first of date_to's month")] = None,
+    date_to: Annotated[date | None, Query(description="default: today")] = None,
+):
+    """The realised exchange difference on each settlement (payment
+    application) of an invoice or expense claim in a foreign currency, by
+    the payment's date: the rate the document was booked at (its posted
+    entry's party line) against the rate it was settled at (the settlement's
+    own entry, else the payment's), on the amount settled. `difference` > 0:
+    debit the party's account, a gain; < 0: credit it, a loss.
+    `posted_entry_no` names an entry already recording it (`source_type:
+    payment_application`, `source_event: fx_settled`, or a zero foreign
+    amount line on the settlement's entry). A settlement whose rates the
+    book does not state is under `unresolved` with the reason — never
+    assumed. Proposes only: the agent posts by the workspace's rule."""
+    _read(actor)
+    end = date_to or business_today()
+    start = date_from or end.replace(day=1)
+    if end < start:
+        raise HTTPException(status_code=_422, detail="date_to is before date_from")
+    return envelope(rates.settlements(db, actor.tenant_id, start, end))

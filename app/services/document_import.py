@@ -422,7 +422,7 @@ def bulk_import_documents(
                 f"adjustment pinned to line_no {', '.join(str(p) for p in unknown_pins)} "
                 "which this document does not have"
             )
-        if "employee_id" not in resolved:
+        if "employee_id" not in resolved and family not in ("sales_order", "purchase_order", "payment"):
             missing.append("employee_code or employee_id is required")
         if family == "purchase_order" and "vendor_id" not in resolved:
             missing.append("vendor_code or vendor_id is required")
@@ -458,9 +458,9 @@ def bulk_import_documents(
                 field for field in ("customer_id", "vendor_id", "payee_employee_id")
                 if resolved.get(field)
             ]
-            if len(named) != 1:
+            if len(named) > 1:
                 missing.append(
-                    "a payment names exactly one counterparty: customer_code, vendor_code "
+                    "a payment names at most one counterparty: customer_code, vendor_code "
                     "or payee_employee_code"
                 )
         # a line whose arithmetic is wrong (amount ≠ quantity × price) is this

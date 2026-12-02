@@ -47,6 +47,8 @@ from app.models import (
     Payment,
     PurchaseOrder,
     SalesOrder,
+    StockTransfer,
+    TransferRequest,
 )
 from app.schemas import (
     CreateExternalDocumentLinkRequest,
@@ -69,6 +71,8 @@ LINKABLE_DOCUMENTS: dict[str, tuple[type, str, str | None]] = {
     "payment": (Payment, "payment.record", None),
     "business_object": (BusinessObject, "business_object.write", "object_type"),
     "inventory_item_detail": (InventoryItemDetail, "inventory.manage", None),
+    "transfer_request": (TransferRequest, "inventory.manage", None),
+    "stock_transfer": (StockTransfer, "inventory.manage", None),
 }
 
 

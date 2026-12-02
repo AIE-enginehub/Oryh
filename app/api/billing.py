@@ -46,6 +46,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from app.core.line_math import derive_line_amount
+from app.api.common.charging import order_live_total
 from app.api.common import (
     save_rows,
     ListFilters,
@@ -376,8 +377,9 @@ def require_settleable(db: Session, document) -> None:
     (Deep-test F1, 2026-09-24; the workspace's decision is that drafts are
     never settled, whichever states the tenant calls editable.)"""
     family = DOCUMENT_FAMILIES[type(document)]
-    machine = get_builtin_machine(db, document.tenant_id, family.object_type)
-    editable = editable_states(machine, family.object_type)
+    object_type = family.machine_type_for(document) if family.machine_type_for else family.object_type
+    machine = get_builtin_machine(db, document.tenant_id, object_type)
+    editable = editable_states(machine, object_type)
     if document.status in editable:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -2348,6 +2350,25 @@ def _claim_already_billed(db: Session, tenant_id: str, claim: ExpenseClaim) -> s
     )
 
 
+def _sales_order_already_billed(db: Session, tenant_id: str, order: SalesOrder) -> str | None:
+    """A sales order that already has a live invoice is settled through its
+    invoice, not directly — otherwise the same order could be settled twice."""
+    raised = db.scalars(
+        select(Invoice).where(
+            Invoice.tenant_id == tenant_id,
+            Invoice.sales_order_id == order.id,
+            Invoice.deleted_at.is_(None),
+        )
+    ).all()
+    if not raised:
+        return None
+    return (
+        "this sales order is billed by "
+        + ", ".join(invoice.invoice_no for invoice in raised)
+        + " — apply the payment to that invoice instead"
+    )
+
+
 SETTLEMENT_TARGETS: dict[str, SettlementTarget] = {
     "invoice": SettlementTarget(
         Invoice,
@@ -2436,7 +2457,94 @@ SETTLEMENT_TARGETS: dict[str, SettlementTarget] = {
             ("payee_employee_id", "payee_employee_id"),
         ),
     ),
+    "sales_order": SettlementTarget(
+        SalesOrder,
+        "sales order",
+        "sales_order_id",
+        # A return is settled by an outbound refund; a regular (or mixed
+        # sale+return) retail order accepts inbound receipts and outbound refunds.
+        lambda row: "outbound" if row.order_kind == "return" else None,
+        lambda row: f"{row.order_no} {row.title}",
+        bounds=lambda db, row: tuple(sorted((0.0, order_live_total(db, row)))),
+        effect_sign=lambda payment, row: 1.0 if payment.direction == "inbound" else -1.0,
+        counterparty_fields=(("customer_id", "customer_id"),),
+        settlement_precondition=lambda db, tenant_id, row: _sales_order_already_billed(db, tenant_id, row),
+    ),
 }
+
+
+def settled_on_target(line) -> float:
+    """What a settlement line moves on its target, in the target's currency."""
+    return line.target_amount if line.target_amount is not None else line.amount_applied
+
+
+# targets a payment may settle across currencies (plan
+# docs/plans/foreign-currency-2026-11-27.md, Q6): documents. An account counts
+# one currency by design, and netting payments stays in one currency.
+CROSS_CURRENCY_TARGETS = frozenset({"invoice", "expense_claim", "sales_order"})
+
+
+def check_settlement_currency(db: Session, tenant_id: str, payment: Payment, line, label: str,
+                              target_currency: str) -> None:
+    """The currencies agree, or the writer states what the payment settles on
+    the target and the rate, and the two multiply out. The server never
+    converts on its own."""
+    if target_currency == payment.currency:
+        if line.target_amount is not None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(f"the payment and this {label} are both in {payment.currency}: no target_amount or "
+                        "exchange_rate — amount_applied is what it settles"),
+            )
+        return
+    if line.applied_to_type not in CROSS_CURRENCY_TARGETS:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(f"currency mismatch: the payment is in {payment.currency} and this {label} is in "
+                    f"{target_currency}. A {label} is settled in its own currency only — record the "
+                    "exchange separately"),
+        )
+    if line.target_amount is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(f"currency mismatch: the payment is in {payment.currency} and this {label} is in "
+                    f"{target_currency}. State what it settles on the {label} (target_amount, in "
+                    f"{target_currency}) and the rate the bank used (exchange_rate: one {payment.currency} "
+                    f"in {target_currency}) — the server never picks a rate"),
+        )
+    from decimal import ROUND_HALF_UP, Decimal  # noqa: PLC0415
+
+    converted = (Decimal(str(line.amount_applied)) * Decimal(str(line.exchange_rate))).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if abs(converted - Decimal(str(line.target_amount))) > Decimal("0.01"):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=(f"{line.amount_applied} {payment.currency} at {line.exchange_rate} is {converted} "
+                    f"{target_currency}, not {line.target_amount}"),
+        )
+    if line.exchange_rate_id:
+        from app.models import ExchangeRate  # noqa: PLC0415
+        from app.services.exchange_rates import inverse, rate_value  # noqa: PLC0415
+
+        fact = db.get(ExchangeRate, line.exchange_rate_id)
+        if fact is None or fact.tenant_id != tenant_id:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                detail=f"exchange rate {line.exchange_rate_id} does not exist")
+        pair = (fact.from_currency, fact.to_currency)
+        if pair == (payment.currency, target_currency):
+            expected = rate_value(fact.rate)
+        elif pair == (target_currency, payment.currency):
+            expected = inverse(fact.rate)
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(f"rate {line.exchange_rate_id} is {fact.from_currency}/{fact.to_currency}; this line "
+                        f"converts {payment.currency} into {target_currency}"))
+        if expected != rate_value(line.exchange_rate):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(f"the cited rate gives {expected} for one {payment.currency} in {target_currency}, "
+                        f"not {rate_value(line.exchange_rate)}"))
 
 
 def target_effect_sign(spec: SettlementTarget, payment: Payment, row) -> float:
@@ -2558,17 +2666,19 @@ PAYMENT_COUNTERPARTY_MODELS = {
 
 
 def resolve_payment_counterparty(db: Session, tenant_id: str, values: dict) -> tuple[dict, str | None]:
-    """Exactly one counterparty, and it must exist here. A payment to nobody
-    cannot be applied to anything, and one naming two parties cannot be
-    reconciled against either."""
+    """At most one counterparty, and if named it must exist here. Zero
+    counterparties represents an anonymous retail receipt or refund; naming
+    two parties is refused because it cannot be reconciled against either."""
     named = [field for field in PAYMENT_COUNTERPARTY_FIELDS if values.get(field)]
-    if len(named) != 1:
+    if len(named) > 1:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
                 zh_messages.BILLING_RESOLVE_PAYMENT_COUNTERPARTY_DETAIL
             ),
         )
+    if not named:
+        return {field: None for field in PAYMENT_COUNTERPARTY_FIELDS}, None
     field = named[0]
     party = get_scoped_or_404(db, PAYMENT_COUNTERPARTY_MODELS[field], tenant_id, values[field])
     resolved = {other: None for other in PAYMENT_COUNTERPARTY_FIELDS if other != field}
@@ -2667,7 +2777,8 @@ def create_payment(
     so: there is nothing to approve."""
     tenant_id = actor.tenant_id
     require_permission(actor, "payment.record")
-    get_scoped_or_404(db, Employee, tenant_id, payload.employee_id)
+    if payload.employee_id is not None:
+        get_scoped_or_404(db, Employee, tenant_id, payload.employee_id)
     counterparty, party_name = resolve_payment_counterparty(db, tenant_id, payload.model_dump())
     if payload.payment_method is not None:
         require_type_option(db, tenant_id, "payment_method", payload.payment_method)
@@ -2914,9 +3025,11 @@ def apply_payment(
         )
         if replay:
             ensure_replay_matches(
-                [(row.applied_to_type, row.applied_to_id, round(float(row.amount_applied), 2))
+                [(row.applied_to_type, row.applied_to_id, round(float(row.amount_applied), 2),
+                  None if row.target_amount is None else round(float(row.target_amount), 2))
                  for row in replay],
-                [(line.applied_to_type, line.applied_to_id, round(float(line.amount_applied), 2))
+                [(line.applied_to_type, line.applied_to_id, round(float(line.amount_applied), 2),
+                  None if line.target_amount is None else round(float(line.target_amount), 2))
                  for line in payload.lines],
                 key=payload.idempotency_key, label="set of applications",
             )
@@ -2972,9 +3085,19 @@ def apply_payment(
         #
         # A null on the target's side is no claim about the party (an account
         # need not have an owner), so it is skipped rather than required.
-        for target_field, payment_field in spec.counterparty_fields:
-            owner = getattr(row, target_field)
-            if owner is not None and getattr(payment, payment_field) != owner:
+        if line.applied_to_type == "sales_order":
+            # Retail POS payments may be anonymous (all counterparty fields
+            # null), even when settling a member's order. If the payment names
+            # a party, it must be a customer and match the order's customer.
+            if payment.vendor_id is not None or payment.payee_employee_id is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        f"this {spec.label} names a different party than the payment does — "
+                        f"{spec.describe(row)} is not settled by a vendor or employee payment"
+                    ),
+                )
+            if row.customer_id is not None and payment.customer_id is not None and payment.customer_id != row.customer_id:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail=(
@@ -2983,6 +3106,18 @@ def apply_payment(
                         "Money owed to one party is not discharged by paying another"
                     ),
                 )
+        else:
+            for target_field, payment_field in spec.counterparty_fields:
+                owner = getattr(row, target_field)
+                if owner is not None and getattr(payment, payment_field) != owner:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=(
+                            f"this {spec.label} names a different party than the payment does — "
+                            f"{spec.describe(row)} is not settled by money paid to someone else. "
+                            "Money owed to one party is not discharged by paying another"
+                        ),
+                    )
 
         if line.applied_to_type == "billing_account":
             # money must never land in a points balance. This is the whole
@@ -3003,15 +3138,7 @@ def apply_payment(
                     detail=f"account {row.account_code} is {row.status} and takes no movement",
                 )
         target_currency = row.unit if line.applied_to_type == "billing_account" else row.currency
-        if target_currency != payment.currency:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=(
-                    f"currency mismatch: the payment is in {payment.currency} and this "
-                    f"{spec.label} is in {target_currency}. Cross-currency settlement needs an "
-                    "explicit rate and is not supported yet — record the exchange separately"
-                ),
-            )
+        check_settlement_currency(db, tenant_id, payment, line, spec.label, target_currency)
         if line.invoice_item_id is not None:
             if line.applied_to_type != "invoice":
                 raise HTTPException(
@@ -3024,7 +3151,9 @@ def apply_payment(
                     status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail="that invoice line belongs to a different invoice",
                 )
-        target_deltas[key] = target_deltas.get(key, 0.0) + line.amount_applied
+        # the target moves in its own currency: the stated target amount
+        # across currencies, the payment's amount otherwise
+        target_deltas[key] = target_deltas.get(key, 0.0) + settled_on_target(line)
         resolved.append((row, line.applied_to_type, line))
 
     # Every running total this call is about to read and overwrite gets its row
@@ -3052,7 +3181,8 @@ def apply_payment(
 
     payment_total = float(payment.amount)
     payment_applied = float(payment.applied_amount or 0)
-    payment_after = payment_applied + sum(target_deltas.values())
+    # the payment moves in its own currency, whatever each target settled
+    payment_after = payment_applied + sum(line.amount_applied for line in payload.lines)
     if payment_after < -CENT:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -3077,18 +3207,19 @@ def apply_payment(
         floor, ceiling = spec.bounds(db, row)
         running = float(getattr(row, spec.running_column) or 0)
         after = running + delta * target_effect_sign(spec, payment, row)
-        if getattr(row, "invoice_kind", None) == "credit_note":
-            # a credit note runs below zero: its floor is what it gives back
+        if floor < 0 and ceiling == 0.0:
+            # credit notes and negative sales returns/orders run below zero:
+            # their floor is what they refund
             if after < floor - CENT:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail=(f"over-refunding credit note {row.invoice_no}: {running - floor:.2f} of "
+                    detail=(f"over-refunding {spec.label} {spec.describe(row)}: {running - floor:.2f} of "
                             f"{-floor:.2f} is still open"),
                 )
             if after > CENT:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail=f"reversing more than was refunded on credit note {row.invoice_no}: {-running:.2f} is",
+                    detail=f"reversing more than was refunded on {spec.label} {spec.describe(row)}: {-running:.2f} is",
                 )
             continue
         if after < floor - CENT and after < running:
@@ -3124,6 +3255,9 @@ def apply_payment(
             **{SETTLEMENT_TARGETS[target_type].column: row.id},
             invoice_item_id=line.invoice_item_id,
             amount_applied=line.amount_applied,
+            target_amount=line.target_amount,
+            exchange_rate=line.exchange_rate,
+            exchange_rate_id=line.exchange_rate_id,
             note=line.note,
             idempotency_key=payload.idempotency_key,
             # the key names the call; this is the row's place in it
@@ -3187,6 +3321,8 @@ def apply_payment(
                     "applied_to_type": target_type,
                     "applied_to_id": row.id,
                     "amount_applied": line.amount_applied,
+                    **({"target_amount": line.target_amount, "exchange_rate": line.exchange_rate}
+                       if line.target_amount is not None else {}),
                 }
                 for row, target_type, line in resolved
             ],

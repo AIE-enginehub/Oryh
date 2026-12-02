@@ -313,6 +313,8 @@ STRUCTURAL_CHECKS: tuple[tuple[str, str], ...] = (
             )""",
     ),
     (
+        # A document settled across currencies moves by `target_amount`, in its
+        # own currency; `amount_applied` is the payment's.
         # A credit note's running total runs below zero: a refund applied to
         # it moves it down, and so does an offset it gives; an offset it
         # settles moves an invoice up.
@@ -320,8 +322,8 @@ STRUCTURAL_CHECKS: tuple[tuple[str, str], ...] = (
         """select count(*) from invoices i
             where i.applied_amount <>
                   (case when i.invoice_kind = 'credit_note' then -1 else 1 end)
-                  * coalesce((select sum(pa.amount_applied) from payment_applications pa
-                               where pa.invoice_id = i.id), 0)
+                  * coalesce((select sum(coalesce(pa.target_amount, pa.amount_applied))
+                                from payment_applications pa where pa.invoice_id = i.id), 0)
                   + coalesce((select sum(o.amount) from invoice_offsets o where o.invoice_id = i.id), 0)
                   - coalesce((select sum(o.amount) from invoice_offsets o where o.credit_note_id = i.id), 0)""",
     ),
@@ -332,7 +334,7 @@ STRUCTURAL_CHECKS: tuple[tuple[str, str], ...] = (
                from expense_claims c
                left join payment_applications pa on pa.expense_claim_id = c.id
               group by c.id, c.applied_amount
-             having c.applied_amount <> coalesce(sum(pa.amount_applied), 0)
+             having c.applied_amount <> coalesce(sum(coalesce(pa.target_amount, pa.amount_applied)), 0)
            ) as drifted""",
     ),
     (

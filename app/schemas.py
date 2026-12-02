@@ -78,7 +78,7 @@ PaymentDirection = Literal["inbound", "outbound"]
 # What a payment application may settle. `payment` is OFBiz's toPaymentId —
 # netting a refund against an earlier receipt; `billing_account` is its
 # billingAccountId — money paid into a standing account.
-PaymentApplicationTarget = Literal["invoice", "expense_claim", "billing_account", "payment"]
+PaymentApplicationTarget = Literal["invoice", "expense_claim", "billing_account", "payment", "sales_order"]
 # What an account counts. Not a type option: every settlement guard branches on
 # it, so money must never reach a points account.
 BillingAccountUnitType = Literal["currency", "points"]
@@ -1034,6 +1034,22 @@ class BulkDocumentLineRow(RequestModel):
     custom_fields: dict[str, Any] = Field(default_factory=dict)
 
 
+class BulkOrderLineRow(BulkDocumentLineRow):
+    """One line of a historical sales or purchase order. Unlike quotations,
+    order lines accept signed non-zero quantities and signed amounts so mixed
+    sale+return receipts and negative return lines preserve their signs."""
+
+    quantity: float = Field(ge=-9_999_999.99, le=9_999_999.99)
+    amount: float | None = Field(default=None, ge=-9_999_999_999.99, le=9_999_999_999.99)
+
+    @field_validator("quantity")
+    @classmethod
+    def _quantity_non_zero(cls, v: float) -> float:
+        if v == 0:
+            raise ValueError("quantity must be non-zero")
+        return v
+
+
 class BulkDocumentAdjustmentRow(RequestModel):
     """A historical adjustment. Pinned to a line by that line's `line_no`
     within the same row — ids do not exist yet at import time."""
@@ -1085,7 +1101,9 @@ class BulkSalesOrderRow(BulkDocumentRowBase):
     contract_no: str | None = Field(default=None, max_length=64)
     order_date: date | None = None
     promised_date: date | None = None
+    total_amount: float | None = Field(default=None, ge=-9_999_999_999.99, le=9_999_999_999.99)
     status: str | None = Field(default=None, max_length=30)
+    items: list[BulkOrderLineRow] = Field(default_factory=list, max_length=200)
 
 
 class BulkPurchaseOrderRow(RequestModel):
@@ -1107,11 +1125,11 @@ class BulkPurchaseOrderRow(RequestModel):
     currency: str = Field(default="CNY", min_length=3, max_length=3)
     payment_terms: str | None = Field(default=None, max_length=2000)
     delivery_terms: str | None = Field(default=None, max_length=2000)
-    total_amount: float | None = Field(default=None, ge=0, le=9_999_999_999.99)
+    total_amount: float | None = Field(default=None, ge=-9_999_999_999.99, le=9_999_999_999.99)
     status: str | None = Field(default=None, max_length=30)
     remarks: str | None = Field(default=None, max_length=2000)
     custom_fields: dict[str, Any] = Field(default_factory=dict)
-    items: list[BulkDocumentLineRow] = Field(default_factory=list, max_length=200)
+    items: list[BulkOrderLineRow] = Field(default_factory=list, max_length=200)
     adjustments: list[BulkDocumentAdjustmentRow] = Field(default_factory=list, max_length=50)
 
 
@@ -6484,7 +6502,7 @@ class PurchaseOrderBase(RequestModel):
     currency: str = Field(default="CNY", min_length=3, max_length=3)
     payment_terms: str | None = Field(default=None, max_length=2000)
     delivery_terms: str | None = Field(default=None, max_length=2000)
-    total_amount: float | None = Field(default=None, ge=0, le=9_999_999_999.99)
+    total_amount: float | None = Field(default=None, ge=-9_999_999_999.99, le=9_999_999_999.99)
     status: str | None = Field(default=None, max_length=30)
     remarks: str | None = Field(default=None, max_length=2000)
     source_report_text: str | None = Field(default=None, max_length=10000)
@@ -6495,7 +6513,7 @@ class CreatePurchaseOrderRequest(PurchaseOrderBase):
     # the counterparty is the point of the document — required
     vendor_id: str
     billing_account_id: str | None = None
-    employee_id: str
+    employee_id: str | None = None
     # 'return' records goods going back to the vendor, in this same table
     # under its own state machine; identity, not editable after create
     order_kind: Literal["order", "return"] = "order"
@@ -6527,7 +6545,7 @@ class PurchaseOrderRead(APIModel):
     vendor_id: str
     billing_account_id: str | None = None
     vendor_name_snapshot: str | None = None
-    employee_id: str
+    employee_id: str | None = None
     title: str | None = None
     contract_no: str | None = None
     order_date: date | None = None
@@ -6570,10 +6588,10 @@ class PurchaseOrderItemBase(RequestModel):
     sku_id: str | None = None
     product_name_snapshot: str | None = Field(default=None, max_length=200)
     spec: str | None = Field(default=None, max_length=200)
-    quantity: float | None = Field(default=None, gt=0, le=9_999_999.99)
+    quantity: float | None = Field(default=None, ge=-9_999_999.99, le=9_999_999.99)
     unit: str | None = Field(default=None, max_length=50)
     unit_price: float | None = Field(default=None, ge=0, le=9_999_999.99)
-    amount: float | None = Field(default=None, ge=0, le=9_999_999.99)
+    amount: float | None = Field(default=None, ge=-9_999_999.99, le=9_999_999.99)
     tax_rate: float | None = Field(default=None, ge=0, le=100)
     promised_date: date | None = None
     # procure-to-order: the approved request line this PO line orders
@@ -6584,10 +6602,17 @@ class PurchaseOrderItemBase(RequestModel):
     notes: str | None = Field(default=None, max_length=2000)
     custom_fields: dict[str, Any] = Field(default_factory=dict)
 
+    @field_validator("quantity")
+    @classmethod
+    def _quantity_non_zero(cls, v: float | None) -> float | None:
+        if v is not None and v == 0:
+            raise ValueError("quantity must be non-zero")
+        return v
+
 
 class CreatePurchaseOrderItemRequest(PurchaseOrderItemBase):
     po_id: str
-    quantity: float = Field(gt=0, le=9_999_999.99)
+    quantity: float = Field(ge=-9_999_999.99, le=9_999_999.99)
 
 
 class UpdatePurchaseOrderItemRequest(partial_model("UpdatePurchaseOrderItemRequestFields", PurchaseOrderItemBase, exclude=("po_id",))):
@@ -7395,6 +7420,11 @@ class PaymentApplicationRead(APIModel):
     applied_to_id: str
     invoice_item_id: str | None = None
     amount_applied: float
+    # across currencies: what it settled on the target, in the target's
+    # currency, and the rate stated (one unit of the payment's currency)
+    target_amount: float | None = None
+    exchange_rate: float | None = None
+    exchange_rate_id: str | None = None
     note: str | None = None
     idempotency_key: str | None = None
     applied_at: datetime
@@ -7501,7 +7531,7 @@ class PaymentBase(RequestModel):
 
 class CreatePaymentRequest(PaymentBase):
     direction: PaymentDirection
-    employee_id: str
+    employee_id: str | None = None
     amount: float = Field(gt=0, le=9_999_999_999.99)
 
 
@@ -7518,7 +7548,7 @@ class PaymentRead(APIModel):
     contract_id: str | None = None
     direction: PaymentDirection
     payment_method: str | None = None
-    employee_id: str
+    employee_id: str | None = None
     customer_id: str | None = None
     vendor_id: str | None = None
     payee_employee_id: str | None = None
@@ -7631,11 +7661,33 @@ class ApplyPaymentLine(RequestModel):
     # optional line-level refinement when the target is an invoice
     invoice_item_id: str | None = None
     note: str | None = Field(default=None, max_length=500)
+    # Only when the payment and the target are in different currencies
+    # (an invoice or an expense claim): what this settles on the target, in
+    # the target's currency, same sign as amount_applied; and the rate the
+    # bank used — one unit of the payment's currency in the target's. The
+    # server checks amount_applied × exchange_rate = target_amount to the cent
+    # and never converts on its own.
+    target_amount: float | None = Field(default=None, ge=-9_999_999_999.99, le=9_999_999_999.99)
+    exchange_rate: float | None = Field(default=None, gt=0)
+    # the rate fact cited (GET /exchange-rates/lookup), when there is one
+    exchange_rate_id: str | None = None
 
     @field_validator("amount_applied")
     @classmethod
     def _to_the_cent(cls, value: float) -> float:
         return require_cents(value, "amount_applied")
+
+    @model_validator(mode="after")
+    def _converted_together(self) -> "ApplyPaymentLine":
+        if (self.target_amount is None) != (self.exchange_rate is None):
+            raise ValueError("a cross-currency line states target_amount and exchange_rate together")
+        if self.exchange_rate_id is not None and self.exchange_rate is None:
+            raise ValueError("exchange_rate_id cites the rate a cross-currency line states in exchange_rate")
+        if self.target_amount is not None:
+            require_cents(self.target_amount, "target_amount")
+            if (self.target_amount > 0) != (self.amount_applied > 0) or self.target_amount == 0:
+                raise ValueError("target_amount has the same sign as amount_applied")
+        return self
 
 
 class ApplyPaymentRequest(RequestModel):
@@ -7715,7 +7767,7 @@ class SalesOrderBase(RequestModel):
     currency: str = Field(default="CNY", min_length=3, max_length=3)
     payment_terms: str | None = Field(default=None, max_length=2000)
     delivery_terms: str | None = Field(default=None, max_length=2000)
-    total_amount: float | None = Field(default=None, ge=0, le=9_999_999_999.99)
+    total_amount: float | None = Field(default=None, ge=-9_999_999_999.99, le=9_999_999_999.99)
     status: OrderStatus | None = None
     logistics_company: str | None = Field(default=None, max_length=100)
     logistics_tracking_no: str | None = Field(default=None, max_length=100)
@@ -7725,7 +7777,7 @@ class SalesOrderBase(RequestModel):
 
 
 class CreateSalesOrderRequest(SalesOrderBase):
-    employee_id: str
+    employee_id: str | None = None
     title: str = Field(max_length=200)
     # 'return' records a customer return in this same table under its own
     # state machine; identity, not editable after create
@@ -7764,7 +7816,7 @@ class SalesOrderRead(APIModel):
     opportunity_id: str | None = None
     quotation_id: str | None = None
     source_quote_number: str | None = None
-    employee_id: str
+    employee_id: str | None = None
     customer_id: str | None = None
     billing_account_id: str | None = None
     customer_name_snapshot: str | None = None
@@ -7783,6 +7835,7 @@ class SalesOrderRead(APIModel):
     payment_terms: str | None = None
     delivery_terms: str | None = None
     total_amount: float | None = None
+    applied_amount: float = 0.0
     status: OrderStatus
     submitted_at: datetime | None = None
     shipped_at: datetime | None = None
@@ -7804,6 +7857,49 @@ SalesOrderListEnvelope = ListEnvelope[SalesOrderRead]
 
 
 
+SalesOrderItemAttributionStatus = Literal["attributed", "unattributed"]
+
+
+class SalesOrderItemAttributionRow(RequestModel):
+    """One staff attribution share on a sales order line."""
+
+    employee_id: str | None = None
+    attribution_status: SalesOrderItemAttributionStatus | None = None
+    share_ratio: float = Field(gt=0, le=1)
+    share_amount: float | None = Field(default=None, ge=-9_999_999.99, le=9_999_999.99)
+    eligible_for_ranking: bool | None = None
+    role: str | None = Field(default=None, max_length=50)
+    notes: str | None = Field(default=None, max_length=2000)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class ReplaceSalesOrderItemAttributionsRequest(RequestModel):
+    attributions: list[SalesOrderItemAttributionRow] = Field(default_factory=list, max_length=50)
+
+
+class SalesOrderItemAttributionRead(APIModel):
+    id: str
+    order_item_id: str
+    order_id: str | None = None
+    employee_id: str | None = None
+    employee_name: str | None = None
+    attribution_status: SalesOrderItemAttributionStatus
+    share_ratio: float
+    share_amount: float | None = None
+    eligible_for_ranking: bool
+    role: str | None = None
+    notes: str | None = None
+    metadata_jsonb: dict[str, Any] = Field(
+        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
+        serialization_alias="metadata",
+    )
+    created_at: datetime
+    updated_at: datetime | None = None
+
+
+SalesOrderItemAttributionListEnvelope = ListEnvelope[SalesOrderItemAttributionRead]
+
+
 class SalesOrderItemBase(RequestModel):
     order_id: str | None = None
     line_no: int | None = Field(default=None, ge=1)
@@ -7811,22 +7907,30 @@ class SalesOrderItemBase(RequestModel):
     sku_id: str | None = None
     product_name_snapshot: str | None = Field(default=None, max_length=200)
     spec: str | None = Field(default=None, max_length=200)
-    quantity: float | None = Field(default=None, gt=0, le=9_999_999.99)
+    quantity: float | None = Field(default=None, ge=-9_999_999.99, le=9_999_999.99)
     unit: str | None = Field(default=None, max_length=50)
     list_price_snapshot: float | None = Field(default=None, ge=0, le=9_999_999.99)
     unit_price: float | None = Field(default=None, ge=0, le=9_999_999.99)
-    amount: float | None = Field(default=None, ge=0, le=9_999_999.99)
+    amount: float | None = Field(default=None, ge=-9_999_999.99, le=9_999_999.99)
     tax_rate: float | None = Field(default=None, ge=0, le=100)
     is_gift: bool = False
     promised_date: date | None = None
     attachment_id: str | None = None
     notes: str | None = Field(default=None, max_length=2000)
     custom_fields: dict[str, Any] = Field(default_factory=dict)
+    attributions: list[SalesOrderItemAttributionRow] = Field(default_factory=list, max_length=50)
+
+    @field_validator("quantity")
+    @classmethod
+    def _quantity_non_zero(cls, v: float | None) -> float | None:
+        if v is not None and v == 0:
+            raise ValueError("quantity must be non-zero")
+        return v
 
 
 class CreateSalesOrderItemRequest(SalesOrderItemBase):
     order_id: str
-    quantity: float = Field(gt=0, le=9_999_999.99)
+    quantity: float = Field(ge=-9_999_999.99, le=9_999_999.99)
 
 
 UpdateSalesOrderItemRequest = partial_model("UpdateSalesOrderItemRequest", SalesOrderItemBase, exclude=("order_id",))
@@ -7885,6 +7989,8 @@ class SalesOrderItemDetailRead(SalesOrderItemRead):
     sku_pending: bool = False
     # procure-to-order lines filed against this line, oldest first
     purchase_items: list[LinkedPurchaseItemRead] = Field(default_factory=list)
+    # multi-staff attributions on this line (empty when single-owner/unsplit)
+    attributions: list[SalesOrderItemAttributionRead] = Field(default_factory=list)
 
 
 class QuoteDriftRead(BaseModel):
@@ -7939,7 +8045,7 @@ class FulfilmentBacklogRowRead(BaseModel):
     order_id: str
     order_no: str
     status: str
-    employee_id: str
+    employee_id: str | None = None
     store_id: str | None = None
     customer_name_snapshot: str | None = None
     promised_date: date | None = None

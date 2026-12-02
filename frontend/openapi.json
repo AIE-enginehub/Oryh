@@ -557,10 +557,34 @@
               "invoice",
               "expense_claim",
               "billing_account",
-              "payment"
+              "payment",
+              "sales_order"
             ],
             "title": "Applied To Type",
             "type": "string"
+          },
+          "exchange_rate": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Rate"
+          },
+          "exchange_rate_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Rate Id"
           },
           "invoice_item_id": {
             "anyOf": [
@@ -584,6 +608,19 @@
               }
             ],
             "title": "Note"
+          },
+          "target_amount": {
+            "anyOf": [
+              {
+                "maximum": 9999999999.99,
+                "minimum": -9999999999.99,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Amount"
           }
         },
         "required": [
@@ -4155,6 +4192,194 @@
         "title": "BulkInvoiceRow",
         "type": "object"
       },
+      "BulkOrderLineRow": {
+        "additionalProperties": false,
+        "description": "One line of a historical sales or purchase order. Unlike quotations,\norder lines accept signed non-zero quantities and signed amounts so mixed\nsale+return receipts and negative return lines preserve their signs.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "maximum": 9999999999.99,
+                "minimum": -9999999999.99,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "custom_fields": {
+            "additionalProperties": true,
+            "title": "Custom Fields",
+            "type": "object"
+          },
+          "is_gift": {
+            "default": false,
+            "title": "Is Gift",
+            "type": "boolean"
+          },
+          "lead_time": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead Time"
+          },
+          "line_no": {
+            "anyOf": [
+              {
+                "maximum": 9999.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line No"
+          },
+          "list_price_snapshot": {
+            "anyOf": [
+              {
+                "maximum": 9999999.99,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "List Price Snapshot"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "product_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Code"
+          },
+          "product_name_snapshot": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Name Snapshot"
+          },
+          "promised_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Promised Date"
+          },
+          "quantity": {
+            "maximum": 9999999.99,
+            "minimum": -9999999.99,
+            "title": "Quantity",
+            "type": "number"
+          },
+          "sku_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku Code"
+          },
+          "spec": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spec"
+          },
+          "tax_rate": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Rate"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "maximum": 9999999.99,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          }
+        },
+        "required": [
+          "quantity"
+        ],
+        "title": "BulkOrderLineRow",
+        "type": "object"
+      },
       "BulkPaymentImportRequest": {
         "additionalProperties": false,
         "properties": {
@@ -4756,7 +4981,7 @@
           },
           "items": {
             "items": {
-              "$ref": "#/components/schemas/BulkDocumentLineRow"
+              "$ref": "#/components/schemas/BulkOrderLineRow"
             },
             "maxItems": 200,
             "title": "Items",
@@ -4844,7 +5069,7 @@
             "anyOf": [
               {
                 "maximum": 9999999999.99,
-                "minimum": 0.0,
+                "minimum": -9999999999.99,
                 "type": "number"
               },
               {
@@ -5133,7 +5358,7 @@
           },
           "items": {
             "items": {
-              "$ref": "#/components/schemas/BulkDocumentLineRow"
+              "$ref": "#/components/schemas/BulkOrderLineRow"
             },
             "maxItems": 200,
             "title": "Items",
@@ -5257,7 +5482,7 @@
             "anyOf": [
               {
                 "maximum": 9999999999.99,
-                "minimum": 0.0,
+                "minimum": -9999999999.99,
                 "type": "number"
               },
               {
@@ -14889,8 +15114,15 @@
             "type": "string"
           },
           "employee_id": {
-            "title": "Employee Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Id"
           },
           "payee_employee_id": {
             "anyOf": [
@@ -15000,7 +15232,6 @@
           }
         },
         "required": [
-          "employee_id",
           "direction",
           "amount"
         ],
@@ -16270,7 +16501,7 @@
             "anyOf": [
               {
                 "maximum": 9999999.99,
-                "minimum": 0.0,
+                "minimum": -9999999.99,
                 "type": "number"
               },
               {
@@ -16381,8 +16612,8 @@
             "title": "Purchase Request Item Id"
           },
           "quantity": {
-            "exclusiveMinimum": 0.0,
             "maximum": 9999999.99,
+            "minimum": -9999999.99,
             "title": "Quantity",
             "type": "number"
           },
@@ -16536,8 +16767,15 @@
             "title": "Delivery Terms"
           },
           "employee_id": {
-            "title": "Employee Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Id"
           },
           "items": {
             "items": {
@@ -16678,7 +16916,7 @@
             "anyOf": [
               {
                 "maximum": 9999999999.99,
-                "minimum": 0.0,
+                "minimum": -9999999999.99,
                 "type": "number"
               },
               {
@@ -16705,7 +16943,6 @@
           }
         },
         "required": [
-          "employee_id",
           "vendor_id"
         ],
         "title": "CreatePurchaseOrderRequest",
@@ -17362,7 +17599,7 @@
             "anyOf": [
               {
                 "maximum": 9999999.99,
-                "minimum": 0.0,
+                "minimum": -9999999.99,
                 "type": "number"
               },
               {
@@ -17381,6 +17618,14 @@
               }
             ],
             "title": "Attachment Id"
+          },
+          "attributions": {
+            "items": {
+              "$ref": "#/components/schemas/SalesOrderItemAttributionRow"
+            },
+            "maxItems": 50,
+            "title": "Attributions",
+            "type": "array"
           },
           "custom_fields": {
             "additionalProperties": true,
@@ -17469,8 +17714,8 @@
             "title": "Promised Date"
           },
           "quantity": {
-            "exclusiveMinimum": 0.0,
             "maximum": 9999999.99,
+            "minimum": -9999999.99,
             "title": "Quantity",
             "type": "number"
           },
@@ -17660,8 +17905,15 @@
             "title": "Delivery Terms"
           },
           "employee_id": {
-            "title": "Employee Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Id"
           },
           "items": {
             "items": {
@@ -17875,7 +18127,7 @@
             "anyOf": [
               {
                 "maximum": 9999999999.99,
-                "minimum": 0.0,
+                "minimum": -9999999999.99,
                 "type": "number"
               },
               {
@@ -17886,7 +18138,6 @@
           }
         },
         "required": [
-          "employee_id",
           "title"
         ],
         "title": "CreateSalesOrderRequest",
@@ -18701,6 +18952,202 @@
           "rows"
         ],
         "title": "CreateStatementLayoutRequest",
+        "type": "object"
+      },
+      "CreateStockTransferRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "carrier": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carrier"
+          },
+          "custom_fields": {
+            "additionalProperties": true,
+            "title": "Custom Fields",
+            "type": "object"
+          },
+          "employee_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Id"
+          },
+          "from_facility": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Facility"
+          },
+          "from_facility_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Facility Id"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StockTransferItemInput"
+            },
+            "maxItems": 200,
+            "title": "Items",
+            "type": "array"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "shipped_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shipped At"
+          },
+          "status": {
+            "default": "draft",
+            "enum": [
+              "draft",
+              "in_transit",
+              "received",
+              "closed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "to_facility": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Facility"
+          },
+          "to_facility_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Facility Id"
+          },
+          "tracking_no": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking No"
+          },
+          "transfer_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transfer Date"
+          },
+          "transfer_no": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transfer No"
+          },
+          "transfer_request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transfer Request Id"
+          }
+        },
+        "title": "CreateStockTransferRequest",
         "type": "object"
       },
       "CreateStoreFacilityRequest": {
@@ -19596,6 +20043,156 @@
           "title"
         ],
         "title": "CreateTodoRequest",
+        "type": "object"
+      },
+      "CreateTransferRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "custom_fields": {
+            "additionalProperties": true,
+            "title": "Custom Fields",
+            "type": "object"
+          },
+          "employee_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Id"
+          },
+          "expected_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Date"
+          },
+          "from_facility": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Facility"
+          },
+          "from_facility_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Facility Id"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TransferRequestItemInput"
+            },
+            "maxItems": 200,
+            "title": "Items",
+            "type": "array"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "request_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Date"
+          },
+          "request_no": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request No"
+          },
+          "status": {
+            "default": "draft",
+            "enum": [
+              "draft",
+              "submitted",
+              "approved",
+              "fulfilled",
+              "rejected",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "to_facility": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Facility"
+          },
+          "to_facility_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Facility Id"
+          }
+        },
+        "title": "CreateTransferRequest",
         "type": "object"
       },
       "CreateTypeOptionRequest": {
@@ -23559,6 +24156,21 @@
         "title": "Envelope[StockReservationRead]",
         "type": "object"
       },
+      "Envelope_StockTransferRead_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/StockTransferRead"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/EnvelopeMeta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[StockTransferRead]",
+        "type": "object"
+      },
       "Envelope_StoreFacilityRead_": {
         "properties": {
           "data": {
@@ -23692,6 +24304,21 @@
           "data"
         ],
         "title": "Envelope[TodoRead]",
+        "type": "object"
+      },
+      "Envelope_TransferRequestRead_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TransferRequestRead"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/EnvelopeMeta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[TransferRequestRead]",
         "type": "object"
       },
       "Envelope_TypeOptionRead_": {
@@ -25657,8 +26284,15 @@
             "type": "integer"
           },
           "employee_id": {
-            "title": "Employee Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Id"
           },
           "lines": {
             "items": {
@@ -25727,7 +26361,6 @@
           "order_id",
           "order_no",
           "status",
-          "employee_id",
           "days_waiting",
           "shipments_posted",
           "open_todo_count",
@@ -31149,6 +31782,25 @@
         "title": "ListEnvelope[SalesOrderAdjustmentRead]",
         "type": "object"
       },
+      "ListEnvelope_SalesOrderItemAttributionRead_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SalesOrderItemAttributionRead"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/EnvelopeMeta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "ListEnvelope[SalesOrderItemAttributionRead]",
+        "type": "object"
+      },
       "ListEnvelope_SalesOrderItemRead_": {
         "properties": {
           "data": {
@@ -31299,6 +31951,25 @@
           "data"
         ],
         "title": "ListEnvelope[StatementLayoutRead]",
+        "type": "object"
+      },
+      "ListEnvelope_StockTransferRead_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/StockTransferRead"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/EnvelopeMeta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "ListEnvelope[StockTransferRead]",
         "type": "object"
       },
       "ListEnvelope_StoreFacilityRead_": {
@@ -31470,6 +32141,25 @@
           "data"
         ],
         "title": "ListEnvelope[TodoRead]",
+        "type": "object"
+      },
+      "ListEnvelope_TransferRequestRead_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TransferRequestRead"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/EnvelopeMeta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "ListEnvelope[TransferRequestRead]",
         "type": "object"
       },
       "ListEnvelope_TypeOptionRead_": {
@@ -32685,7 +33375,8 @@
               "invoice",
               "expense_claim",
               "billing_account",
-              "payment"
+              "payment",
+              "sales_order"
             ],
             "title": "Applied To Type",
             "type": "string"
@@ -32705,6 +33396,28 @@
               }
             ],
             "title": "Created By"
+          },
+          "exchange_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Rate"
+          },
+          "exchange_rate_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Rate Id"
           },
           "id": {
             "title": "Id",
@@ -32756,6 +33469,17 @@
                 "type": "null"
               }
             ]
+          },
+          "target_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Amount"
           }
         },
         "required": [
@@ -32791,7 +33515,8 @@
               "invoice",
               "expense_claim",
               "billing_account",
-              "payment"
+              "payment",
+              "sales_order"
             ],
             "title": "Applied To Type",
             "type": "string"
@@ -32811,6 +33536,28 @@
               }
             ],
             "title": "Created By"
+          },
+          "exchange_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Rate"
+          },
+          "exchange_rate_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Rate Id"
           },
           "id": {
             "title": "Id",
@@ -32852,6 +33599,17 @@
           "payment_id": {
             "title": "Payment Id",
             "type": "string"
+          },
+          "target_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Amount"
           }
         },
         "required": [
@@ -33109,8 +33867,15 @@
             "type": "string"
           },
           "employee_id": {
-            "title": "Employee Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Id"
           },
           "id": {
             "title": "Id",
@@ -33236,7 +34001,6 @@
           "id",
           "payment_no",
           "direction",
-          "employee_id",
           "amount",
           "currency",
           "applied_amount",
@@ -33734,6 +34498,42 @@
           "available_amount"
         ],
         "title": "PostBillingAccountEntriesResult",
+        "type": "object"
+      },
+      "PostInboundTransferLineInput": {
+        "additionalProperties": false,
+        "properties": {
+          "received_quantity": {
+            "maximum": 99999999.9999,
+            "minimum": 0.0,
+            "title": "Received Quantity",
+            "type": "number"
+          },
+          "transfer_item_id": {
+            "title": "Transfer Item Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transfer_item_id",
+          "received_quantity"
+        ],
+        "title": "PostInboundTransferLineInput",
+        "type": "object"
+      },
+      "PostInboundTransferRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PostInboundTransferLineInput"
+            },
+            "maxItems": 200,
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "title": "PostInboundTransferRequest",
         "type": "object"
       },
       "PostObjectEntriesRead": {
@@ -35767,8 +36567,15 @@
             "title": "Delivery Terms"
           },
           "employee_id": {
-            "title": "Employee Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Id"
           },
           "id": {
             "title": "Id",
@@ -35920,7 +36727,6 @@
           "po_number",
           "order_kind",
           "vendor_id",
-          "employee_id",
           "currency",
           "status",
           "custom_fields",
@@ -36009,7 +36815,7 @@
             "anyOf": [
               {
                 "maximum": 9999999.99,
-                "minimum": 0.0,
+                "minimum": -9999999.99,
                 "type": "number"
               },
               {
@@ -36129,8 +36935,8 @@
           "quantity": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0.0,
                 "maximum": 9999999.99,
+                "minimum": -9999999.99,
                 "type": "number"
               },
               {
@@ -36713,8 +37519,15 @@
             "title": "Delivery Terms"
           },
           "employee_id": {
-            "title": "Employee Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Id"
           },
           "id": {
             "title": "Id",
@@ -36859,7 +37672,6 @@
           "po_number",
           "order_kind",
           "vendor_id",
-          "employee_id",
           "currency",
           "status",
           "custom_fields",
@@ -38276,6 +39088,21 @@
         "title": "RepealBusinessRuleRequest",
         "type": "object"
       },
+      "ReplaceSalesOrderItemAttributionsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "attributions": {
+            "items": {
+              "$ref": "#/components/schemas/SalesOrderItemAttributionRow"
+            },
+            "maxItems": 50,
+            "title": "Attributions",
+            "type": "array"
+          }
+        },
+        "title": "ReplaceSalesOrderItemAttributionsRequest",
+        "type": "object"
+      },
       "ReplaceStatementLayoutRowsRequest": {
         "additionalProperties": false,
         "properties": {
@@ -39537,6 +40364,229 @@
         "title": "SalesOrderDetailRead",
         "type": "object"
       },
+      "SalesOrderItemAttributionRead": {
+        "properties": {
+          "attribution_status": {
+            "enum": [
+              "attributed",
+              "unattributed"
+            ],
+            "title": "Attribution Status",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "eligible_for_ranking": {
+            "title": "Eligible For Ranking",
+            "type": "boolean"
+          },
+          "employee_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Id"
+          },
+          "employee_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Name"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "order_item_id": {
+            "title": "Order Item Id",
+            "type": "string"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "share_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Amount"
+          },
+          "share_ratio": {
+            "title": "Share Ratio",
+            "type": "number"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "id",
+          "order_item_id",
+          "attribution_status",
+          "share_ratio",
+          "eligible_for_ranking",
+          "metadata",
+          "created_at"
+        ],
+        "title": "SalesOrderItemAttributionRead",
+        "type": "object"
+      },
+      "SalesOrderItemAttributionRow": {
+        "additionalProperties": false,
+        "description": "One staff attribution share on a sales order line.",
+        "properties": {
+          "attribution_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "attributed",
+                  "unattributed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution Status"
+          },
+          "eligible_for_ranking": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligible For Ranking"
+          },
+          "employee_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Id"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "share_amount": {
+            "anyOf": [
+              {
+                "maximum": 9999999.99,
+                "minimum": -9999999.99,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Amount"
+          },
+          "share_ratio": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Share Ratio",
+            "type": "number"
+          }
+        },
+        "required": [
+          "share_ratio"
+        ],
+        "title": "SalesOrderItemAttributionRow",
+        "type": "object"
+      },
       "SalesOrderItemBase": {
         "additionalProperties": false,
         "properties": {
@@ -39544,7 +40594,7 @@
             "anyOf": [
               {
                 "maximum": 9999999.99,
-                "minimum": 0.0,
+                "minimum": -9999999.99,
                 "type": "number"
               },
               {
@@ -39563,6 +40613,14 @@
               }
             ],
             "title": "Attachment Id"
+          },
+          "attributions": {
+            "items": {
+              "$ref": "#/components/schemas/SalesOrderItemAttributionRow"
+            },
+            "maxItems": 50,
+            "title": "Attributions",
+            "type": "array"
           },
           "custom_fields": {
             "additionalProperties": true,
@@ -39660,8 +40718,8 @@
           "quantity": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0.0,
                 "maximum": 9999999.99,
+                "minimum": -9999999.99,
                 "type": "number"
               },
               {
@@ -39759,6 +40817,13 @@
               }
             ],
             "title": "Attachment Id"
+          },
+          "attributions": {
+            "items": {
+              "$ref": "#/components/schemas/SalesOrderItemAttributionRead"
+            },
+            "title": "Attributions",
+            "type": "array"
           },
           "created_at": {
             "format": "date-time",
@@ -40184,6 +41249,11 @@
       },
       "SalesOrderRead": {
         "properties": {
+          "applied_amount": {
+            "default": 0.0,
+            "title": "Applied Amount",
+            "type": "number"
+          },
           "billing_account_id": {
             "anyOf": [
               {
@@ -40287,8 +41357,15 @@
             "title": "Delivery Terms"
           },
           "employee_id": {
-            "title": "Employee Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Id"
           },
           "id": {
             "title": "Id",
@@ -40552,7 +41629,6 @@
           "id",
           "order_no",
           "order_kind",
-          "employee_id",
           "title",
           "currency",
           "status",
@@ -42958,7 +44034,7 @@
             "anyOf": [
               {
                 "maximum": 9999999.99,
-                "minimum": 0.0,
+                "minimum": -9999999.99,
                 "type": "number"
               },
               {
@@ -43089,8 +44165,8 @@
           "quantity": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0.0,
                 "maximum": 9999999.99,
+                "minimum": -9999999.99,
                 "type": "number"
               },
               {
@@ -43407,7 +44483,7 @@
             "anyOf": [
               {
                 "maximum": 9999999.99,
-                "minimum": 0.0,
+                "minimum": -9999999.99,
                 "type": "number"
               },
               {
@@ -43426,6 +44502,14 @@
               }
             ],
             "title": "Attachment Id"
+          },
+          "attributions": {
+            "items": {
+              "$ref": "#/components/schemas/SalesOrderItemAttributionRow"
+            },
+            "maxItems": 50,
+            "title": "Attributions",
+            "type": "array"
           },
           "custom_fields": {
             "additionalProperties": true,
@@ -43534,8 +44618,8 @@
           "quantity": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0.0,
                 "maximum": 9999999.99,
+                "minimum": -9999999.99,
                 "type": "number"
               },
               {
@@ -44382,7 +45466,8 @@
               "invoice",
               "expense_claim",
               "billing_account",
-              "payment"
+              "payment",
+              "sales_order"
             ],
             "title": "Applied To Type",
             "type": "string"
@@ -45456,6 +46541,443 @@
           "lines"
         ],
         "title": "StockReservationRead",
+        "type": "object"
+      },
+      "StockTransferItemInput": {
+        "additionalProperties": false,
+        "properties": {
+          "custom_fields": {
+            "additionalProperties": true,
+            "title": "Custom Fields",
+            "type": "object"
+          },
+          "line_no": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line No"
+          },
+          "lot_id": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Lot Id",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "product_id": {
+            "title": "Product Id",
+            "type": "string"
+          },
+          "quantity": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 99999999.9999,
+            "title": "Quantity",
+            "type": "number"
+          },
+          "received_quantity": {
+            "anyOf": [
+              {
+                "maximum": 99999999.9999,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received Quantity"
+          },
+          "sku_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku Id"
+          },
+          "transfer_request_item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transfer Request Item Id"
+          },
+          "unit_cost": {
+            "anyOf": [
+              {
+                "maximum": 9999999.99,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Cost"
+          }
+        },
+        "required": [
+          "product_id",
+          "quantity"
+        ],
+        "title": "StockTransferItemInput",
+        "type": "object"
+      },
+      "StockTransferItemRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "custom_fields": {
+            "additionalProperties": true,
+            "title": "Custom Fields",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "line_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line No"
+          },
+          "lot_id": {
+            "title": "Lot Id",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "product_id": {
+            "title": "Product Id",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "number"
+          },
+          "received_quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received Quantity"
+          },
+          "sku_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku Id"
+          },
+          "transfer_id": {
+            "title": "Transfer Id",
+            "type": "string"
+          },
+          "transfer_request_item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transfer Request Item Id"
+          },
+          "unit_cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Cost"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "id",
+          "transfer_id",
+          "product_id",
+          "lot_id",
+          "quantity",
+          "created_at"
+        ],
+        "title": "StockTransferItemRead",
+        "type": "object"
+      },
+      "StockTransferRead": {
+        "properties": {
+          "carrier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carrier"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "custom_fields": {
+            "additionalProperties": true,
+            "title": "Custom Fields",
+            "type": "object"
+          },
+          "employee_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Id"
+          },
+          "from_facility": {
+            "title": "From Facility",
+            "type": "string"
+          },
+          "from_facility_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Facility Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "inbound_posted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inbound Posted At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StockTransferItemRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "outbound_posted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outbound Posted At"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "shipped_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shipped At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "to_facility": {
+            "title": "To Facility",
+            "type": "string"
+          },
+          "to_facility_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Facility Id"
+          },
+          "tracking_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking No"
+          },
+          "transfer_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transfer Date"
+          },
+          "transfer_no": {
+            "title": "Transfer No",
+            "type": "string"
+          },
+          "transfer_request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transfer Request Id"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "id",
+          "transfer_no",
+          "from_facility",
+          "to_facility",
+          "status",
+          "created_at"
+        ],
+        "title": "StockTransferRead",
         "type": "object"
       },
       "StoreFacilityRead": {
@@ -47252,6 +48774,305 @@
           "refresh_token"
         ],
         "title": "TokenRefreshRequest",
+        "type": "object"
+      },
+      "TransferRequestItemInput": {
+        "additionalProperties": false,
+        "properties": {
+          "custom_fields": {
+            "additionalProperties": true,
+            "title": "Custom Fields",
+            "type": "object"
+          },
+          "fulfilled_quantity": {
+            "default": 0.0,
+            "maximum": 99999999.9999,
+            "minimum": 0.0,
+            "title": "Fulfilled Quantity",
+            "type": "number"
+          },
+          "line_no": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line No"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "product_id": {
+            "title": "Product Id",
+            "type": "string"
+          },
+          "requested_quantity": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 99999999.9999,
+            "title": "Requested Quantity",
+            "type": "number"
+          },
+          "sku_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku Id"
+          }
+        },
+        "required": [
+          "product_id",
+          "requested_quantity"
+        ],
+        "title": "TransferRequestItemInput",
+        "type": "object"
+      },
+      "TransferRequestItemRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "custom_fields": {
+            "additionalProperties": true,
+            "title": "Custom Fields",
+            "type": "object"
+          },
+          "fulfilled_quantity": {
+            "title": "Fulfilled Quantity",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "line_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line No"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "product_id": {
+            "title": "Product Id",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "requested_quantity": {
+            "title": "Requested Quantity",
+            "type": "number"
+          },
+          "sku_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku Id"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "id",
+          "request_id",
+          "product_id",
+          "requested_quantity",
+          "fulfilled_quantity",
+          "created_at"
+        ],
+        "title": "TransferRequestItemRead",
+        "type": "object"
+      },
+      "TransferRequestRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "custom_fields": {
+            "additionalProperties": true,
+            "title": "Custom Fields",
+            "type": "object"
+          },
+          "employee_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Id"
+          },
+          "expected_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Date"
+          },
+          "from_facility": {
+            "title": "From Facility",
+            "type": "string"
+          },
+          "from_facility_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Facility Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TransferRequestItemRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "request_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Date"
+          },
+          "request_no": {
+            "title": "Request No",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "to_facility": {
+            "title": "To Facility",
+            "type": "string"
+          },
+          "to_facility_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Facility Id"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "id",
+          "request_no",
+          "from_facility",
+          "to_facility",
+          "status",
+          "created_at"
+        ],
+        "title": "TransferRequestRead",
         "type": "object"
       },
       "TypeOptionRead": {
@@ -54179,7 +56000,7 @@
             "anyOf": [
               {
                 "maximum": 9999999.99,
-                "minimum": 0.0,
+                "minimum": -9999999.99,
                 "type": "number"
               },
               {
@@ -54295,8 +56116,8 @@
           "quantity": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0.0,
                 "maximum": 9999999.99,
+                "minimum": -9999999.99,
                 "type": "number"
               },
               {
@@ -54553,7 +56374,7 @@
             "anyOf": [
               {
                 "maximum": 9999999999.99,
-                "minimum": 0.0,
+                "minimum": -9999999999.99,
                 "type": "number"
               },
               {
@@ -55310,7 +57131,7 @@
             "anyOf": [
               {
                 "maximum": 9999999.99,
-                "minimum": 0.0,
+                "minimum": -9999999.99,
                 "type": "number"
               },
               {
@@ -55329,6 +57150,21 @@
               }
             ],
             "title": "Attachment Id"
+          },
+          "attributions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SalesOrderItemAttributionRow"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributions"
           },
           "custom_fields": {
             "anyOf": [
@@ -55428,8 +57264,8 @@
           "quantity": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0.0,
                 "maximum": 9999999.99,
+                "minimum": -9999999.99,
                 "type": "number"
               },
               {
@@ -55827,7 +57663,7 @@
             "anyOf": [
               {
                 "maximum": 9999999999.99,
-                "minimum": 0.0,
+                "minimum": -9999999999.99,
                 "type": "number"
               },
               {
@@ -56601,6 +58437,127 @@
           }
         },
         "title": "UpdateStatementLayoutRequest",
+        "type": "object"
+      },
+      "UpdateStockTransferRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "carrier": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carrier"
+          },
+          "custom_fields": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Fields"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "shipped_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shipped At"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "draft",
+                  "in_transit",
+                  "received",
+                  "closed",
+                  "cancelled"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "tracking_no": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking No"
+          },
+          "transfer_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transfer Date"
+          }
+        },
+        "title": "UpdateStockTransferRequest",
         "type": "object"
       },
       "UpdateStoreFacilityRequest": {
@@ -57425,6 +59382,92 @@
           }
         },
         "title": "UpdateTodoRequest",
+        "type": "object"
+      },
+      "UpdateTransferRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "custom_fields": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Fields"
+          },
+          "expected_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Date"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "request_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Date"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "draft",
+                  "submitted",
+                  "approved",
+                  "fulfilled",
+                  "rejected",
+                  "cancelled"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "UpdateTransferRequest",
         "type": "object"
       },
       "UpdateTypeOptionRequest": {
@@ -102764,6 +104807,153 @@
         "summary": "Get Fx Revaluation"
       }
     },
+    "/api/v1/fx-settlements": {
+      "get": {
+        "description": "The realised exchange difference on each settlement (payment\napplication) of an invoice or expense claim in a foreign currency, by\nthe payment's date: the rate the document was booked at (its posted\nentry's party line) against the rate it was settled at (the settlement's\nown entry, else the payment's), on the amount settled. `difference` > 0:\ndebit the party's account, a gain; < 0: credit it, a loss.\n`posted_entry_no` names an entry already recording it (`source_type:\npayment_application`, `source_event: fx_settled`, or a zero foreign\namount line on the settlement's entry). A settlement whose rates the\nbook does not state is under `unresolved` with the reason — never\nassumed. Proposes only: the agent posts by the workspace's rule.",
+        "operationId": "get_fx_settlements_api_v1_fx_settlements_get",
+        "parameters": [
+          {
+            "description": "default: the first of date_to's month",
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "default: the first of date_to's month",
+              "title": "Date From"
+            }
+          },
+          {
+            "description": "default: today",
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "default: today",
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Csrf"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Fx Settlements"
+      }
+    },
     "/api/v1/geos": {
       "get": {
         "operationId": "list_geos_api_v1_geos_get",
@@ -141279,6 +143469,196 @@
         "summary": "Update Sales Order Adjustment"
       }
     },
+    "/api/v1/sales-order-item-attributions": {
+      "get": {
+        "operationId": "list_sales_order_item_attributions_api_v1_sales_order_item_attributions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "order_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Order Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order_item_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Order Item Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "employee_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Employee Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attribution_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attribution Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "eligible_for_ranking",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Eligible For Ranking"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Csrf"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListEnvelope_SalesOrderItemAttributionRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Sales Order Item Attributions"
+      }
+    },
     "/api/v1/sales-order-items": {
       "get": {
         "operationId": "list_sales_order_items_api_v1_sales_order_items_get",
@@ -142088,6 +144468,263 @@
           }
         },
         "summary": "Update Sales Order Item"
+      }
+    },
+    "/api/v1/sales-order-items/{item_id}/attributions": {
+      "get": {
+        "operationId": "list_sales_order_item_attributions_for_item_api_v1_sales_order_items__item_id__attributions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Csrf"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListEnvelope_SalesOrderItemAttributionRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Sales Order Item Attributions For Item"
+      },
+      "put": {
+        "operationId": "put_sales_order_item_attributions_api_v1_sales_order_items__item_id__attributions_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Csrf"
+            }
+          },
+          {
+            "description": "A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceSalesOrderItemAttributionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListEnvelope_SalesOrderItemAttributionRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Sales Order Item Attributions"
       }
     },
     "/api/v1/sales-orders": {
@@ -152873,6 +155510,921 @@
         "summary": "Replace Statement Layout Rows"
       }
     },
+    "/api/v1/stock-transfers": {
+      "get": {
+        "operationId": "list_stock_transfers_api_v1_stock_transfers_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "transfer_request_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Transfer Request Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_facility",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From Facility"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to_facility",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To Facility"
+            }
+          },
+          {
+            "in": "query",
+            "name": "employee_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Employee Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "transfer_no",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Transfer No"
+            }
+          },
+          {
+            "in": "query",
+            "name": "in_transit_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "In Transit Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "transfer_date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Transfer Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "transfer_date_thru",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Transfer Date Thru"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Csrf"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListEnvelope_StockTransferRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Stock Transfers"
+      },
+      "post": {
+        "operationId": "create_stock_transfer_api_v1_stock_transfers_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Csrf"
+            }
+          },
+          {
+            "description": "A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStockTransferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_StockTransferRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Stock Transfer"
+      }
+    },
+    "/api/v1/stock-transfers/{transfer_id}": {
+      "get": {
+        "operationId": "get_stock_transfer_api_v1_stock_transfers__transfer_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transfer_id",
+            "required": true,
+            "schema": {
+              "title": "Transfer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Csrf"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_StockTransferRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Stock Transfer"
+      },
+      "patch": {
+        "operationId": "update_stock_transfer_api_v1_stock_transfers__transfer_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transfer_id",
+            "required": true,
+            "schema": {
+              "title": "Transfer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Csrf"
+            }
+          },
+          {
+            "description": "A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStockTransferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_StockTransferRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Stock Transfer"
+      }
+    },
+    "/api/v1/stock-transfers/{transfer_id}/post-inbound": {
+      "post": {
+        "description": "Receive transferred quantities into `to_facility` in the inventory\nledger. Optional `lines` record actual `received_quantity` per line so\nshortages or overages are preserved rather than flattened.",
+        "operationId": "post_stock_transfer_inbound_api_v1_stock_transfers__transfer_id__post_inbound_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transfer_id",
+            "required": true,
+            "schema": {
+              "title": "Transfer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Csrf"
+            }
+          },
+          {
+            "description": "A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PostInboundTransferRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_StockTransferRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Stock Transfer Inbound"
+      }
+    },
+    "/api/v1/stock-transfers/{transfer_id}/post-outbound": {
+      "post": {
+        "description": "Deduct transferred quantities from `from_facility` in the inventory\nledger. Idempotent: refuses to post twice.",
+        "operationId": "post_stock_transfer_outbound_api_v1_stock_transfers__transfer_id__post_outbound_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transfer_id",
+            "required": true,
+            "schema": {
+              "title": "Transfer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Csrf"
+            }
+          },
+          {
+            "description": "A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_StockTransferRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Stock Transfer Outbound"
+      }
+    },
     "/api/v1/store-facilities": {
       "get": {
         "operationId": "list_store_facilities_api_v1_store_facilities_get",
@@ -161244,6 +164796,616 @@
           }
         },
         "summary": "Update Todo"
+      }
+    },
+    "/api/v1/transfer-requests": {
+      "get": {
+        "operationId": "list_transfer_requests_api_v1_transfer_requests_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_facility",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From Facility"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to_facility",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To Facility"
+            }
+          },
+          {
+            "in": "query",
+            "name": "employee_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Employee Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_no",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Request No"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Request Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_date_thru",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Request Date Thru"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Csrf"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListEnvelope_TransferRequestRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Transfer Requests"
+      },
+      "post": {
+        "operationId": "create_transfer_request_api_v1_transfer_requests_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Csrf"
+            }
+          },
+          {
+            "description": "A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTransferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TransferRequestRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Transfer Request"
+      }
+    },
+    "/api/v1/transfer-requests/{request_id}": {
+      "get": {
+        "operationId": "get_transfer_request_api_v1_transfer_requests__request_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Csrf"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TransferRequestRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Transfer Request"
+      },
+      "patch": {
+        "operationId": "update_transfer_request_api_v1_transfer_requests__request_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Session"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "oryh_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oryh Csrf"
+            }
+          },
+          {
+            "description": "A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTransferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TransferRequestRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Transfer Request"
       }
     },
     "/api/v1/trial-balance": {

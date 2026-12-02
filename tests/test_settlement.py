@@ -304,7 +304,9 @@ def test_cross_currency_settlement_is_refused_with_a_reason(client: TestClient) 
         expect=409,
     )
     assert "currency mismatch" in body["detail"]
-    assert "explicit rate" in body["detail"]
+    # never converted silently: the refusal says what to state — the amount on
+    # the invoice and the bank's rate (plan docs/plans/foreign-currency-2026-11-27.md)
+    assert "target_amount" in body["detail"] and "never picks a rate" in body["detail"]
 
 
 def test_a_retry_with_the_same_key_but_a_corrected_amount_is_refused(client: TestClient) -> None:
@@ -599,8 +601,10 @@ def test_a_payment_names_exactly_one_counterparty(client: TestClient) -> None:
         json={"direction": "inbound", "employee_id": person, "amount": 100.0},
         headers=HEADERS,
     )
-    assert none_named.status_code == 422
-    assert "exactly one counterparty" in none_named.json()["detail"]
+    assert none_named.status_code == 201
+    assert none_named.json()["data"]["customer_id"] is None
+    assert none_named.json()["data"]["vendor_id"] is None
+    assert none_named.json()["data"]["payee_employee_id"] is None
 
     two_named = client.post(
         "/api/v1/payments",

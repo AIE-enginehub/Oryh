@@ -1074,7 +1074,7 @@ Body:
 | `remarks` | string (≤2000 chars) | optional |  |
 | `status` | string (≤30 chars) | optional |  |
 | `title` | string (≤200 chars) | optional |  |
-| `total_amount` | number (≥0.0, ≤9999999999.99) | optional |  |
+| `total_amount` | number (≥-9999999999.99, ≤9999999999.99) | optional |  |
 | `vendor_id` | string | optional |  |
 | `vendor_name_snapshot` | string (≤200 chars) | optional |  |
 
@@ -1815,7 +1815,6 @@ Body:
 |---|---|---|---|
 | `amount` | number (≤9999999999.99) | required |  |
 | `direction` | `inbound` | `outbound` | required |  |
-| `employee_id` | string | required |  |
 | `attachment_id` | string | optional |  |
 | `bank_account` | string (≤200 chars) | optional |  |
 | `contract_id` | string | optional |  |
@@ -1824,6 +1823,7 @@ Body:
 | `currency` | string (≤3 chars) | optional |  |
 | `custom_fields` | object | optional |  |
 | `customer_id` | string | optional |  |
+| `employee_id` | string | optional |  |
 | `payee_employee_id` | string | optional |  |
 | `payment_date` | date | optional |  |
 | `payment_method` | string (pattern `^[a-z][a-z0-9_]{0,49}$`) | optional |  |
@@ -1885,9 +1885,12 @@ Body:
 | ↳ each `lines[]` item: | | | |
   | `amount_applied` | number (≥-9999999999.99, ≤9999999999.99) | required |  |
   | `applied_to_id` | string | required |  |
-  | `applied_to_type` | `invoice` | `expense_claim` | `billing_account` | `payment` | required |  |
+  | `applied_to_type` | `invoice` | `expense_claim` | `billing_account` | `payment` | `sales_order` | required |  |
+  | `exchange_rate` | number | optional |  |
+  | `exchange_rate_id` | string | optional |  |
   | `invoice_item_id` | string | optional |  |
   | `note` | string (≤500 chars) | optional |  |
+  | `target_amount` | number (≥-9999999999.99, ≤9999999999.99) | optional |  |
 | `idempotency_key` | string (≤64 chars) | optional |  |
 
 ## POST /payments/{payment_id}/restore
@@ -1918,7 +1921,6 @@ Body:
 
 | field | type | | notes |
 |---|---|---|---|
-| `employee_id` | string | required |  |
 | `vendor_id` | string | required |  |
 | `adjustments` | array of objects (fields below) | optional |  |
 | ↳ each `adjustments[]` item: | | | |
@@ -1935,9 +1937,10 @@ Body:
 | `currency` | string (≤3 chars) | optional |  |
 | `custom_fields` | object | optional |  |
 | `delivery_terms` | string (≤2000 chars) | optional |  |
+| `employee_id` | string | optional |  |
 | `items` | array of objects (fields below) | optional |  |
 | ↳ each `items[]` item: | | | |
-  | `amount` | number (≥0.0, ≤9999999.99) | optional |  |
+  | `amount` | number (≥-9999999.99, ≤9999999.99) | optional |  |
   | `attachment_id` | string | optional |  |
   | `budget_line_id` | string | optional |  |
   | `custom_fields` | object | optional |  |
@@ -1948,7 +1951,7 @@ Body:
   | `product_name_snapshot` | string (≤200 chars) | optional |  |
   | `promised_date` | date | optional |  |
   | `purchase_request_item_id` | string | optional |  |
-  | `quantity` | number (≤9999999.99) | optional |  |
+  | `quantity` | number (≥-9999999.99, ≤9999999.99) | optional |  |
   | `sku_id` | string | optional |  |
   | `spec` | string (≤200 chars) | optional |  |
   | `tax_rate` | number (≥0.0, ≤100.0) | optional |  |
@@ -1965,7 +1968,7 @@ Body:
 | `source_report_text` | string (≤10000 chars) | optional |  |
 | `status` | string (≤30 chars) | optional |  |
 | `title` | string (≤200 chars) | optional |  |
-| `total_amount` | number (≥0.0, ≤9999999999.99) | optional |  |
+| `total_amount` | number (≥-9999999999.99, ≤9999999999.99) | optional |  |
 | `vendor_name_snapshot` | string (≤200 chars) | optional |  |
 
 ## POST /purchase-orders/bulk
@@ -1995,8 +1998,8 @@ Body:
   | `employee_id` | string | optional |  |
   | `items` | array of objects (fields below) | optional |  |
   | ↳ each `items[]` item: | | | |
-    | `quantity` | number (≤9999999.99) | required |  |
-    | `amount` | number (≥0.0, ≤9999999999.99) | optional |  |
+    | `quantity` | number (≥-9999999.99, ≤9999999.99) | required |  |
+    | `amount` | number (≥-9999999999.99, ≤9999999999.99) | optional |  |
     | `custom_fields` | object | optional |  |
     | `is_gift` | boolean | optional |  |
     | `lead_time` | string (≤100 chars) | optional |  |
@@ -2017,7 +2020,7 @@ Body:
   | `remarks` | string (≤2000 chars) | optional |  |
   | `status` | string (≤30 chars) | optional |  |
   | `title` | string (≤200 chars) | optional |  |
-  | `total_amount` | number (≥0.0, ≤9999999999.99) | optional |  |
+  | `total_amount` | number (≥-9999999999.99, ≤9999999999.99) | optional |  |
   | `vendor_code` | string (≤64 chars) | optional |  |
   | `vendor_id` | string | optional |  |
   | `vendor_name_snapshot` | string (≤200 chars) | optional |  |
@@ -2071,7 +2074,7 @@ Body:
 | `expected_revision` | string (≤64 chars) | required |  |
 | `items` | array of objects (fields below) | required |  |
 | ↳ each `items[]` item: | | | |
-  | `amount` | number (≥0.0, ≤9999999.99) | optional |  |
+  | `amount` | number (≥-9999999.99, ≤9999999.99) | optional |  |
   | `attachment_id` | string | optional |  |
   | `budget_line_id` | string | optional |  |
   | `custom_fields` | object | optional |  |
@@ -2083,7 +2086,7 @@ Body:
   | `product_name_snapshot` | string (≤200 chars) | optional |  |
   | `promised_date` | date | optional |  |
   | `purchase_request_item_id` | string | optional |  |
-  | `quantity` | number (≤9999999.99) | optional |  |
+  | `quantity` | number (≥-9999999.99, ≤9999999.99) | optional |  |
   | `sku_id` | string | optional |  |
   | `spec` | string (≤200 chars) | optional |  |
   | `tax_rate` | number (≥0.0, ≤100.0) | optional |  |

@@ -1394,8 +1394,8 @@ class InventoryItem(TenantRecord, MetadataJsonbMixin, Base):
     expire_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # derived sums of the detail ledger — see class docstring
-    quantity_on_hand: Mapped[float] = mapped_column(Numeric(12, 2), default=0)
-    available_to_promise: Mapped[float] = mapped_column(Numeric(12, 2), default=0)
+    quantity_on_hand: Mapped[float] = mapped_column(Numeric(14, 4), default=0)
+    available_to_promise: Mapped[float] = mapped_column(Numeric(14, 4), default=0)
     unit_cost: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
     currency: Mapped[str] = mapped_column(String(3), default="CNY")
     status: Mapped[str] = mapped_column(String(20), default="active")
@@ -1454,8 +1454,8 @@ class InventoryItemDetail(IdMixin, TenantMixin, CreatedAtMixin, CustomFieldsJson
     )
 
     inventory_item_id: Mapped[str] = mapped_column(ForeignKey("inventory_items.id"), index=True)
-    quantity_on_hand_diff: Mapped[float] = mapped_column(Numeric(12, 2))
-    available_to_promise_diff: Mapped[float] = mapped_column(Numeric(12, 2))
+    quantity_on_hand_diff: Mapped[float] = mapped_column(Numeric(14, 4))
+    available_to_promise_diff: Mapped[float] = mapped_column(Numeric(14, 4))
     # initial / import_initial / import_override / received / issued /
     # adjustment / damaged / returned / transfer / other
     reason: Mapped[str] = mapped_column(String(30))
@@ -1938,7 +1938,7 @@ class ShipmentItem(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base):
     line_no: Mapped[int | None] = mapped_column(Integer, nullable=True)
     product_id: Mapped[str] = mapped_column(ForeignKey("products.id"), index=True)
     sku_id: Mapped[str | None] = mapped_column(ForeignKey("product_skus.id"), nullable=True)
-    quantity: Mapped[float] = mapped_column(Numeric(12, 2))
+    quantity: Mapped[float] = mapped_column(Numeric(14, 4))
     inventory_item_id: Mapped[str | None] = mapped_column(
         ForeignKey("inventory_items.id"), nullable=True, index=True
     )
@@ -1946,6 +1946,115 @@ class ShipmentItem(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base):
 
     shipment: Mapped[Shipment] = relationship()
     inventory_item: Mapped[InventoryItem | None] = relationship()
+
+
+class TransferRequest(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base):
+    """A planned stock movement between two facilities — the demand and
+    approval half before physical dispatch. Never posts inventory movements on
+    its own; one request may be fulfilled by one or many StockTransfer runs."""
+
+    __tablename__ = "transfer_requests"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "request_no", name="transfer_requests_request_no_uk"),
+        Index("transfer_requests_tenant_status_idx", "tenant_id", "status", text("created_at DESC")),
+    )
+
+    request_no: Mapped[str] = mapped_column(String(64))
+    from_facility: Mapped[str] = mapped_column(String(100))
+    from_facility_id: Mapped[str | None] = mapped_column(ForeignKey("facilities.id"), nullable=True, index=True)
+    to_facility: Mapped[str] = mapped_column(String(100))
+    to_facility_id: Mapped[str | None] = mapped_column(ForeignKey("facilities.id"), nullable=True, index=True)
+    employee_id: Mapped[str | None] = mapped_column(ForeignKey("employees.id"), nullable=True, index=True)
+    title: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    request_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    expected_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="draft")
+    remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    employee: Mapped[Employee | None] = relationship()
+    items: Mapped[list["TransferRequestItem"]] = relationship(back_populates="request")
+
+
+class TransferRequestItem(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base):
+    """One requested product/SKU line on a transfer request."""
+
+    __tablename__ = "transfer_request_items"
+
+    request_id: Mapped[str] = mapped_column(ForeignKey("transfer_requests.id"), index=True)
+    line_no: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    product_id: Mapped[str] = mapped_column(ForeignKey("products.id"), index=True)
+    sku_id: Mapped[str | None] = mapped_column(ForeignKey("product_skus.id"), nullable=True, index=True)
+    requested_quantity: Mapped[float] = mapped_column(Numeric(14, 4))
+    fulfilled_quantity: Mapped[float] = mapped_column(Numeric(14, 4), default=0)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    request: Mapped[TransferRequest] = relationship(back_populates="items")
+    product: Mapped[Product] = relationship()
+    sku: Mapped[ProductSku | None] = relationship()
+
+
+class StockTransfer(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base):
+    """An actual physical transfer of stock from one facility to another.
+    Optionally fulfils a TransferRequest; supports two-stage idempotent stock
+    posting (`outbound_posted_at` on dispatch, `inbound_posted_at` on receipt)
+    so in-transit stock is explicitly observable, while historical imports can
+    record completed dates and statuses without mutating live stock."""
+
+    __tablename__ = "stock_transfers"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "transfer_no", name="stock_transfers_transfer_no_uk"),
+        Index("stock_transfers_tenant_status_idx", "tenant_id", "status", text("created_at DESC")),
+    )
+
+    transfer_no: Mapped[str] = mapped_column(String(64))
+    transfer_request_id: Mapped[str | None] = mapped_column(
+        ForeignKey("transfer_requests.id"), nullable=True, index=True
+    )
+    from_facility: Mapped[str] = mapped_column(String(100))
+    from_facility_id: Mapped[str | None] = mapped_column(ForeignKey("facilities.id"), nullable=True, index=True)
+    to_facility: Mapped[str] = mapped_column(String(100))
+    to_facility_id: Mapped[str | None] = mapped_column(ForeignKey("facilities.id"), nullable=True, index=True)
+    employee_id: Mapped[str | None] = mapped_column(ForeignKey("employees.id"), nullable=True, index=True)
+    title: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    transfer_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    carrier: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    tracking_no: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="draft")
+    outbound_posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    inbound_posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    transfer_request: Mapped[TransferRequest | None] = relationship()
+    employee: Mapped[Employee | None] = relationship()
+    items: Mapped[list["StockTransferItem"]] = relationship(back_populates="transfer")
+
+
+class StockTransferItem(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base):
+    """One product/SKU line on an actual stock transfer. Keeps shipped
+    `quantity` and `received_quantity` separately so in-transit shortages or
+    overages are preserved rather than flattened."""
+
+    __tablename__ = "stock_transfer_items"
+
+    transfer_id: Mapped[str] = mapped_column(ForeignKey("stock_transfers.id"), index=True)
+    line_no: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    product_id: Mapped[str] = mapped_column(ForeignKey("products.id"), index=True)
+    sku_id: Mapped[str | None] = mapped_column(ForeignKey("product_skus.id"), nullable=True, index=True)
+    lot_id: Mapped[str] = mapped_column(String(64), default="")
+    transfer_request_item_id: Mapped[str | None] = mapped_column(
+        ForeignKey("transfer_request_items.id"), nullable=True, index=True
+    )
+    quantity: Mapped[float] = mapped_column(Numeric(14, 4))
+    received_quantity: Mapped[float | None] = mapped_column(Numeric(14, 4), nullable=True)
+    unit_cost: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    transfer: Mapped[StockTransfer] = relationship(back_populates="items")
+    product: Mapped[Product] = relationship()
+    sku: Mapped[ProductSku | None] = relationship()
+    request_item: Mapped[TransferRequestItem | None] = relationship()
 
 
 class OpportunityItem(TenantRecord, CustomFieldsJsonbMixin, Base):
@@ -3238,8 +3347,8 @@ class PurchaseOrder(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base)
     # sales side's optional customer
     vendor_id: Mapped[str] = mapped_column(ForeignKey("vendors.id"), index=True)
     vendor_name_snapshot: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    # the procurement officer who placed it
-    employee_id: Mapped[str] = mapped_column(ForeignKey("employees.id"), index=True)
+    # the procurement officer who placed it (nullable for unassigned/imported POs)
+    employee_id: Mapped[str | None] = mapped_column(ForeignKey("employees.id"), nullable=True, index=True)
     # the cost centre this document books against (budgets phase 3): the one
     # its writer names; the server infers none
     cost_center_id: Mapped[str | None] = mapped_column(ForeignKey("cost_centers.id"), nullable=True, index=True)
@@ -3267,7 +3376,7 @@ class PurchaseOrder(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base)
     source_report_text: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     vendor: Mapped[Vendor] = relationship()
-    employee: Mapped[Employee] = relationship()
+    employee: Mapped[Employee | None] = relationship()
     items: Mapped[list["PurchaseOrderItem"]] = relationship(back_populates="po")
 
 
@@ -3285,7 +3394,7 @@ class PurchaseOrderItem(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, B
     sku_id: Mapped[str | None] = mapped_column(ForeignKey("product_skus.id"), nullable=True, index=True)
     product_name_snapshot: Mapped[str | None] = mapped_column(String(200), nullable=True)
     spec: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    quantity: Mapped[float] = mapped_column(Numeric(12, 2))
+    quantity: Mapped[float] = mapped_column(Numeric(14, 4))
     unit: Mapped[str | None] = mapped_column(String(50), nullable=True)
     unit_price: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
     amount: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
@@ -3297,7 +3406,7 @@ class PurchaseOrderItem(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, B
     purchase_request_item_id: Mapped[str | None] = mapped_column(
         ForeignKey("purchase_request_items.id"), nullable=True, index=True
     )
-    received_quantity: Mapped[float] = mapped_column(Numeric(12, 2), default=0)
+    received_quantity: Mapped[float] = mapped_column(Numeric(14, 4), default=0)
     attachment_id: Mapped[str | None] = mapped_column(ForeignKey("attachments.id"), nullable=True, index=True)
     # the budget line this spend is sent to when no collection rule reaches it
     # (plan docs/plans/budgets-2026-10-27.md, B6); checked and copied forward
@@ -3390,8 +3499,8 @@ class SalesOrder(TenantRecord, SoftDeleteAttributionMixin, CustomFieldsJsonbMixi
         ForeignKey("sales_quotations.id"), nullable=True, index=True
     )
     source_quote_number: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # the owning salesperson; lifecycle facts are bound to this employee
-    employee_id: Mapped[str] = mapped_column(ForeignKey("employees.id"), index=True)
+    # the owning salesperson (nullable for unassigned/POS/imported orders)
+    employee_id: Mapped[str | None] = mapped_column(ForeignKey("employees.id"), nullable=True, index=True)
     customer_id: Mapped[str | None] = mapped_column(ForeignKey("customers.id"), nullable=True, index=True)
     customer_name_snapshot: Mapped[str | None] = mapped_column(String(200), nullable=True)
     # the selling front this order came through — a Tmall storefront, the
@@ -3427,6 +3536,9 @@ class SalesOrder(TenantRecord, SoftDeleteAttributionMixin, CustomFieldsJsonbMixi
     # the agreed document total; null means the line sum is the total —
     # /detail reports both facts, agents judge the gap
     total_amount: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # running sum of direct payment applications against this order (retail POS
+    # receipts and returns settled without a separate invoice)
+    applied_amount: Mapped[float] = mapped_column(Numeric(12, 2), default=0)
     status: Mapped[str] = mapped_column(String(20), default="draft")
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -3439,7 +3551,7 @@ class SalesOrder(TenantRecord, SoftDeleteAttributionMixin, CustomFieldsJsonbMixi
     source_report_text: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     quotation: Mapped[SalesQuotation | None] = relationship()
-    employee: Mapped[Employee] = relationship()
+    employee: Mapped[Employee | None] = relationship()
     customer: Mapped[Customer | None] = relationship()
     project: Mapped[Project | None] = relationship()
     items: Mapped[list["SalesOrderItem"]] = relationship(back_populates="order")
@@ -3462,7 +3574,7 @@ class SalesOrderItem(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base
     sku_id: Mapped[str | None] = mapped_column(ForeignKey("product_skus.id"), nullable=True, index=True)
     product_name_snapshot: Mapped[str | None] = mapped_column(String(200), nullable=True)
     spec: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    quantity: Mapped[float] = mapped_column(Numeric(12, 2))
+    quantity: Mapped[float] = mapped_column(Numeric(14, 4))
     unit: Mapped[str | None] = mapped_column(String(50), nullable=True)
     # catalog price captured at ordering time (OFBiz unitListPrice); the
     # discount is derivable from the two facts, never stored
@@ -3481,6 +3593,47 @@ class SalesOrderItem(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base
     product: Mapped[Product | None] = relationship()
     sku: Mapped[ProductSku | None] = relationship()
     attachment: Mapped[Attachment | None] = relationship()
+    attributions: Mapped[list["SalesOrderItemAttribution"]] = relationship(back_populates="order_item")
+
+
+class SalesOrderItemAttribution(TenantRecord, SoftDeleteMixin, MetadataJsonbMixin, Base):
+    """Per-line staff attribution for retail sales: one sales order line split
+    across zero, one, or many employees with explicit share ratios, optional
+    explicit share amounts (preserving ERP rounding differences), unattributed
+    state, and ranking eligibility."""
+
+    __tablename__ = "sales_order_item_attributions"
+    __table_args__ = (
+        Index(
+            "sales_order_item_attributions_employee_uk",
+            "tenant_id", "order_item_id", "employee_id",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL AND employee_id IS NOT NULL"),
+            sqlite_where=text("deleted_at IS NULL AND employee_id IS NOT NULL"),
+        ),
+        Index(
+            "sales_order_item_attributions_unattributed_uk",
+            "tenant_id", "order_item_id",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL AND attribution_status = 'unattributed'"),
+            sqlite_where=text("deleted_at IS NULL AND attribution_status = 'unattributed'"),
+        ),
+    )
+
+    order_item_id: Mapped[str] = mapped_column(ForeignKey("sales_order_items.id"), index=True)
+    employee_id: Mapped[str | None] = mapped_column(ForeignKey("employees.id"), nullable=True, index=True)
+    # 'attributed' (requires employee_id) or 'unattributed' (requires employee_id IS NULL)
+    attribution_status: Mapped[str] = mapped_column(String(20), default="attributed")
+    # (0, 1], 6 decimal places to avoid drift on 1/3 or 1/7 splits
+    share_ratio: Mapped[float] = mapped_column(Numeric(7, 6))
+    # optional explicit ERP share amount (signed on returns); null means derive from item.amount * share_ratio
+    share_amount: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+    eligible_for_ranking: Mapped[bool] = mapped_column(Boolean, default=True)
+    role: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    order_item: Mapped[SalesOrderItem] = relationship(back_populates="attributions")
+    employee: Mapped[Employee | None] = relationship()
 
 
 class SalesQuotationAdjustment(TenantRecord, SoftDeleteMixin, MetadataJsonbMixin, Base):
@@ -3691,7 +3844,7 @@ class Invoice(TenantRecord, SoftDeleteAttributionMixin, CustomFieldsJsonbMixin, 
     remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_report_text: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    employee: Mapped[Employee] = relationship(foreign_keys=[employee_id])
+    employee: Mapped[Employee | None] = relationship(foreign_keys=[employee_id])
     payee_employee: Mapped[Employee | None] = relationship(foreign_keys=[payee_employee_id])
     customer: Mapped[Customer | None] = relationship()
     vendor: Mapped[Vendor | None] = relationship()
@@ -3799,12 +3952,12 @@ class Payment(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "payment_no", name="payments_payment_no_uk"),
         CheckConstraint("amount > 0", name="payments_amount_positive_ck"),
-        # exactly one counterparty — a payment to nobody cannot be applied, and
-        # a payment to two parties cannot be reconciled
+        # at most one counterparty — 0 is allowed for anonymous retail receipts
+        # and refunds; naming two parties cannot be reconciled against either
         CheckConstraint(
             "(case when customer_id is null then 0 else 1 end) "
             "+ (case when vendor_id is null then 0 else 1 end) "
-            "+ (case when payee_employee_id is null then 0 else 1 end) = 1",
+            "+ (case when payee_employee_id is null then 0 else 1 end) <= 1",
             name="payments_single_counterparty_ck",
         ),
         # listed by tenant + direction + status, newest first (migration 0096)
@@ -3820,8 +3973,8 @@ class Payment(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base):
     direction: Mapped[str] = mapped_column(String(10), index=True)
     # bank transfer / cash / cheque / bank acceptance draft / commercial acceptance draft / WeChat / Alipay — tenant vocabulary
     payment_method: Mapped[str | None] = mapped_column(String(30), nullable=True)
-    # the cashier who owns the document
-    employee_id: Mapped[str] = mapped_column(ForeignKey("employees.id"), index=True)
+    # the cashier who owns the document (nullable for automated/POS payments)
+    employee_id: Mapped[str | None] = mapped_column(ForeignKey("employees.id"), nullable=True, index=True)
     customer_id: Mapped[str | None] = mapped_column(ForeignKey("customers.id"), nullable=True, index=True)
     vendor_id: Mapped[str | None] = mapped_column(ForeignKey("vendors.id"), nullable=True, index=True)
     # reimbursement payout: the counterparty is one of our own people, not a master-data party
@@ -3846,7 +3999,7 @@ class Payment(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base):
     remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_report_text: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    employee: Mapped[Employee] = relationship(foreign_keys=[employee_id])
+    employee: Mapped[Employee | None] = relationship(foreign_keys=[employee_id])
     payee_employee: Mapped[Employee | None] = relationship(foreign_keys=[payee_employee_id])
     customer: Mapped[Customer | None] = relationship()
     vendor: Mapped[Vendor | None] = relationship()
@@ -4105,7 +4258,8 @@ class PaymentApplication(IdMixin, TenantMixin, CreatedAtMixin, Base):
             "(case when invoice_id is null then 0 else 1 end) "
             "+ (case when expense_claim_id is null then 0 else 1 end) "
             "+ (case when billing_account_id is null then 0 else 1 end) "
-            "+ (case when to_payment_id is null then 0 else 1 end) = 1",
+            "+ (case when to_payment_id is null then 0 else 1 end) "
+            "+ (case when sales_order_id is null then 0 else 1 end) = 1",
             name="payment_applications_single_target_ck",
         ),
         # An invoice line only means something inside its invoice.
@@ -4147,8 +4301,22 @@ class PaymentApplication(IdMixin, TenantMixin, CreatedAtMixin, Base):
     to_payment_id: Mapped[str | None] = mapped_column(
         ForeignKey("payments.id"), nullable=True, index=True
     )
+    # Direct settlement against a sales order (or sales return) when no B2B
+    # invoice is issued (e.g. retail POS receipts and refunds).
+    sales_order_id: Mapped[str | None] = mapped_column(
+        ForeignKey("sales_orders.id"), nullable=True, index=True
+    )
     # signed: negative is the counter-entry that reverses an earlier application
     amount_applied: Mapped[float] = mapped_column(Numeric(12, 2))
+    # Across currencies (plan docs/plans/foreign-currency-2026-11-27.md): what
+    # this settles on the target, in the target's currency, and the rate the
+    # writer stated — one unit of the payment's currency in the target's.
+    # Null when the currencies agree; `amount_applied` stays the payment's.
+    target_amount: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+    exchange_rate: Mapped[float | None] = mapped_column(Numeric(18, 8), nullable=True)
+    exchange_rate_id: Mapped[str | None] = mapped_column(
+        ForeignKey("exchange_rates.id"), nullable=True, index=True
+    )
     note: Mapped[str | None] = mapped_column(String(500), nullable=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # this row's position in the call the key names — see the index above
@@ -4171,6 +4339,8 @@ class PaymentApplication(IdMixin, TenantMixin, CreatedAtMixin, Base):
             return "expense_claim"
         if self.billing_account_id is not None:
             return "billing_account"
+        if self.sales_order_id is not None:
+            return "sales_order"
         return "payment"
 
     @property
@@ -4179,6 +4349,7 @@ class PaymentApplication(IdMixin, TenantMixin, CreatedAtMixin, Base):
             self.invoice_id
             or self.expense_claim_id
             or self.billing_account_id
+            or self.sales_order_id
             or self.to_payment_id
         )
 

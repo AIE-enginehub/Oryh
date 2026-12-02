@@ -7,7 +7,7 @@
 -- those migrations land, dumped from a database migrated to head. The "why"
 -- behind any table lives in its migration's docstring, not here.
 --
--- Alembic revision: 20261127_0118
+-- Alembic revision: 20261129_0119
 --
 
 --
@@ -323,6 +323,7 @@ CREATE TABLE oryh.bom_items (
 );
 
 
+
 --
 -- Name: budget_change_lines; Type: TABLE; Schema: oryh; Owner: -
 --
@@ -364,6 +365,7 @@ CREATE TABLE oryh.budget_changes (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
+
 
 
 --
@@ -581,6 +583,7 @@ CREATE TABLE oryh.campaigns (
 );
 
 
+
 --
 -- Name: capabilities; Type: TABLE; Schema: oryh; Owner: -
 --
@@ -651,6 +654,7 @@ CREATE TABLE oryh.contract_documents (
 );
 
 
+
 --
 -- Name: contract_items; Type: TABLE; Schema: oryh; Owner: -
 --
@@ -673,6 +677,7 @@ CREATE TABLE oryh.contract_items (
 );
 
 
+
 --
 -- Name: contract_terms; Type: TABLE; Schema: oryh; Owner: -
 --
@@ -693,6 +698,7 @@ CREATE TABLE oryh.contract_terms (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
+
 
 
 --
@@ -1023,6 +1029,7 @@ CREATE TABLE oryh.events (
 );
 
 
+
 --
 -- Name: exchange_rates; Type: TABLE; Schema: oryh; Owner: -
 --
@@ -1282,6 +1289,7 @@ CREATE TABLE oryh.geos (
 );
 
 
+
 --
 -- Name: idempotency_records; Type: TABLE; Schema: oryh; Owner: -
 --
@@ -1309,8 +1317,8 @@ CREATE TABLE oryh.inventory_item_details (
     id uuid NOT NULL,
     tenant_id uuid NOT NULL,
     inventory_item_id uuid NOT NULL,
-    quantity_on_hand_diff numeric(12,2) NOT NULL,
-    available_to_promise_diff numeric(12,2) NOT NULL,
+    quantity_on_hand_diff numeric(14,4) NOT NULL,
+    available_to_promise_diff numeric(14,4) NOT NULL,
     reason character varying(30) NOT NULL,
     description character varying(500),
     entity_type character varying(50),
@@ -1339,8 +1347,8 @@ CREATE TABLE oryh.inventory_items (
     bin_number character varying(64),
     expire_date date,
     received_at timestamp with time zone,
-    quantity_on_hand numeric(12,2) DEFAULT 0 NOT NULL,
-    available_to_promise numeric(12,2) DEFAULT 0 NOT NULL,
+    quantity_on_hand numeric(14,4) DEFAULT 0 NOT NULL,
+    available_to_promise numeric(14,4) DEFAULT 0 NOT NULL,
     unit_cost numeric(12,2),
     currency character varying(3) DEFAULT 'CNY'::character varying NOT NULL,
     status text DEFAULT 'active'::text NOT NULL,
@@ -1701,6 +1709,7 @@ CREATE TABLE oryh.opportunity_contacts (
 );
 
 
+
 --
 -- Name: opportunity_items; Type: TABLE; Schema: oryh; Owner: -
 --
@@ -1776,8 +1785,13 @@ CREATE TABLE oryh.payment_applications (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     billing_account_id uuid,
     idempotency_seq integer,
+    target_amount numeric(12,2),
+    exchange_rate numeric(18,8),
+    exchange_rate_id uuid,
+    sales_order_id uuid,
+    CONSTRAINT payment_applications_conversion_chk CHECK ((((target_amount IS NULL) AND (exchange_rate IS NULL) AND (exchange_rate_id IS NULL)) OR ((target_amount IS NOT NULL) AND (exchange_rate > (0)::numeric) AND (((target_amount > (0)::numeric) AND (amount_applied > (0)::numeric)) OR ((target_amount < (0)::numeric) AND (amount_applied < (0)::numeric)))))),
     CONSTRAINT payment_applications_item_needs_invoice_ck CHECK (((invoice_item_id IS NULL) OR (invoice_id IS NOT NULL))),
-    CONSTRAINT payment_applications_single_target_ck CHECK (((((
+    CONSTRAINT payment_applications_single_target_ck CHECK ((((((
 CASE
     WHEN (invoice_id IS NULL) THEN 0
     ELSE 1
@@ -1793,6 +1807,10 @@ END) +
 CASE
     WHEN (to_payment_id IS NULL) THEN 0
     ELSE 1
+END) +
+CASE
+    WHEN (sales_order_id IS NULL) THEN 0
+    ELSE 1
 END) = 1))
 );
 
@@ -1807,7 +1825,7 @@ CREATE TABLE oryh.payments (
     payment_no character varying(64) NOT NULL,
     direction character varying(10) NOT NULL,
     payment_method character varying(30),
-    employee_id uuid NOT NULL,
+    employee_id uuid,
     customer_id uuid,
     vendor_id uuid,
     payee_employee_id uuid,
@@ -1843,7 +1861,7 @@ END) +
 CASE
     WHEN (payee_employee_id IS NULL) THEN 0
     ELSE 1
-END) = 1))
+END) <= 1))
 );
 
 
@@ -1895,6 +1913,7 @@ CREATE TABLE oryh.picklist_items (
 );
 
 
+
 --
 -- Name: picklists; Type: TABLE; Schema: oryh; Owner: -
 --
@@ -1912,6 +1931,7 @@ CREATE TABLE oryh.picklists (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
+
 
 
 --
@@ -2013,6 +2033,7 @@ CREATE TABLE oryh.product_prices (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
+
 
 
 --
@@ -2264,21 +2285,22 @@ CREATE TABLE oryh.purchase_order_items (
     sku_id uuid,
     product_name_snapshot character varying(200),
     spec character varying(200),
-    quantity numeric(12,2) NOT NULL,
+    quantity numeric(14,4) NOT NULL,
     unit character varying(50),
     unit_price numeric(12,2),
     amount numeric(12,2),
     tax_rate numeric(5,2),
     promised_date date,
     purchase_request_item_id uuid,
-    received_quantity numeric(12,2) DEFAULT 0 NOT NULL,
+    received_quantity numeric(14,4) DEFAULT 0 NOT NULL,
     attachment_id uuid,
     notes text,
     custom_fields_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
-    budget_line_id uuid
+    budget_line_id uuid,
+    CONSTRAINT purchase_order_items_quantity_chk CHECK ((quantity <> (0)::numeric))
 );
 
 
@@ -2292,7 +2314,7 @@ CREATE TABLE oryh.purchase_orders (
     po_number character varying(64) NOT NULL,
     vendor_id uuid NOT NULL,
     vendor_name_snapshot character varying(200),
-    employee_id uuid NOT NULL,
+    employee_id uuid,
     title character varying(200),
     contract_no character varying(64),
     order_date date,
@@ -2315,7 +2337,8 @@ CREATE TABLE oryh.purchase_orders (
     cost_center_id uuid,
     project_id uuid,
     CONSTRAINT purchase_orders_order_kind_chk CHECK (((order_kind)::text = ANY ((ARRAY['order'::character varying, 'return'::character varying])::text[]))),
-    CONSTRAINT purchase_orders_original_only_on_returns_check CHECK ((((order_kind)::text = 'return'::text) OR (original_order_id IS NULL)))
+    CONSTRAINT purchase_orders_original_only_on_returns_check CHECK ((((order_kind)::text = 'return'::text) OR (original_order_id IS NULL))),
+    CONSTRAINT purchase_orders_total_amount_chk CHECK ((((order_kind)::text <> 'return'::text) OR (total_amount IS NULL) OR (total_amount <= (0)::numeric)))
 );
 
 
@@ -2502,7 +2525,7 @@ CREATE TABLE oryh.sales_order_items (
     sku_id uuid,
     product_name_snapshot text,
     spec text,
-    quantity numeric(12,2) NOT NULL,
+    quantity numeric(14,4) NOT NULL,
     unit text,
     list_price_snapshot numeric(12,2),
     unit_price numeric(12,2),
@@ -2516,11 +2539,35 @@ CREATE TABLE oryh.sales_order_items (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
-    CONSTRAINT sales_order_items_amount_chk CHECK (((amount IS NULL) OR (amount >= (0)::numeric))),
     CONSTRAINT sales_order_items_list_price_chk CHECK (((list_price_snapshot IS NULL) OR (list_price_snapshot >= (0)::numeric))),
-    CONSTRAINT sales_order_items_quantity_chk CHECK ((quantity > (0)::numeric)),
+    CONSTRAINT sales_order_items_quantity_chk CHECK ((quantity <> (0)::numeric)),
     CONSTRAINT sales_order_items_tax_rate_chk CHECK (((tax_rate IS NULL) OR ((tax_rate >= (0)::numeric) AND (tax_rate <= (100)::numeric)))),
     CONSTRAINT sales_order_items_unit_price_chk CHECK (((unit_price IS NULL) OR (unit_price >= (0)::numeric)))
+);
+
+
+--
+-- Name: sales_order_item_attributions; Type: TABLE; Schema: oryh; Owner: -
+--
+
+CREATE TABLE oryh.sales_order_item_attributions (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    order_item_id uuid NOT NULL,
+    employee_id uuid,
+    attribution_status character varying(20) DEFAULT 'attributed'::character varying NOT NULL,
+    share_ratio numeric(7,6) NOT NULL,
+    share_amount numeric(12,2),
+    eligible_for_ranking boolean DEFAULT true NOT NULL,
+    role character varying(50),
+    notes text,
+    metadata_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    CONSTRAINT sales_order_item_attributions_attribution_status_chk CHECK (((attribution_status)::text = ANY ((ARRAY['attributed'::character varying, 'unattributed'::character varying])::text[]))),
+    CONSTRAINT sales_order_item_attributions_ratio_chk CHECK (((share_ratio > (0)::numeric) AND (share_ratio <= (1)::numeric))),
+    CONSTRAINT sales_order_item_attributions_status_employee_chk CHECK (((((attribution_status)::text = 'attributed'::text) AND (employee_id IS NOT NULL)) OR (((attribution_status)::text = 'unattributed'::text) AND (employee_id IS NULL))))
 );
 
 
@@ -2534,7 +2581,7 @@ CREATE TABLE oryh.sales_orders (
     order_no text NOT NULL,
     quotation_id uuid,
     source_quote_number text,
-    employee_id uuid NOT NULL,
+    employee_id uuid,
     customer_id uuid,
     customer_name_snapshot text,
     contact_name text,
@@ -2549,6 +2596,7 @@ CREATE TABLE oryh.sales_orders (
     payment_terms text,
     delivery_terms text,
     total_amount numeric(12,2),
+    applied_amount numeric(12,2) DEFAULT 0 NOT NULL,
     status text DEFAULT 'draft'::text NOT NULL,
     submitted_at timestamp with time zone,
     shipped_at timestamp with time zone,
@@ -2573,7 +2621,7 @@ CREATE TABLE oryh.sales_orders (
     CONSTRAINT sales_orders_order_kind_chk CHECK (((order_kind)::text = ANY ((ARRAY['order'::character varying, 'return'::character varying])::text[]))),
     CONSTRAINT sales_orders_original_only_on_returns_check CHECK ((((order_kind)::text = 'return'::text) OR (original_order_id IS NULL))),
     CONSTRAINT sales_orders_supersedes_only_on_orders_check CHECK ((((order_kind)::text = 'order'::text) OR (supersedes_order_id IS NULL))),
-    CONSTRAINT sales_orders_total_amount_chk CHECK (((total_amount IS NULL) OR (total_amount >= (0)::numeric)))
+    CONSTRAINT sales_orders_total_amount_chk CHECK ((((order_kind)::text <> 'return'::text) OR (total_amount IS NULL) OR (total_amount <= (0)::numeric)))
 );
 
 
@@ -2686,7 +2734,7 @@ CREATE TABLE oryh.shipment_items (
     line_no integer,
     product_id uuid NOT NULL,
     sku_id uuid,
-    quantity numeric(12,2) NOT NULL,
+    quantity numeric(14,4) NOT NULL,
     inventory_item_id uuid,
     description character varying(500),
     custom_fields_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
@@ -2694,6 +2742,113 @@ CREATE TABLE oryh.shipment_items (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
+
+--
+-- Name: transfer_requests; Type: TABLE; Schema: oryh; Owner: -
+--
+
+CREATE TABLE oryh.transfer_requests (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    request_no character varying(64) NOT NULL,
+    from_facility character varying(100) NOT NULL,
+    from_facility_id uuid,
+    to_facility character varying(100) NOT NULL,
+    to_facility_id uuid,
+    employee_id uuid,
+    title character varying(200),
+    request_date date,
+    expected_date date,
+    status character varying(30) DEFAULT 'draft'::character varying NOT NULL,
+    remarks text,
+    custom_fields_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    CONSTRAINT transfer_requests_distinct_facilities_chk CHECK (((from_facility)::text <> (to_facility)::text))
+);
+
+
+--
+-- Name: transfer_request_items; Type: TABLE; Schema: oryh; Owner: -
+--
+
+CREATE TABLE oryh.transfer_request_items (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    request_id uuid NOT NULL,
+    line_no integer,
+    product_id uuid NOT NULL,
+    sku_id uuid,
+    requested_quantity numeric(14,4) NOT NULL,
+    fulfilled_quantity numeric(14,4) DEFAULT 0 NOT NULL,
+    notes text,
+    custom_fields_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    CONSTRAINT transfer_request_items_fulfilled_qty_chk CHECK ((fulfilled_quantity >= (0)::numeric)),
+    CONSTRAINT transfer_request_items_requested_qty_chk CHECK ((requested_quantity > (0)::numeric))
+);
+
+
+--
+-- Name: stock_transfers; Type: TABLE; Schema: oryh; Owner: -
+--
+
+CREATE TABLE oryh.stock_transfers (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    transfer_no character varying(64) NOT NULL,
+    transfer_request_id uuid,
+    from_facility character varying(100) NOT NULL,
+    from_facility_id uuid,
+    to_facility character varying(100) NOT NULL,
+    to_facility_id uuid,
+    employee_id uuid,
+    title character varying(200),
+    transfer_date date,
+    shipped_at timestamp with time zone,
+    received_at timestamp with time zone,
+    carrier character varying(100),
+    tracking_no character varying(100),
+    status character varying(30) DEFAULT 'draft'::character varying NOT NULL,
+    outbound_posted_at timestamp with time zone,
+    inbound_posted_at timestamp with time zone,
+    remarks text,
+    custom_fields_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    CONSTRAINT stock_transfers_distinct_facilities_chk CHECK (((from_facility)::text <> (to_facility)::text))
+);
+
+
+--
+-- Name: stock_transfer_items; Type: TABLE; Schema: oryh; Owner: -
+--
+
+CREATE TABLE oryh.stock_transfer_items (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    transfer_id uuid NOT NULL,
+    line_no integer,
+    product_id uuid NOT NULL,
+    sku_id uuid,
+    lot_id character varying(64) DEFAULT ''::character varying NOT NULL,
+    transfer_request_item_id uuid,
+    quantity numeric(14,4) NOT NULL,
+    received_quantity numeric(14,4),
+    unit_cost numeric(12,2),
+    notes text,
+    custom_fields_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    CONSTRAINT stock_transfer_items_quantity_chk CHECK ((quantity > (0)::numeric)),
+    CONSTRAINT stock_transfer_items_received_qty_chk CHECK (((received_quantity IS NULL) OR (received_quantity >= (0)::numeric)))
+);
+
 
 
 --
@@ -2838,6 +2993,7 @@ CREATE TABLE oryh.supplier_products (
 );
 
 
+
 --
 -- Name: tenant_skill_assignments; Type: TABLE; Schema: oryh; Owner: -
 --
@@ -2917,6 +3073,7 @@ CREATE TABLE oryh.territories (
 );
 
 
+
 --
 -- Name: territory_geos; Type: TABLE; Schema: oryh; Owner: -
 --
@@ -2930,6 +3087,7 @@ CREATE TABLE oryh.territory_geos (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
+
 
 
 --
@@ -2948,6 +3106,7 @@ CREATE TABLE oryh.territory_members (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
+
 
 
 --
@@ -6564,6 +6723,13 @@ CREATE INDEX payment_applications_billing_account_idx ON oryh.payment_applicatio
 
 
 --
+-- Name: payment_applications_exchange_rate_id_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX payment_applications_exchange_rate_id_idx ON oryh.payment_applications USING btree (exchange_rate_id);
+
+
+--
 -- Name: payment_applications_expense_claim_idx; Type: INDEX; Schema: oryh; Owner: -
 --
 
@@ -9053,6 +9219,14 @@ ALTER TABLE ONLY oryh.pay_histories
 
 ALTER TABLE ONLY oryh.payment_applications
     ADD CONSTRAINT payment_applications_billing_account_id_fkey FOREIGN KEY (billing_account_id) REFERENCES oryh.billing_accounts(id);
+
+
+--
+-- Name: payment_applications payment_applications_exchange_rate_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.payment_applications
+    ADD CONSTRAINT payment_applications_exchange_rate_id_fkey FOREIGN KEY (exchange_rate_id) REFERENCES oryh.exchange_rates(id);
 
 
 --

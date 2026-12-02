@@ -143,8 +143,12 @@ draws the same line:
 - nothing is reversed beyond what was applied;
 - the direction agrees (an inbound payment settles a sales invoice; an outbound
   one settles a vendor bill or an expense claim);
-- the currencies agree — cross-currency settlement needs a rate nobody has
-  stated, so it is refused with that reason rather than silently converted;
+- the currencies agree — or, for an invoice or an expense claim, the writer
+  states what the payment settles on the document (`target_amount`, in its
+  currency) and the rate, and they multiply out to the cent; each side is
+  bounded in its own currency. Without them it is refused with that reason,
+  never silently converted
+  (plans/foreign-currency-2026-11-27.md);
 - the target is live and in the same tenant;
 - a retry carrying the same `idempotency_key` applies once;
 - a tax invoice number is booked once per tenant, **across vendor bills and
@@ -244,8 +248,10 @@ transfers between our own accounts).
 - **General ledger and period close.** Journal entries, a chart of accounts and
   a closing lock are the next question, not this one. Nothing here fabricates
   accounting entries.
-- **Foreign exchange.** Cross-currency settlement is refused with a message
-  saying why, rather than converted at a rate nobody agreed.
+- **Foreign exchange** beyond a stated rate. A payment settles an invoice or
+  a claim in another currency only at the rate the writer states; billing
+  accounts and payment-to-payment netting stay in one currency, and the
+  server never converts on its own.
 - **Aging buckets.** A real need, but it belongs with the aggregation/reporting
   layer rather than beside the ledger. (Credit limits do now exist — they live
   on the billing account, not on the customer, and orders/invoices charged to

@@ -105,7 +105,8 @@ def test_a_posted_document_is_frozen_and_kept(desk) -> None:
 
 def test_a_transfer_nets_to_zero_and_moves_one_thing(desk) -> None:
     c, admin = desk["client"], desk["admin"]
-    desk["define"]("stock_transfer", "stock_effect", "transfer")
+    object_type = "two_position_move"
+    desk["define"](object_type, "stock_effect", "transfer")
     other = c.post("/api/v1/inventory-items", headers=admin, json={
         "product_id": desk["product"], "facility": "annex"}).json()["data"]["id"]
     lid = c.post("/api/v1/products", json={"name": "Lid"}, headers=admin).json()["data"]["id"]
@@ -114,7 +115,7 @@ def test_a_transfer_nets_to_zero_and_moves_one_thing(desk) -> None:
 
     def transfer(lines):
         doc = c.post("/api/v1/business-objects", headers=admin, json={
-            "object_type": "stock_transfer", "title": "t", "status": "approved", "payload": {"lines": lines}}).json()["data"]
+            "object_type": object_type, "title": "t", "status": "approved", "payload": {"lines": lines}}).json()["data"]
         return c.post(f"/api/v1/business-objects/{doc['id']}/post-stock", headers=admin)
 
     unbalanced = transfer([{"inventory_item_id": desk["position"], "quantity_on_hand_diff": -3},

@@ -3971,6 +3971,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fx-settlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fx Settlements
+         * @description The realised exchange difference on each settlement (payment
+         *     application) of an invoice or expense claim in a foreign currency, by
+         *     the payment's date: the rate the document was booked at (its posted
+         *     entry's party line) against the rate it was settled at (the settlement's
+         *     own entry, else the payment's), on the amount settled. `difference` > 0:
+         *     debit the party's account, a gain; < 0: credit it, a loss.
+         *     `posted_entry_no` names an entry already recording it (`source_type:
+         *     payment_application`, `source_event: fx_settled`, or a zero foreign
+         *     amount line on the settlement's entry). A settlement whose rates the
+         *     book does not state is under `unresolved` with the reason — never
+         *     assumed. Proposes only: the agent posts by the workspace's rule.
+         */
+        get: operations["get_fx_settlements_api_v1_fx_settlements_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/geos": {
         parameters: {
             query?: never;
@@ -6941,6 +6971,23 @@ export interface paths {
         patch: operations["update_sales_order_adjustment_api_v1_sales_order_adjustments__adjustment_id__patch"];
         trace?: never;
     };
+    "/api/v1/sales-order-item-attributions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Sales Order Item Attributions */
+        get: operations["list_sales_order_item_attributions_api_v1_sales_order_item_attributions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales-order-items": {
         parameters: {
             query?: never;
@@ -6976,6 +7023,24 @@ export interface paths {
         head?: never;
         /** Update Sales Order Item */
         patch: operations["update_sales_order_item_api_v1_sales_order_items__item_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/sales-order-items/{item_id}/attributions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Sales Order Item Attributions For Item */
+        get: operations["list_sales_order_item_attributions_for_item_api_v1_sales_order_items__item_id__attributions_get"];
+        /** Put Sales Order Item Attributions */
+        put: operations["put_sales_order_item_attributions_api_v1_sales_order_items__item_id__attributions_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/sales-orders": {
@@ -7884,6 +7949,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock-transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Stock Transfers */
+        get: operations["list_stock_transfers_api_v1_stock_transfers_get"];
+        put?: never;
+        /** Create Stock Transfer */
+        post: operations["create_stock_transfer_api_v1_stock_transfers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-transfers/{transfer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Stock Transfer */
+        get: operations["get_stock_transfer_api_v1_stock_transfers__transfer_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Stock Transfer */
+        patch: operations["update_stock_transfer_api_v1_stock_transfers__transfer_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/stock-transfers/{transfer_id}/post-inbound": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Stock Transfer Inbound
+         * @description Receive transferred quantities into `to_facility` in the inventory
+         *     ledger. Optional `lines` record actual `received_quantity` per line so
+         *     shortages or overages are preserved rather than flattened.
+         */
+        post: operations["post_stock_transfer_inbound_api_v1_stock_transfers__transfer_id__post_inbound_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-transfers/{transfer_id}/post-outbound": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Stock Transfer Outbound
+         * @description Deduct transferred quantities from `from_facility` in the inventory
+         *     ledger. Idempotent: refuses to post twice.
+         */
+        post: operations["post_stock_transfer_outbound_api_v1_stock_transfers__transfer_id__post_outbound_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/store-facilities": {
         parameters: {
             query?: never;
@@ -8439,6 +8583,42 @@ export interface paths {
         patch: operations["update_todo_api_v1_todos__todo_id__patch"];
         trace?: never;
     };
+    "/api/v1/transfer-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Transfer Requests */
+        get: operations["list_transfer_requests_api_v1_transfer_requests_get"];
+        put?: never;
+        /** Create Transfer Request */
+        post: operations["create_transfer_request_api_v1_transfer_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transfer-requests/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Transfer Request */
+        get: operations["get_transfer_request_api_v1_transfer_requests__request_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Transfer Request */
+        patch: operations["update_transfer_request_api_v1_transfer_requests__request_id__patch"];
+        trace?: never;
+    };
     "/api/v1/trial-balance": {
         parameters: {
             query?: never;
@@ -8830,11 +9010,17 @@ export interface components {
              * Applied To Type
              * @enum {string}
              */
-            applied_to_type: "invoice" | "expense_claim" | "billing_account" | "payment";
+            applied_to_type: "invoice" | "expense_claim" | "billing_account" | "payment" | "sales_order";
+            /** Exchange Rate */
+            exchange_rate?: number | null;
+            /** Exchange Rate Id */
+            exchange_rate_id?: string | null;
             /** Invoice Item Id */
             invoice_item_id?: string | null;
             /** Note */
             note?: string | null;
+            /** Target Amount */
+            target_amount?: number | null;
         };
         /** ApplyPaymentRequest */
         ApplyPaymentRequest: {
@@ -9988,6 +10174,51 @@ export interface components {
             /** Vendor Id */
             vendor_id?: string | null;
         };
+        /**
+         * BulkOrderLineRow
+         * @description One line of a historical sales or purchase order. Unlike quotations,
+         *     order lines accept signed non-zero quantities and signed amounts so mixed
+         *     sale+return receipts and negative return lines preserve their signs.
+         */
+        BulkOrderLineRow: {
+            /** Amount */
+            amount?: number | null;
+            /** Custom Fields */
+            custom_fields?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Is Gift
+             * @default false
+             */
+            is_gift: boolean;
+            /** Lead Time */
+            lead_time?: string | null;
+            /** Line No */
+            line_no?: number | null;
+            /** List Price Snapshot */
+            list_price_snapshot?: number | null;
+            /** Notes */
+            notes?: string | null;
+            /** Product Code */
+            product_code?: string | null;
+            /** Product Name Snapshot */
+            product_name_snapshot?: string | null;
+            /** Promised Date */
+            promised_date?: string | null;
+            /** Quantity */
+            quantity: number;
+            /** Sku Code */
+            sku_code?: string | null;
+            /** Spec */
+            spec?: string | null;
+            /** Tax Rate */
+            tax_rate?: number | null;
+            /** Unit */
+            unit?: string | null;
+            /** Unit Price */
+            unit_price?: number | null;
+        };
         /** BulkPaymentImportRequest */
         BulkPaymentImportRequest: {
             /**
@@ -10204,7 +10435,7 @@ export interface components {
             /** Employee Id */
             employee_id?: string | null;
             /** Items */
-            items?: components["schemas"]["BulkDocumentLineRow"][];
+            items?: components["schemas"]["BulkOrderLineRow"][];
             /** Order Date */
             order_date?: string | null;
             /** Payment Terms */
@@ -10304,7 +10535,7 @@ export interface components {
             /** Employee Id */
             employee_id?: string | null;
             /** Items */
-            items?: components["schemas"]["BulkDocumentLineRow"][];
+            items?: components["schemas"]["BulkOrderLineRow"][];
             /** Order Date */
             order_date?: string | null;
             /** Order No */
@@ -13159,7 +13390,7 @@ export interface components {
              */
             direction: "inbound" | "outbound";
             /** Employee Id */
-            employee_id: string;
+            employee_id?: string | null;
             /** Payee Employee Id */
             payee_employee_id?: string | null;
             /** Payment Date */
@@ -13607,7 +13838,7 @@ export interface components {
             /** Delivery Terms */
             delivery_terms?: string | null;
             /** Employee Id */
-            employee_id: string;
+            employee_id?: string | null;
             /** Items */
             items?: components["schemas"]["PurchaseOrderItemBase"][];
             /** Order Date */
@@ -13838,6 +14069,8 @@ export interface components {
             amount?: number | null;
             /** Attachment Id */
             attachment_id?: string | null;
+            /** Attributions */
+            attributions?: components["schemas"]["SalesOrderItemAttributionRow"][];
             /** Custom Fields */
             custom_fields?: {
                 [key: string]: unknown;
@@ -13904,7 +14137,7 @@ export interface components {
             /** Delivery Terms */
             delivery_terms?: string | null;
             /** Employee Id */
-            employee_id: string;
+            employee_id?: string | null;
             /** Items */
             items?: components["schemas"]["SalesOrderItemBase"][];
             /** Logistics Company */
@@ -14146,6 +14379,49 @@ export interface components {
              * @enum {string}
              */
             statement: "income_statement" | "balance_sheet" | "cash_summary";
+        };
+        /** CreateStockTransferRequest */
+        CreateStockTransferRequest: {
+            /** Carrier */
+            carrier?: string | null;
+            /** Custom Fields */
+            custom_fields?: {
+                [key: string]: unknown;
+            };
+            /** Employee Id */
+            employee_id?: string | null;
+            /** From Facility */
+            from_facility?: string | null;
+            /** From Facility Id */
+            from_facility_id?: string | null;
+            /** Items */
+            items?: components["schemas"]["StockTransferItemInput"][];
+            /** Received At */
+            received_at?: string | null;
+            /** Remarks */
+            remarks?: string | null;
+            /** Shipped At */
+            shipped_at?: string | null;
+            /**
+             * Status
+             * @default draft
+             * @enum {string}
+             */
+            status: "draft" | "in_transit" | "received" | "closed" | "cancelled";
+            /** Title */
+            title?: string | null;
+            /** To Facility */
+            to_facility?: string | null;
+            /** To Facility Id */
+            to_facility_id?: string | null;
+            /** Tracking No */
+            tracking_no?: string | null;
+            /** Transfer Date */
+            transfer_date?: string | null;
+            /** Transfer No */
+            transfer_no?: string | null;
+            /** Transfer Request Id */
+            transfer_request_id?: string | null;
         };
         /** CreateStoreFacilityRequest */
         CreateStoreFacilityRequest: {
@@ -14431,6 +14707,41 @@ export interface components {
             title: string;
             /** Todo Type */
             todo_type?: string | null;
+        };
+        /** CreateTransferRequest */
+        CreateTransferRequest: {
+            /** Custom Fields */
+            custom_fields?: {
+                [key: string]: unknown;
+            };
+            /** Employee Id */
+            employee_id?: string | null;
+            /** Expected Date */
+            expected_date?: string | null;
+            /** From Facility */
+            from_facility?: string | null;
+            /** From Facility Id */
+            from_facility_id?: string | null;
+            /** Items */
+            items?: components["schemas"]["TransferRequestItemInput"][];
+            /** Remarks */
+            remarks?: string | null;
+            /** Request Date */
+            request_date?: string | null;
+            /** Request No */
+            request_no?: string | null;
+            /**
+             * Status
+             * @default draft
+             * @enum {string}
+             */
+            status: "draft" | "submitted" | "approved" | "fulfilled" | "rejected" | "cancelled";
+            /** Title */
+            title?: string | null;
+            /** To Facility */
+            to_facility?: string | null;
+            /** To Facility Id */
+            to_facility_id?: string | null;
         };
         /** CreateTypeOptionRequest */
         CreateTypeOptionRequest: {
@@ -15703,6 +16014,11 @@ export interface components {
             data: components["schemas"]["StockReservationRead"];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
+        /** Envelope[StockTransferRead] */
+        Envelope_StockTransferRead_: {
+            data: components["schemas"]["StockTransferRead"];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
         /** Envelope[StoreFacilityRead] */
         Envelope_StoreFacilityRead_: {
             data: components["schemas"]["StoreFacilityRead"];
@@ -15746,6 +16062,11 @@ export interface components {
         /** Envelope[TodoRead] */
         Envelope_TodoRead_: {
             data: components["schemas"]["TodoRead"];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** Envelope[TransferRequestRead] */
+        Envelope_TransferRequestRead_: {
+            data: components["schemas"]["TransferRequestRead"];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
         /** Envelope[TypeOptionRead] */
@@ -16385,7 +16706,7 @@ export interface components {
             /** Days Waiting */
             days_waiting: number;
             /** Employee Id */
-            employee_id: string;
+            employee_id?: string | null;
             /** Lines */
             lines: components["schemas"]["FulfilmentLineRead"][];
             /** Open Todo Count */
@@ -18013,6 +18334,12 @@ export interface components {
             data: components["schemas"]["SalesOrderAdjustmentRead"][];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
+        /** ListEnvelope[SalesOrderItemAttributionRead] */
+        ListEnvelope_SalesOrderItemAttributionRead_: {
+            /** Data */
+            data: components["schemas"]["SalesOrderItemAttributionRead"][];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
         /** ListEnvelope[SalesOrderItemRead] */
         ListEnvelope_SalesOrderItemRead_: {
             /** Data */
@@ -18059,6 +18386,12 @@ export interface components {
         ListEnvelope_StatementLayoutRead_: {
             /** Data */
             data: components["schemas"]["StatementLayoutRead"][];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** ListEnvelope[StockTransferRead] */
+        ListEnvelope_StockTransferRead_: {
+            /** Data */
+            data: components["schemas"]["StockTransferRead"][];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
         /** ListEnvelope[StoreFacilityRead] */
@@ -18113,6 +18446,12 @@ export interface components {
         ListEnvelope_TodoRead_: {
             /** Data */
             data: components["schemas"]["TodoRead"][];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** ListEnvelope[TransferRequestRead] */
+        ListEnvelope_TransferRequestRead_: {
+            /** Data */
+            data: components["schemas"]["TransferRequestRead"][];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
         /** ListEnvelope[TypeOptionRead] */
@@ -18513,7 +18852,7 @@ export interface components {
              * Applied To Type
              * @enum {string}
              */
-            applied_to_type: "invoice" | "expense_claim" | "billing_account" | "payment";
+            applied_to_type: "invoice" | "expense_claim" | "billing_account" | "payment" | "sales_order";
             /**
              * Created At
              * Format: date-time
@@ -18521,6 +18860,10 @@ export interface components {
             created_at: string;
             /** Created By */
             created_by?: string | null;
+            /** Exchange Rate */
+            exchange_rate?: number | null;
+            /** Exchange Rate Id */
+            exchange_rate_id?: string | null;
             /** Id */
             id: string;
             /** Idempotency Key */
@@ -18532,6 +18875,8 @@ export interface components {
             /** Payment Id */
             payment_id: string;
             target?: components["schemas"]["SettlementTargetRead"] | null;
+            /** Target Amount */
+            target_amount?: number | null;
         };
         /**
          * PaymentApplicationRead
@@ -18552,7 +18897,7 @@ export interface components {
              * Applied To Type
              * @enum {string}
              */
-            applied_to_type: "invoice" | "expense_claim" | "billing_account" | "payment";
+            applied_to_type: "invoice" | "expense_claim" | "billing_account" | "payment" | "sales_order";
             /**
              * Created At
              * Format: date-time
@@ -18560,6 +18905,10 @@ export interface components {
             created_at: string;
             /** Created By */
             created_by?: string | null;
+            /** Exchange Rate */
+            exchange_rate?: number | null;
+            /** Exchange Rate Id */
+            exchange_rate_id?: string | null;
             /** Id */
             id: string;
             /** Idempotency Key */
@@ -18570,6 +18919,8 @@ export interface components {
             note?: string | null;
             /** Payment Id */
             payment_id: string;
+            /** Target Amount */
+            target_amount?: number | null;
         };
         /** PaymentDetailRead */
         PaymentDetailRead: {
@@ -18659,7 +19010,7 @@ export interface components {
              */
             direction: "inbound" | "outbound";
             /** Employee Id */
-            employee_id: string;
+            employee_id?: string | null;
             /** Id */
             id: string;
             /** Paid At */
@@ -18851,6 +19202,18 @@ export interface components {
             balance: number;
             /** Entries */
             entries: components["schemas"]["BillingAccountEntryRead"][];
+        };
+        /** PostInboundTransferLineInput */
+        PostInboundTransferLineInput: {
+            /** Received Quantity */
+            received_quantity: number;
+            /** Transfer Item Id */
+            transfer_item_id: string;
+        };
+        /** PostInboundTransferRequest */
+        PostInboundTransferRequest: {
+            /** Lines */
+            lines?: components["schemas"]["PostInboundTransferLineInput"][];
         };
         /** PostObjectEntriesRead */
         PostObjectEntriesRead: {
@@ -19540,7 +19903,7 @@ export interface components {
             /** Delivery Terms */
             delivery_terms?: string | null;
             /** Employee Id */
-            employee_id: string;
+            employee_id?: string | null;
             /** Id */
             id: string;
             /** Items */
@@ -19778,7 +20141,7 @@ export interface components {
             /** Delivery Terms */
             delivery_terms?: string | null;
             /** Employee Id */
-            employee_id: string;
+            employee_id?: string | null;
             /** Id */
             id: string;
             /** Order Date */
@@ -20229,6 +20592,11 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /** ReplaceSalesOrderItemAttributionsRequest */
+        ReplaceSalesOrderItemAttributionsRequest: {
+            /** Attributions */
+            attributions?: components["schemas"]["SalesOrderItemAttributionRow"][];
+        };
         /** ReplaceStatementLayoutRowsRequest */
         ReplaceStatementLayoutRowsRequest: {
             /** Confirmed By */
@@ -20650,12 +21018,77 @@ export interface components {
             /** Unpriced Item Count */
             unpriced_item_count: number;
         };
+        /** SalesOrderItemAttributionRead */
+        SalesOrderItemAttributionRead: {
+            /**
+             * Attribution Status
+             * @enum {string}
+             */
+            attribution_status: "attributed" | "unattributed";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Eligible For Ranking */
+            eligible_for_ranking: boolean;
+            /** Employee Id */
+            employee_id?: string | null;
+            /** Employee Name */
+            employee_name?: string | null;
+            /** Id */
+            id: string;
+            /** Metadata */
+            metadata: {
+                [key: string]: unknown;
+            };
+            /** Notes */
+            notes?: string | null;
+            /** Order Id */
+            order_id?: string | null;
+            /** Order Item Id */
+            order_item_id: string;
+            /** Role */
+            role?: string | null;
+            /** Share Amount */
+            share_amount?: number | null;
+            /** Share Ratio */
+            share_ratio: number;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /**
+         * SalesOrderItemAttributionRow
+         * @description One staff attribution share on a sales order line.
+         */
+        SalesOrderItemAttributionRow: {
+            /** Attribution Status */
+            attribution_status?: ("attributed" | "unattributed") | null;
+            /** Eligible For Ranking */
+            eligible_for_ranking?: boolean | null;
+            /** Employee Id */
+            employee_id?: string | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Notes */
+            notes?: string | null;
+            /** Role */
+            role?: string | null;
+            /** Share Amount */
+            share_amount?: number | null;
+            /** Share Ratio */
+            share_ratio: number;
+        };
         /** SalesOrderItemBase */
         SalesOrderItemBase: {
             /** Amount */
             amount?: number | null;
             /** Attachment Id */
             attachment_id?: string | null;
+            /** Attributions */
+            attributions?: components["schemas"]["SalesOrderItemAttributionRow"][];
             /** Custom Fields */
             custom_fields?: {
                 [key: string]: unknown;
@@ -20701,6 +21134,8 @@ export interface components {
             amount?: number | null;
             /** Attachment Id */
             attachment_id?: string | null;
+            /** Attributions */
+            attributions?: components["schemas"]["SalesOrderItemAttributionRead"][];
             /**
              * Created At
              * Format: date-time
@@ -20806,6 +21241,11 @@ export interface components {
         };
         /** SalesOrderRead */
         SalesOrderRead: {
+            /**
+             * Applied Amount
+             * @default 0
+             */
+            applied_amount: number;
             /** Billing Account Id */
             billing_account_id?: string | null;
             /** Contact Name */
@@ -20834,7 +21274,7 @@ export interface components {
             /** Delivery Terms */
             delivery_terms?: string | null;
             /** Employee Id */
-            employee_id: string;
+            employee_id?: string | null;
             /** Id */
             id: string;
             /** Logistics Company */
@@ -21565,6 +22005,8 @@ export interface components {
             amount?: number | null;
             /** Attachment Id */
             attachment_id?: string | null;
+            /** Attributions */
+            attributions?: components["schemas"]["SalesOrderItemAttributionRow"][];
             /** Custom Fields */
             custom_fields?: {
                 [key: string]: unknown;
@@ -21833,7 +22275,7 @@ export interface components {
              * Applied To Type
              * @enum {string}
              */
-            applied_to_type: "invoice" | "expense_claim" | "billing_account" | "payment";
+            applied_to_type: "invoice" | "expense_claim" | "billing_account" | "payment" | "sales_order";
             /** Available Amount */
             available_amount?: number | null;
             /** Balance */
@@ -22194,6 +22636,122 @@ export interface components {
              * @enum {string}
              */
             reason: "reserved" | "reservation_released";
+        };
+        /** StockTransferItemInput */
+        StockTransferItemInput: {
+            /** Custom Fields */
+            custom_fields?: {
+                [key: string]: unknown;
+            };
+            /** Line No */
+            line_no?: number | null;
+            /**
+             * Lot Id
+             * @default
+             */
+            lot_id: string;
+            /** Notes */
+            notes?: string | null;
+            /** Product Id */
+            product_id: string;
+            /** Quantity */
+            quantity: number;
+            /** Received Quantity */
+            received_quantity?: number | null;
+            /** Sku Id */
+            sku_id?: string | null;
+            /** Transfer Request Item Id */
+            transfer_request_item_id?: string | null;
+            /** Unit Cost */
+            unit_cost?: number | null;
+        };
+        /** StockTransferItemRead */
+        StockTransferItemRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Custom Fields */
+            custom_fields?: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: string;
+            /** Line No */
+            line_no?: number | null;
+            /** Lot Id */
+            lot_id: string;
+            /** Notes */
+            notes?: string | null;
+            /** Product Id */
+            product_id: string;
+            /** Quantity */
+            quantity: number;
+            /** Received Quantity */
+            received_quantity?: number | null;
+            /** Sku Id */
+            sku_id?: string | null;
+            /** Transfer Id */
+            transfer_id: string;
+            /** Transfer Request Item Id */
+            transfer_request_item_id?: string | null;
+            /** Unit Cost */
+            unit_cost?: number | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** StockTransferRead */
+        StockTransferRead: {
+            /** Carrier */
+            carrier?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Custom Fields */
+            custom_fields?: {
+                [key: string]: unknown;
+            };
+            /** Employee Id */
+            employee_id?: string | null;
+            /** From Facility */
+            from_facility: string;
+            /** From Facility Id */
+            from_facility_id?: string | null;
+            /** Id */
+            id: string;
+            /** Inbound Posted At */
+            inbound_posted_at?: string | null;
+            /** Items */
+            items?: components["schemas"]["StockTransferItemRead"][];
+            /** Outbound Posted At */
+            outbound_posted_at?: string | null;
+            /** Received At */
+            received_at?: string | null;
+            /** Remarks */
+            remarks?: string | null;
+            /** Shipped At */
+            shipped_at?: string | null;
+            /** Status */
+            status: string;
+            /** Title */
+            title?: string | null;
+            /** To Facility */
+            to_facility: string;
+            /** To Facility Id */
+            to_facility_id?: string | null;
+            /** Tracking No */
+            tracking_no?: string | null;
+            /** Transfer Date */
+            transfer_date?: string | null;
+            /** Transfer No */
+            transfer_no: string;
+            /** Transfer Request Id */
+            transfer_request_id?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
         };
         /** StoreFacilityRead */
         StoreFacilityRead: {
@@ -22783,6 +23341,98 @@ export interface components {
         TokenRefreshRequest: {
             /** Refresh Token */
             refresh_token: string;
+        };
+        /** TransferRequestItemInput */
+        TransferRequestItemInput: {
+            /** Custom Fields */
+            custom_fields?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Fulfilled Quantity
+             * @default 0
+             */
+            fulfilled_quantity: number;
+            /** Line No */
+            line_no?: number | null;
+            /** Notes */
+            notes?: string | null;
+            /** Product Id */
+            product_id: string;
+            /** Requested Quantity */
+            requested_quantity: number;
+            /** Sku Id */
+            sku_id?: string | null;
+        };
+        /** TransferRequestItemRead */
+        TransferRequestItemRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Custom Fields */
+            custom_fields?: {
+                [key: string]: unknown;
+            };
+            /** Fulfilled Quantity */
+            fulfilled_quantity: number;
+            /** Id */
+            id: string;
+            /** Line No */
+            line_no?: number | null;
+            /** Notes */
+            notes?: string | null;
+            /** Product Id */
+            product_id: string;
+            /** Request Id */
+            request_id: string;
+            /** Requested Quantity */
+            requested_quantity: number;
+            /** Sku Id */
+            sku_id?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** TransferRequestRead */
+        TransferRequestRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Custom Fields */
+            custom_fields?: {
+                [key: string]: unknown;
+            };
+            /** Employee Id */
+            employee_id?: string | null;
+            /** Expected Date */
+            expected_date?: string | null;
+            /** From Facility */
+            from_facility: string;
+            /** From Facility Id */
+            from_facility_id?: string | null;
+            /** Id */
+            id: string;
+            /** Items */
+            items?: components["schemas"]["TransferRequestItemRead"][];
+            /** Remarks */
+            remarks?: string | null;
+            /** Request Date */
+            request_date?: string | null;
+            /** Request No */
+            request_no: string;
+            /** Status */
+            status: string;
+            /** Title */
+            title?: string | null;
+            /** To Facility */
+            to_facility: string;
+            /** To Facility Id */
+            to_facility_id?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
         };
         /** TypeOptionRead */
         TypeOptionRead: {
@@ -24457,6 +25107,8 @@ export interface components {
             amount?: number | null;
             /** Attachment Id */
             attachment_id?: string | null;
+            /** Attributions */
+            attributions?: components["schemas"]["SalesOrderItemAttributionRow"][] | null;
             /** Custom Fields */
             custom_fields?: {
                 [key: string]: unknown;
@@ -24695,6 +25347,29 @@ export interface components {
             /** Status */
             status?: ("active" | "archived") | null;
         };
+        /** UpdateStockTransferRequest */
+        UpdateStockTransferRequest: {
+            /** Carrier */
+            carrier?: string | null;
+            /** Custom Fields */
+            custom_fields?: {
+                [key: string]: unknown;
+            } | null;
+            /** Received At */
+            received_at?: string | null;
+            /** Remarks */
+            remarks?: string | null;
+            /** Shipped At */
+            shipped_at?: string | null;
+            /** Status */
+            status?: ("draft" | "in_transit" | "received" | "closed" | "cancelled") | null;
+            /** Title */
+            title?: string | null;
+            /** Tracking No */
+            tracking_no?: string | null;
+            /** Transfer Date */
+            transfer_date?: string | null;
+        };
         /** UpdateStoreFacilityRequest */
         UpdateStoreFacilityRequest: {
             /** Metadata */
@@ -24858,6 +25533,23 @@ export interface components {
             due_at?: string | null;
             /** Status */
             status?: ("open" | "completed" | "cancelled") | null;
+            /** Title */
+            title?: string | null;
+        };
+        /** UpdateTransferRequest */
+        UpdateTransferRequest: {
+            /** Custom Fields */
+            custom_fields?: {
+                [key: string]: unknown;
+            } | null;
+            /** Expected Date */
+            expected_date?: string | null;
+            /** Remarks */
+            remarks?: string | null;
+            /** Request Date */
+            request_date?: string | null;
+            /** Status */
+            status?: ("draft" | "submitted" | "approved" | "fulfilled" | "rejected" | "cancelled") | null;
             /** Title */
             title?: string | null;
         };
@@ -37569,6 +38261,47 @@ export interface operations {
             };
         };
     };
+    get_fx_settlements_api_v1_fx_settlements_get: {
+        parameters: {
+            query?: {
+                /** @description default: the first of date_to's month */
+                date_from?: string | null;
+                /** @description default: today */
+                date_to?: string | null;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_geos_api_v1_geos_get: {
         parameters: {
             query?: {
@@ -47902,6 +48635,48 @@ export interface operations {
             };
         };
     };
+    list_sales_order_item_attributions_api_v1_sales_order_item_attributions_get: {
+        parameters: {
+            query?: {
+                order_id?: string | null;
+                order_item_id?: string | null;
+                employee_id?: string | null;
+                attribution_status?: string | null;
+                eligible_for_ranking?: boolean | null;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope_SalesOrderItemAttributionRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_sales_order_items_api_v1_sales_order_items_get: {
         parameters: {
             query?: {
@@ -48105,6 +48880,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_SalesOrderItemRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sales_order_item_attributions_for_item_api_v1_sales_order_items__item_id__attributions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope_SalesOrderItemAttributionRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_sales_order_item_attributions_api_v1_sales_order_items__item_id__attributions_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceSalesOrderItemAttributionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope_SalesOrderItemAttributionRead_"];
                 };
             };
             /** @description Validation Error */
@@ -51064,6 +51921,260 @@ export interface operations {
             };
         };
     };
+    list_stock_transfers_api_v1_stock_transfers_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                transfer_request_id?: string | null;
+                from_facility?: string | null;
+                to_facility?: string | null;
+                employee_id?: string | null;
+                transfer_no?: string | null;
+                in_transit_only?: boolean;
+                transfer_date_from?: string | null;
+                transfer_date_thru?: string | null;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope_StockTransferRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_stock_transfer_api_v1_stock_transfers_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStockTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_StockTransferRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_stock_transfer_api_v1_stock_transfers__transfer_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                transfer_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_StockTransferRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_stock_transfer_api_v1_stock_transfers__transfer_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                transfer_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateStockTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_StockTransferRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_stock_transfer_inbound_api_v1_stock_transfers__transfer_id__post_inbound_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                transfer_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PostInboundTransferRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_StockTransferRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_stock_transfer_outbound_api_v1_stock_transfers__transfer_id__post_outbound_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                transfer_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_StockTransferRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_store_facilities_api_v1_store_facilities_get: {
         parameters: {
             query?: {
@@ -53337,6 +54448,174 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_TodoRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_transfer_requests_api_v1_transfer_requests_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                from_facility?: string | null;
+                to_facility?: string | null;
+                employee_id?: string | null;
+                request_no?: string | null;
+                request_date_from?: string | null;
+                request_date_thru?: string | null;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope_TransferRequestRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_transfer_request_api_v1_transfer_requests_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_TransferRequestRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_transfer_request_api_v1_transfer_requests__request_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                request_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_TransferRequestRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_transfer_request_api_v1_transfer_requests__request_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                request_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_TransferRequestRead_"];
                 };
             };
             /** @description Validation Error */

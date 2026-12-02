@@ -185,6 +185,15 @@ Get Fx Revaluation
 | `rate_type` | query | string | no | the type of rate to value at (the workspace's rule, usually month_end); looked up on or before as_of |
 | `rates` | query | string | no | CUR:rate pairs into the functional currency, for rates no table holds: USD:7.82,CNY:1.083 |
 
+## GET /fx-settlements
+
+Get Fx Settlements
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `date_from` | query | date | no | default: the first of date_to's month |
+| `date_to` | query | date | no | default: today |
+
 ## GET /income-statement
 
 Get Income Statement

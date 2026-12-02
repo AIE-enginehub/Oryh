@@ -215,6 +215,29 @@ An account with `currency` set (a USD bank, a USD receivable) takes only
 lines that state an amount in its currency, and reads in it too: `foreign`
 on the trial balance, `foreign_balance` on its ledger and per party.
 
+**Across currencies.** A payment may settle an invoice in another currency
+at a rate stated on the settlement (`oryh-receivables`, `oryh-payables`).
+Post the payment in its own currency and the party line in the invoice's
+currency at the settled rate; the realised difference reads the invoice's
+amount.
+
+**Realised differences.** When a foreign invoice is paid at another rate
+than it was booked at, its party's account is cleared in the foreign
+currency but leaves a remainder in the book's. `GET
+/fx-settlements?date_from=&date_to=` lists each settlement of a foreign
+invoice or expense claim by the payment's date: the `booked_rate` (from the
+document's posted entry), the `settled_rate` (from the settlement's own
+entry, else the payment's), the `amount` and the `difference` — > 0 debit
+the party's account (a gain), < 0 credit it (a loss). `unresolved` lists
+settlements whose rates the book does not state yet: post the document or
+the payment first, never assume a rate. Post each unposted difference by the
+rule: `source_type: "payment_application"`, `source_id` the settlement,
+`source_event: "fx_settled"`, the party line with `foreign_amount: 0` and
+the settled rate, against the exchange gain or loss account. (A settlement
+entry of its own, `source_type: "payment_application"`, may carry the
+difference as a third line instead; the read finds it either way.)
+`posted_entry_no` then names it.
+
 **Revaluing at month end.** `GET /fx-revaluation?as_of=<the month's last
 day>&rate_type=month_end` lists each foreign-currency account (per party on
 a subledger) with its `foreign_balance`, the `book_balance`, the `rate`,
@@ -222,7 +245,7 @@ what it is `revalued` at and the `difference`. `difference` > 0: debit the
 account (a gain); < 0: credit it (a loss). `missing_rates` stops the
 revaluation for that currency: import the rate, never skip the account.
 `settled: true` means the foreign side is cleared and what is left is the
-exchange on settling.
+exchange on settling — post it from `/fx-settlements` first.
 
 Show the person the differences, then post one entry per account by the
 rule: `source_type: "ledger_account"`, `source_id` the account,
@@ -241,7 +264,10 @@ workspace reverses each revaluation next month or lets them accumulate.
 1. Read `GET /ledger-coverage?period=<the month>` with the families the
    rule posts. Post what is missing, waive what the rule or the person says
    needs no entry, propose reversals for what is stale, and read it again.
-2. If the workspace has foreign-currency accounts, revalue them as above.
+2. If the workspace has foreign-currency accounts: post the month's
+   realised differences (`/fx-settlements`), then revalue what is still
+   open (`/fx-revaluation`), as above — in that order, so a settled
+   party's remainder is posted as realised, not revalued.
 3. Read the trial balance.
 4. `POST /accounting-periods/close {"period": "2026-02-01", "reason"?}` (any
    day in the month). Drafts dated in that month block it: post or discard

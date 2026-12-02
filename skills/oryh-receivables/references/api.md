@@ -161,6 +161,12 @@ and a `targets` entry per document with its `settleable_total`,
 - A repeat with the same `idempotency_key` returns `replayed: true` and writes
   nothing.
 - A negative `amount_applied` reverses an earlier match. Both rows stay.
+- Across currencies (an HKD receipt for a USD invoice), the line adds
+  `"target_amount": 1000.0` (USD, on the invoice) and `"exchange_rate":
+  0.1283697` (one HKD in USD), optionally `"exchange_rate_id"`:
+  `amount_applied × exchange_rate` must equal `target_amount` to the cent.
+  The payment moves by `amount_applied`, the invoice by `target_amount`. A
+  reversal states its own negative pair.
 - `GET /payment-applications?payment_id={id}` or
   `?applied_to_type=invoice&applied_to_id={id}` reads the ledger. There is no
   PATCH and no DELETE on it.

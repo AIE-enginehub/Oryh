@@ -44,6 +44,7 @@ from app.api.common import (
     apply_status_change,
     attachments_for_items,
     build_item,
+    validate_return_total_amount,
     document_approvals,
     ensure_content_edit_allowed,
     ensure_document_not_deleted,
@@ -555,7 +556,8 @@ def create_purchase_order(
     require_permission(actor, "purchase_order.manage")
     vendor = get_scoped_or_404(db, Vendor, tenant_id, payload.vendor_id)
     require_contract_for(db, tenant_id, payload.contract_id, "purchase")
-    get_scoped_or_404(db, Employee, tenant_id, payload.employee_id)
+    if payload.employee_id is not None:
+        get_scoped_or_404(db, Employee, tenant_id, payload.employee_id)
     if payload.order_kind == "return":
         # goods going BACK: the vendor's refund is a payment document, and a
         # return must not occupy our credit at the vendor
@@ -567,6 +569,7 @@ def create_purchase_order(
                     "refund is a payment document; leave billing_account_id off"
                 ),
             )
+        validate_return_total_amount(payload.order_kind, payload.total_amount)
     elif payload.original_order_id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -691,6 +694,8 @@ def update_purchase_order(
                 "refund is a payment document"
             ),
         )
+    if po.order_kind == "return" and "total_amount" in updates:
+        validate_return_total_amount(po.order_kind, updates["total_amount"])
     if updates.get("vendor_id"):
         vendor = get_scoped_or_404(db, Vendor, tenant_id, updates["vendor_id"])
         updates.setdefault("vendor_name_snapshot", vendor.name)

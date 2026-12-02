@@ -5665,6 +5665,10 @@
           "type": "number"
         },
         {
+          "name": "applied_amount",
+          "type": "number"
+        },
+        {
           "name": "status",
           "type": "string"
         },
@@ -5713,7 +5717,7 @@
       "create": [
         {
           "name": "employee_id",
-          "required": true,
+          "required": false,
           "type": "string"
         },
         {
@@ -7537,7 +7541,7 @@
         },
         {
           "name": "employee_id",
-          "required": true,
+          "required": false,
           "type": "string"
         },
         {
@@ -11873,7 +11877,8 @@
             "invoice",
             "expense_claim",
             "billing_account",
-            "payment"
+            "payment",
+            "sales_order"
           ]
         },
         {
@@ -11887,6 +11892,18 @@
         {
           "name": "amount_applied",
           "type": "number"
+        },
+        {
+          "name": "target_amount",
+          "type": "number"
+        },
+        {
+          "name": "exchange_rate",
+          "type": "number"
+        },
+        {
+          "name": "exchange_rate_id",
+          "type": "string"
         },
         {
           "name": "note",
@@ -12175,7 +12192,7 @@
         },
         {
           "name": "employee_id",
-          "required": true,
+          "required": false,
           "type": "string"
         },
         {

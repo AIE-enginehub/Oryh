@@ -22,6 +22,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from fastapi import HTTPException, status
 
 SCALE = Decimal("0.01")
+QTY_SCALE = Decimal("0.0001")
 
 
 def _plain(number: Decimal) -> str:
@@ -30,7 +31,7 @@ def _plain(number: Decimal) -> str:
     return text.rstrip("0").rstrip(".") if "." in text else text
 
 
-def _decimal(value, *, label: str) -> Decimal:
+def _decimal(value, *, label: str, scale: Decimal = SCALE) -> Decimal:
     """The value as the column will hold it. A float arrives as its shortest
     repr (0.1, not 0.1000000000000000055…), which is what the person typed."""
     try:
@@ -39,15 +40,16 @@ def _decimal(value, *, label: str) -> Decimal:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"{label} {value!r} is not a number"
         ) from None
-    if number != number.quantize(SCALE, rounding=ROUND_HALF_UP):
+    if number != number.quantize(scale, rounding=ROUND_HALF_UP):
+        places = "four" if scale == QTY_SCALE else "two"
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
-                f"{label} {_plain(number)} has more than two decimals; the document keeps two — "
-                "state the price the line is actually charged at, and put a finer rate in the notes"
+                f"{label} {_plain(number)} has more than {places} decimals; the document keeps {places} — "
+                "state the value at the supported precision, and put any finer rate in the notes"
             ),
         )
-    return number.quantize(SCALE)
+    return number.quantize(scale)
 
 
 def derive_line_amount(quantity, unit_price, amount, *, is_gift: bool = False, label: str = "amount"):
@@ -65,15 +67,15 @@ def derive_line_amount(quantity, unit_price, amount, *, is_gift: bool = False, l
         discount belongs in an adjustment, not in a number nobody can audit;
       * an unpriced line (no unit_price) keeps a stated amount as its lump
         sum, or none;
-      * quantity, unit price and amount carry at most two decimals — the
-        scale the columns keep — or the request is refused.
+      * quantity carries up to four decimals (weighing/measurement precision),
+        while unit price and amount carry at most two decimals.
     """
     if is_gift:
         return 0.0
     if unit_price is None:
         return None if amount is None else float(_decimal(amount, label=label))
-    qty = _decimal(quantity or 0, label="quantity")
-    price = _decimal(unit_price, label="unit_price")
+    qty = _decimal(quantity or 0, label="quantity", scale=QTY_SCALE)
+    price = _decimal(unit_price, label="unit_price", scale=SCALE)
     computed = (qty * price).quantize(SCALE, rounding=ROUND_HALF_UP)
     if amount is not None and _decimal(amount, label=label) != computed:
         raise HTTPException(

@@ -42,7 +42,12 @@ def _404(detail: str):
 
 
 def cited(db: Session, rate_id: str) -> bool:
-    return db.scalar(select(JournalLine.id).where(JournalLine.exchange_rate_id == rate_id).limit(1)) is not None
+    """A journal line or a settlement names it."""
+    from app.models import PaymentApplication  # noqa: PLC0415
+
+    return (db.scalar(select(JournalLine.id).where(JournalLine.exchange_rate_id == rate_id).limit(1)) is not None
+            or db.scalar(select(PaymentApplication.id).where(PaymentApplication.exchange_rate_id == rate_id)
+                         .limit(1)) is not None)
 
 
 @event.listens_for(Session, "before_flush")
@@ -60,7 +65,7 @@ def _kept_rates(session: Session, flush_context, instances) -> None:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail=(f"rate {rate.from_currency}/{rate.to_currency} {rate.rate_type} {rate.rate_date} "
-                            "is cited by a journal line and never changes — state a new rate and reverse what "
+                            "is cited by a journal line or a settlement and never changes — state a new rate and reverse what "
                             "used the wrong one"))
 
 
@@ -274,4 +279,121 @@ def revaluation(db: Session, tenant_id: str, as_of: date, rate_type: str | None,
                   "any revaluation posted before. difference > 0: debit the account (a gain); < 0: credit it "
                   "(a loss). A settled row has no foreign balance left: its difference is the exchange on "
                   "settling. The server posts nothing."),
+    }
+
+
+# --- realised differences (phase 2) ---------------------------------------------------------
+
+SETTLEMENT_BASIS = (
+    "For each settlement of a document in a foreign currency: the rate on the party line (a subledger account, "
+    "in the document's currency) of the document's posted entry, and the rate on the same kind of line of the "
+    "settlement's own entry (source_type payment_application) or else the payment's. difference = the "
+    "amount settled at the settled rate minus at the booked rate, each to the cent, signed for the account: "
+    "> 0 debit the party's account (a gain), < 0 credit it (a loss). The settlement day is the payment's "
+    "date, or the day it was applied when the payment has none. The server posts nothing and assumes no rate."
+)
+
+
+def _live_entries(db: Session, tenant_id: str, source_type: str, source_id: str):
+    return select(JournalEntry.id).where(
+        JournalEntry.tenant_id == tenant_id, JournalEntry.status == "posted",
+        JournalEntry.reversed_at.is_(None), JournalEntry.deleted_at.is_(None),
+        JournalEntry.source_type == source_type, JournalEntry.source_id == source_id)
+
+
+def party_rate(db: Session, tenant_id: str, source_type: str, source_id: str, currency: str):
+    """The rate a posted entry for this source states on its party line in
+    `currency`: (rate, +1 for a debit / -1 for a credit, entry_no, line) or None."""
+    row = db.execute(
+        select(JournalLine, JournalEntry.entry_no)
+        .join(JournalEntry, JournalEntry.id == JournalLine.entry_id)
+        .join(LedgerAccount, LedgerAccount.id == JournalLine.ledger_account_id)
+        .where(JournalLine.entry_id.in_(_live_entries(db, tenant_id, source_type, source_id)),
+               LedgerAccount.subledger.is_not(None), JournalLine.currency == currency,
+               JournalLine.foreign_amount > 0)
+        .order_by(JournalEntry.posting_date, JournalEntry.entry_no, JournalLine.line_no).limit(1)).first()
+    if row is None:
+        return None
+    line, entry_no = row
+    return rate_value(line.exchange_rate), (1 if line.debit > 0 else -1), entry_no, line
+
+
+def settlements(db: Session, tenant_id: str, start: date, end: date) -> dict:
+    """The realised exchange difference on each settlement of a foreign
+    document in the span. Proposes; never posts."""
+    from app.models import ExpenseClaim, Invoice, Payment, PaymentApplication  # noqa: PLC0415
+
+    book = functional_currency(db, tenant_id)
+    rows = db.execute(
+        select(PaymentApplication, Payment)
+        .join(Payment, Payment.id == PaymentApplication.payment_id)
+        .where(PaymentApplication.tenant_id == tenant_id,
+               (PaymentApplication.invoice_id.is_not(None)) | (PaymentApplication.expense_claim_id.is_not(None)))
+        .order_by(PaymentApplication.applied_at, PaymentApplication.id)).all()
+    out, unresolved = [], []
+    gains = losses = unposted = ZERO
+    for application, payment in rows:
+        day = payment.payment_date or application.applied_at.date()
+        if not (start <= day <= end):
+            continue
+        if application.invoice_id:
+            target = db.get(Invoice, application.invoice_id)
+            target_type, number = "invoice", target.invoice_no
+        else:
+            target = db.get(ExpenseClaim, application.expense_claim_id)
+            target_type, number = "expense_claim", target.title
+        currency = target.currency
+        if currency == book:
+            continue
+        base = {"payment_application_id": application.id, "settled_on": day, "payment_id": payment.id,
+                "payment_no": payment.payment_no, "target_type": target_type, "target_id": target.id,
+                "target_no": number, "currency": currency,
+                # what it settled on the document, in the document's currency
+                "amount": float(money(application.target_amount if application.target_amount is not None
+                                      else application.amount_applied)),
+                "payment_currency": payment.currency,
+                "payment_amount": float(money(application.amount_applied))}
+        booked = party_rate(db, tenant_id, target_type, target.id, currency)
+        if booked is None:
+            unresolved.append({**base, "reason": f"the {target_type.replace('_', ' ')} has no posted entry stating "
+                                                 f"a {currency} rate on its party line"})
+            continue
+        settled = (party_rate(db, tenant_id, "payment_application", application.id, currency)
+                   or party_rate(db, tenant_id, "payment", payment.id, currency))
+        if settled is None:
+            unresolved.append({**base, "reason": f"neither the settlement nor payment {payment.payment_no} has a "
+                                                 f"posted entry stating a {currency} rate on its party line"})
+            continue
+        booked_rate, sign, booked_entry, line = booked
+        settled_rate, _, settled_entry, _ = settled
+        amount = money(application.target_amount if application.target_amount is not None
+                       else application.amount_applied)
+        at = lambda r: (amount * r).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)  # noqa: E731
+        difference = sign * (at(settled_rate) - at(booked_rate))
+        posted = db.scalar(
+            select(JournalEntry.entry_no)
+            .where(JournalEntry.id.in_(_live_entries(db, tenant_id, "payment_application", application.id)),
+                   (JournalEntry.source_event == "fx_settled") | JournalEntry.id.in_(
+                       select(JournalLine.entry_id).where(JournalLine.currency == currency,
+                                                          JournalLine.foreign_amount == 0)))
+            .limit(1))
+        if difference > ZERO:
+            gains += difference
+        else:
+            losses -= difference
+        if posted is None:
+            unposted += difference
+        party = {column: getattr(line, column) for column in ("customer_id", "vendor_id", "employee_id")
+                 if getattr(line, column)}
+        out.append({**base, **party, "ledger_account_id": line.ledger_account_id,
+                    "booked_rate": float(booked_rate), "booked_entry_no": booked_entry,
+                    "settled_rate": float(settled_rate), "settled_entry_no": settled_entry,
+                    "difference": float(difference),
+                    "effect": "gain" if difference > ZERO else "loss" if difference < ZERO else "none",
+                    "posted_entry_no": posted})
+    return {
+        "date_from": start, "date_to": end, "functional_currency": book, "rows": out, "unresolved": unresolved,
+        "totals": {"gains": float(gains), "losses": float(losses), "net": float(gains - losses),
+                   "unposted": float(unposted)},
+        "basis": SETTLEMENT_BASIS,
     }

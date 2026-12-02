@@ -68,6 +68,8 @@ PATCH  /exchange-rates/{id}            ledger.manage — {rate?, source?}; 409 o
 DELETE /exchange-rates/{id}            ledger.manage — 409 once a line cites it
 GET    /fx-revaluation?as_of=&rate_type=   (or &rates=USD:7.82,CNY:1.083)
        → rows[] {account_code, currency, customer_id|vendor_id|employee_id?, foreign_balance, book_balance, rate, revalued, difference, effect, settled, revaluation_entry_no}; rates; missing_rates[]; totals; source_event
+GET    /fx-settlements?date_from=&date_to=
+       → rows[] {payment_application_id, settled_on, payment_no, target_type, target_no, currency, amount, booked_rate, settled_rate, difference, effect, posted_entry_no}; unresolved[] {…, reason}; totals {gains, losses, net, unposted}
 ```
 
 `rate_type` is the workspace's `exchange_rate_type` vocabulary: `spot`,
@@ -77,4 +79,6 @@ journal line converting a foreign amount carries `currency`,
 
 A revaluation entry: `source_type: "ledger_account"`, `source_id` the
 account, `source_event: "revalued:2026-06"`; on the foreign account,
-`foreign_amount: 0` with the rate used.
+`foreign_amount: 0` with the rate used. A realised difference:
+`source_type: "payment_application"`, `source_id` the settlement,
+`source_event: "fx_settled"`, the party line with `foreign_amount: 0`.
