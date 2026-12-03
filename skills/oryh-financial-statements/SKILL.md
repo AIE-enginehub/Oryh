@@ -97,7 +97,12 @@ book (`oryh-ledger`) for the gaps; do not post them yourself.
 - `compare` — `previous_period` (default: the end of the month before),
   `previous_year`, or `none`.
 - Who owes what: `GET /ledger-accounts/{id}/parties?as_of=` on a receivable
-  or payable account.
+  or payable account — the book's balance per party. How late it is comes
+  from the documents: `GET /aging?side=receivable|payable&as_of=` (open
+  invoices and unapplied money by days past due, per currency;
+  `$oryh-receivables` and `$oryh-payables` own it). When the two disagree,
+  a document was not posted or a posting has no document — say which, never
+  pick one.
 - Foreign-currency accounts (a USD bank, a USD receivable) stand at the
   rates they were posted at until the month is revalued. If the workspace
   has them and the month has no revaluation entry (`GET

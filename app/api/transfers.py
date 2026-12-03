@@ -22,10 +22,8 @@ from app.api.common import (
     envelope,
     get_active_document_or_404,
     get_scoped_or_404,
-    get_tenant_id,
 )
 from app.api.deps import Actor, attributed, get_actor, require_permission
-from app.api.visibility import scoped
 from app.db.session import get_db
 from app.models import (
     Employee,
@@ -39,6 +37,8 @@ from app.models import (
     TransferRequestItem,
 )
 from app.schemas import APIModel, Envelope, ListEnvelope, RequestModel
+from app.api.visibility import SHARED_BY_MODEL
+from app.core.permissions import permissions_cover_any_scope
 from app.services.audit import record_audit
 from app.services.inventory_import import find_inventory_item, post_inventory_detail
 
@@ -46,6 +46,24 @@ router = APIRouter()
 
 TransferRequestStatus = Literal["draft", "submitted", "approved", "fulfilled", "rejected", "cancelled"]
 StockTransferStatus = Literal["draft", "in_transit", "received", "closed", "cancelled"]
+
+
+def _require_stock_read(actor: Actor) -> None:
+    """Transfers are stock documents: read by whoever reads stock — the
+    inventory read grant or a stock desk that implies it (`member` holds it
+    by default). Without it, 403 rather than an empty list."""
+    if actor.bypasses_permissions:
+        return
+    family = SHARED_BY_MODEL[InventoryItem]
+    if not any(permissions_cover_any_scope(actor.permissions, verb)
+               for verb in (family.capability, *family.implied_by)):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="reading transfers needs inventory.read")
+
+
+def _changes(updates: dict) -> dict:
+    return {key: value if isinstance(value, (str, int, float, bool, dict, list, type(None))) else str(value)
+            for key, value in updates.items()}
 
 
 # --- Schemas -----------------------------------------------------------------
@@ -385,7 +403,7 @@ def _render_transfer(db: Session, tenant_id: str, transfer: StockTransfer) -> di
     response_model_exclude_unset=True,
 )
 def list_transfer_requests(
-    tenant_id: Annotated[str, Depends(get_tenant_id)],
+    actor: Annotated[Actor, Depends(get_actor)],
     db: Annotated[Session, Depends(get_db)],
     status_filter: Annotated[str | None, Query(alias="status")] = None,
     from_facility: str | None = None,
@@ -395,6 +413,8 @@ def list_transfer_requests(
     request_date_from: date | None = None,
     request_date_thru: date | None = None,
 ):
+    _require_stock_read(actor)
+    tenant_id = actor.tenant_id
     stmt = select(TransferRequest).where(
         TransferRequest.tenant_id == tenant_id,
         TransferRequest.deleted_at.is_(None),
@@ -413,7 +433,7 @@ def list_transfer_requests(
         stmt = stmt.where(TransferRequest.request_date >= request_date_from)
     if request_date_thru is not None:
         stmt = stmt.where(TransferRequest.request_date <= request_date_thru)
-    rows = db.scalars(scoped(db, stmt).order_by(TransferRequest.created_at.desc(), TransferRequest.id.desc())).all()
+    rows = db.scalars(stmt.order_by(TransferRequest.created_at.desc(), TransferRequest.id.desc())).all()
     data = [_render_request(db, tenant_id, row) for row in rows]
     return envelope(data, total=len(data))
 
@@ -474,7 +494,8 @@ def create_transfer_request(
             )
         )
     record_audit(db, tenant_id=tenant_id, action="transfer_request.created", entity_type="transfer_request",
-                 entity_id=req.id, actor=actor.label, detail={"item_count": len(payload.items)})
+                 entity_id=req.id, actor=actor.label,
+                 detail={"request_no": request_no, "status": req.status, "lines": len(payload.items)})
     commit_or_conflict(db, f"request_no {request_no!r} already exists in this workspace")
     db.refresh(req)
     return envelope(_render_request(db, tenant_id, req))
@@ -487,9 +508,11 @@ def create_transfer_request(
 )
 def get_transfer_request(
     request_id: str,
-    tenant_id: Annotated[str, Depends(get_tenant_id)],
+    actor: Annotated[Actor, Depends(get_actor)],
     db: Annotated[Session, Depends(get_db)],
 ):
+    _require_stock_read(actor)
+    tenant_id = actor.tenant_id
     req = get_active_document_or_404(db, TransferRequest, tenant_id, request_id)
     return envelope(_render_request(db, tenant_id, req))
 
@@ -509,14 +532,15 @@ def update_transfer_request(
     require_permission(actor, "inventory.manage")
     req = get_active_document_or_404(db, TransferRequest, tenant_id, request_id)
     updates = payload.model_dump(exclude_unset=True)
-    fields = sorted(updates)
     if "custom_fields" in updates:
         req.custom_fields_jsonb = updates.pop("custom_fields")
+    changed = {field: {"from": getattr(req, field), "to": value} for field, value in updates.items()
+               if getattr(req, field) != value}
     for field, value in updates.items():
         setattr(req, field, value)
-    if fields:
-        record_audit(db, tenant_id=tenant_id, action="transfer_request.updated", entity_type="transfer_request",
-                     entity_id=req.id, actor=actor.label, detail={"fields": fields})
+    record_audit(db, tenant_id=tenant_id, action="transfer_request.updated", entity_type="transfer_request",
+                 entity_id=req.id, actor=actor.label,
+                 detail={k: _changes(v) for k, v in changed.items()})
     db.commit()
     db.refresh(req)
     return envelope(_render_request(db, tenant_id, req))
@@ -531,7 +555,7 @@ def update_transfer_request(
     response_model_exclude_unset=True,
 )
 def list_stock_transfers(
-    tenant_id: Annotated[str, Depends(get_tenant_id)],
+    actor: Annotated[Actor, Depends(get_actor)],
     db: Annotated[Session, Depends(get_db)],
     status_filter: Annotated[str | None, Query(alias="status")] = None,
     transfer_request_id: str | None = None,
@@ -543,6 +567,8 @@ def list_stock_transfers(
     transfer_date_from: date | None = None,
     transfer_date_thru: date | None = None,
 ):
+    _require_stock_read(actor)
+    tenant_id = actor.tenant_id
     stmt = select(StockTransfer).where(
         StockTransfer.tenant_id == tenant_id,
         StockTransfer.deleted_at.is_(None),
@@ -568,7 +594,7 @@ def list_stock_transfers(
         stmt = stmt.where(StockTransfer.transfer_date >= transfer_date_from)
     if transfer_date_thru is not None:
         stmt = stmt.where(StockTransfer.transfer_date <= transfer_date_thru)
-    rows = db.scalars(scoped(db, stmt).order_by(StockTransfer.created_at.desc(), StockTransfer.id.desc())).all()
+    rows = db.scalars(stmt.order_by(StockTransfer.created_at.desc(), StockTransfer.id.desc())).all()
     data = [_render_transfer(db, tenant_id, row) for row in rows]
     return envelope(data, total=len(data))
 
@@ -658,7 +684,9 @@ def create_stock_transfer(
             req_item = linked_request_items[row.transfer_request_item_id]
             req_item.fulfilled_quantity = round(float(req_item.fulfilled_quantity or 0) + float(row.quantity), 4)
     record_audit(db, tenant_id=tenant_id, action="stock_transfer.created", entity_type="stock_transfer",
-                 entity_id=transfer.id, actor=actor.label, detail={"item_count": len(payload.items)})
+                 entity_id=transfer.id, actor=actor.label,
+                 detail={"transfer_no": transfer_no, "status": transfer.status, "lines": len(payload.items),
+                         "transfer_request_id": payload.transfer_request_id})
     commit_or_conflict(db, f"transfer_no {transfer_no!r} already exists in this workspace")
     db.refresh(transfer)
     return envelope(_render_transfer(db, tenant_id, transfer))
@@ -671,9 +699,11 @@ def create_stock_transfer(
 )
 def get_stock_transfer(
     transfer_id: str,
-    tenant_id: Annotated[str, Depends(get_tenant_id)],
+    actor: Annotated[Actor, Depends(get_actor)],
     db: Annotated[Session, Depends(get_db)],
 ):
+    _require_stock_read(actor)
+    tenant_id = actor.tenant_id
     transfer = get_active_document_or_404(db, StockTransfer, tenant_id, transfer_id)
     return envelope(_render_transfer(db, tenant_id, transfer))
 
@@ -693,14 +723,15 @@ def update_stock_transfer(
     require_permission(actor, "inventory.manage")
     transfer = get_active_document_or_404(db, StockTransfer, tenant_id, transfer_id)
     updates = payload.model_dump(exclude_unset=True)
-    fields = sorted(updates)
     if "custom_fields" in updates:
         transfer.custom_fields_jsonb = updates.pop("custom_fields")
+    changed = {field: {"from": getattr(transfer, field), "to": value} for field, value in updates.items()
+               if getattr(transfer, field) != value}
     for field, value in updates.items():
         setattr(transfer, field, value)
-    if fields:
-        record_audit(db, tenant_id=tenant_id, action="stock_transfer.updated", entity_type="stock_transfer",
-                     entity_id=transfer.id, actor=actor.label, detail={"fields": fields})
+    record_audit(db, tenant_id=tenant_id, action="stock_transfer.updated", entity_type="stock_transfer",
+                 entity_id=transfer.id, actor=actor.label,
+                 detail={k: _changes(v) for k, v in changed.items()})
     db.commit()
     db.refresh(transfer)
     return envelope(_render_transfer(db, tenant_id, transfer))
@@ -772,7 +803,8 @@ def post_stock_transfer_outbound(
     if transfer.status == "draft":
         transfer.status = "in_transit"
     record_audit(db, tenant_id=tenant_id, action="stock_transfer.outbound_posted", entity_type="stock_transfer",
-                 entity_id=transfer.id, actor=actor.label, detail={"item_count": len(items)})
+                 entity_id=transfer.id, actor=actor.label,
+                 detail={"from_facility": transfer.from_facility, "lines": len(items), "status": transfer.status})
     db.commit()
     db.refresh(transfer)
     return envelope(_render_transfer(db, tenant_id, transfer))
@@ -867,7 +899,9 @@ def post_stock_transfer_inbound(
     if transfer.status in ("draft", "in_transit"):
         transfer.status = "received"
     record_audit(db, tenant_id=tenant_id, action="stock_transfer.inbound_posted", entity_type="stock_transfer",
-                 entity_id=transfer.id, actor=actor.label, detail={"item_count": len(items)})
+                 entity_id=transfer.id, actor=actor.label,
+                 detail={"to_facility": transfer.to_facility,
+                         "received": {line.id: float(line.received_quantity or 0) for line in items}})
     db.commit()
     db.refresh(transfer)
     return envelope(_render_transfer(db, tenant_id, transfer))

@@ -39,6 +39,9 @@ Three facts shape everything here:
 - "60,000 came in from East China Hospital — settle it"
 - "That money was matched to the wrong invoice, reverse it"
 - "Which customers are overdue?"
+- "Who owes us money, and how late is it?"
+- "Send Pacific Imports their June statement"
+- "The customer disputes the statement — they say they returned 200"
 - "The customer says they never got this invoice — void it and reissue"
 - "Refund the buyer"
 - "Refund the returned goods' money to the buyer"
@@ -210,25 +213,94 @@ bank line yet is exactly the case worth saying out loud.
 
 ## Collecting
 
-The overdue queue:
+"Who owes us, and how late?" is one read:
 
 ```text
-GET /invoices?direction=sales&outstanding=true&due_before=2026-08-02
+GET /aging?side=receivable&as_of=2026-08-02&buckets=30,60,90
 ```
 
-`outstanding=true` means the ledger says money is still owed, regardless of
-status. Pair it with `without_open_todo=true` when a flow agent is assigning
-chase-ups, so you only see what nobody is already on.
+Per currency, per customer: `not_due`, one column per bucket of days past
+due, `over_90`, `no_due_date`, `credits` and `net`, with each open document
+(`detail=false` leaves them out; `party_id=` narrows to one customer).
 
-Per customer: `GET /invoices?direction=sales&customer_id={id}&outstanding=true`
-gives their open items; each `/detail` carries `outstanding_amount` and the
-applications so far. Summarize; do not dump the ledger at the person.
+- **Quote it, don't redo it.** Give the buckets and the oldest items; do not
+  add invoices up by hand. A past `as_of` reads as the book stood that day.
+- **Whom to chase is policy.** Read the workspace's collection rules
+  (`GET /business-rules?kind=policy&category=finance&in_force_on=<today>`)
+  and apply them to the days and amounts. Parties come largest `net` first —
+  an order, not a priority. With no rule, say what is late and ask; never
+  invent a policy.
+- **No due date is not overdue.** `no_due_date` means no term was agreed on
+  that invoice; say so and offer to ask for terms, never count it as late.
+- **Credits are money on account.** A receipt not yet matched and an open
+  credit note sit in `credits` and reduce the customer's net. Say them, and
+  offer to settle them against the oldest open invoices (that is a write:
+  confirm first).
+- **Currencies never mix.** Each currency is its own block; never add HKD to
+  USD. What a foreign balance is worth is `$oryh-ledger`'s revaluation.
+- **Written off.** Every state from issue on counts. If the workspace writes
+  debts off by a state (`written_off`), read with
+  `exclude_status=written_off` and say you did.
+- **What you cannot see is named.** `omitted` and `credits_omitted` list
+  what this key may not read (unapplied receipts need `payment.read`); say it
+  when it matters to the answer.
+
+For a work queue of single invoices — assigning chase-ups to people — the
+invoice list still serves:
+`GET /invoices?direction=sales&outstanding=true&due_before=2026-08-02&without_open_todo=true`.
+Each `/detail` carries `outstanding_amount` and the applications so far.
+Summarize; do not dump the ledger at the person.
 
 Uncollectable, and the workspace's definition allows writing it off →
 `PATCH /invoices/{invoice_id}` with `{"status": "written_off"}`. That is a
 policy decision: confirm with the principal, never take it on your own reading.
 
 {{include:_common/attachment-evidence.md}}
+
+## Customer Statements
+
+A statement is what you tell a customer they owe, frozen, so both sides can
+agree it. Generate one for the customer, currency and period asked:
+
+```text
+POST /customer-statements {"customer_id": "…", "currency": "HKD",
+                           "period_start": "2026-06-01", "period_end": "2026-06-30"}
+```
+
+The server freezes the balance brought forward, every invoice, note,
+receipt and refund in the period, and the balance carried forward; its
+balances are exactly what `/aging` says for those days. It is a `draft`.
+
+1. **Show the person the lines before anything goes out** — opening,
+   each line with its balance after, closing. Confirm-before-you-write
+   applies to sending, which is outward-facing.
+2. **Send it only through a channel the person authorises.** The server
+   sends nothing. After it has gone, record it:
+   `POST /customer-statements/{id}/send {"sent_via": "email to ap@pacific.example"}`.
+3. **Record the customer's answer in their words, with who gave it:**
+   `POST /customer-statements/{id}/answer {"outcome": "confirmed" | "disputed",
+   "answered_by": "Ms Lee, AP", "answer": "…"}`; attach their email or signed
+   copy as `evidence_attachment_id` when you have it. A dispute needs their
+   words. **Never record a confirmation from silence** — no reply is no
+   answer.
+4. **A dispute is resolved by the book, then a new statement.** Say whether
+   the book supports them (a missed credit note, a receipt booked to the
+   wrong customer) and propose the correction — that is the person's call.
+   After it is made, `POST /customer-statements/{id}/supersede` regenerates
+   from today's facts; the old statement stays, marked `superseded`, with
+   its answer. Then send the new one.
+
+- **One statement per currency.** An HKD receipt that settled a USD invoice
+  shows on the USD statement as a `payment_application` credit in USD, and
+  on the HKD statement as the receipt and the money it carried out.
+- **A period is stated once.** A live statement overlapping the days is
+  refused: supersede it. Only a draft is deleted.
+- **When to send statements** — monthly, on request, to whom — is the
+  workspace's policy, not yours to invent; a flow can generate them for
+  every customer with a balance.
+- **Orders settled directly** (retail, no invoice) are not charges on a
+  statement, as they are not in aging. If a customer runs an account
+  against orders, say so rather than presenting the statement as complete.
 
 ## Validate Before Writing
 
@@ -306,7 +378,11 @@ Use it one of two ways, as the workspace's rule or the person says:
   the answer, and `paid` is only the flow's marker.
 - Delete or edit a settlement row, or delete a payment that still has applications.
 - Apply money to a supplier's bill or an expense claim (that is
-  `$oryh-payables`), or settle across currencies.
+  `$oryh-payables`), or settle across currencies at a rate nobody stated.
+- Send a statement itself, or record a customer's confirmation they did not
+  give.
+- Rank customers by risk or decide whom to chase from aging alone — the
+  collection policy decides, and the person.
 - Decide payment terms or write-off policy on its own — those live in the workspace's
   business rules (`GET /business-rules?kind=policy&category=finance&in_force_on=<today>`,
   or the invoice `data_rule`).

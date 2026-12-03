@@ -7,7 +7,7 @@
 -- those migrations land, dumped from a database migrated to head. The "why"
 -- behind any table lives in its migration's docstring, not here.
 --
--- Alembic revision: 20261129_0119
+-- Alembic revision: 20261202_0124
 --
 
 --
@@ -323,7 +323,6 @@ CREATE TABLE oryh.bom_items (
 );
 
 
-
 --
 -- Name: budget_change_lines; Type: TABLE; Schema: oryh; Owner: -
 --
@@ -365,7 +364,6 @@ CREATE TABLE oryh.budget_changes (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-
 
 
 --
@@ -583,7 +581,6 @@ CREATE TABLE oryh.campaigns (
 );
 
 
-
 --
 -- Name: capabilities; Type: TABLE; Schema: oryh; Owner: -
 --
@@ -654,7 +651,6 @@ CREATE TABLE oryh.contract_documents (
 );
 
 
-
 --
 -- Name: contract_items; Type: TABLE; Schema: oryh; Owner: -
 --
@@ -677,7 +673,6 @@ CREATE TABLE oryh.contract_items (
 );
 
 
-
 --
 -- Name: contract_terms; Type: TABLE; Schema: oryh; Owner: -
 --
@@ -698,7 +693,6 @@ CREATE TABLE oryh.contract_terms (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-
 
 
 --
@@ -824,6 +818,68 @@ CREATE TABLE oryh.customer_relations (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT customer_relations_period_ck CHECK (((effective_to IS NULL) OR (effective_from IS NULL) OR (effective_to >= effective_from))),
     CONSTRAINT customer_relations_two_parties_ck CHECK ((customer_id <> related_customer_id))
+);
+
+
+--
+-- Name: customer_statement_items; Type: TABLE; Schema: oryh; Owner: -
+--
+
+CREATE TABLE oryh.customer_statement_items (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    statement_id uuid NOT NULL,
+    line_no integer NOT NULL,
+    occurred_on date NOT NULL,
+    entity_type character varying(30) NOT NULL,
+    entity_id uuid NOT NULL,
+    reference character varying(100),
+    description text,
+    due_date date,
+    charge numeric(14,2) DEFAULT 0 NOT NULL,
+    credit numeric(14,2) DEFAULT 0 NOT NULL,
+    balance_after numeric(14,2) NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT customer_statement_items_entity_type_chk CHECK (((entity_type)::text = ANY ((ARRAY['invoice'::character varying, 'invoice_offset'::character varying, 'payment'::character varying, 'payment_application'::character varying])::text[]))),
+    CONSTRAINT customer_statement_items_side_chk CHECK ((((charge > (0)::numeric) AND (credit = (0)::numeric)) OR ((credit > (0)::numeric) AND (charge = (0)::numeric))))
+);
+
+
+--
+-- Name: customer_statements; Type: TABLE; Schema: oryh; Owner: -
+--
+
+CREATE TABLE oryh.customer_statements (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    statement_no character varying(64) NOT NULL,
+    customer_id uuid NOT NULL,
+    currency character varying(3) NOT NULL,
+    period_start date NOT NULL,
+    period_end date NOT NULL,
+    opening_balance numeric(14,2) NOT NULL,
+    charged_total numeric(14,2) NOT NULL,
+    credited_total numeric(14,2) NOT NULL,
+    closing_balance numeric(14,2) NOT NULL,
+    status character varying(20) DEFAULT 'draft'::character varying NOT NULL,
+    generated_at timestamp with time zone DEFAULT now() NOT NULL,
+    generated_by character varying(200),
+    sent_at timestamp with time zone,
+    sent_by character varying(200),
+    sent_via character varying(500),
+    answered_at timestamp with time zone,
+    answered_by character varying(200),
+    answer text,
+    evidence_attachment_id uuid,
+    supersedes_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT customer_statements_answer_chk CHECK ((((answered_at IS NULL) AND (answered_by IS NULL) AND (answer IS NULL)) OR ((answered_at IS NOT NULL) AND (length(TRIM(BOTH FROM answered_by)) > 0) AND (sent_at IS NOT NULL)))),
+    CONSTRAINT customer_statements_balance_chk CHECK ((closing_balance = ((opening_balance + charged_total) - credited_total))),
+    CONSTRAINT customer_statements_period_chk CHECK ((period_end >= period_start)),
+    CONSTRAINT customer_statements_sent_chk CHECK ((((sent_at IS NULL) AND (sent_by IS NULL) AND (sent_via IS NULL)) OR ((sent_at IS NOT NULL) AND (length(TRIM(BOTH FROM sent_via)) > 0)))),
+    CONSTRAINT customer_statements_status_chk CHECK (((status)::text = ANY ((ARRAY['confirmed'::character varying, 'disputed'::character varying, 'draft'::character varying, 'sent'::character varying, 'superseded'::character varying])::text[]))),
+    CONSTRAINT customer_statements_totals_chk CHECK (((charged_total >= (0)::numeric) AND (credited_total >= (0)::numeric)))
 );
 
 
@@ -1027,7 +1083,6 @@ CREATE TABLE oryh.events (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-
 
 
 --
@@ -1287,7 +1342,6 @@ CREATE TABLE oryh.geos (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-
 
 
 --
@@ -1709,7 +1763,6 @@ CREATE TABLE oryh.opportunity_contacts (
 );
 
 
-
 --
 -- Name: opportunity_items; Type: TABLE; Schema: oryh; Owner: -
 --
@@ -1913,7 +1966,6 @@ CREATE TABLE oryh.picklist_items (
 );
 
 
-
 --
 -- Name: picklists; Type: TABLE; Schema: oryh; Owner: -
 --
@@ -1931,7 +1983,6 @@ CREATE TABLE oryh.picklists (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-
 
 
 --
@@ -2033,7 +2084,6 @@ CREATE TABLE oryh.product_prices (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-
 
 
 --
@@ -2513,6 +2563,31 @@ CREATE TABLE oryh.sales_order_adjustments (
 
 
 --
+-- Name: sales_order_item_attributions; Type: TABLE; Schema: oryh; Owner: -
+--
+
+CREATE TABLE oryh.sales_order_item_attributions (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    order_item_id uuid NOT NULL,
+    employee_id uuid,
+    attribution_status character varying(20) DEFAULT 'attributed'::character varying NOT NULL,
+    share_ratio numeric(7,6) NOT NULL,
+    share_amount numeric(12,2),
+    eligible_for_ranking boolean DEFAULT true NOT NULL,
+    role character varying(50),
+    notes text,
+    metadata_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    CONSTRAINT sales_order_item_attributions_attribution_status_chk CHECK (((attribution_status)::text = ANY ((ARRAY['attributed'::character varying, 'unattributed'::character varying])::text[]))),
+    CONSTRAINT sales_order_item_attributions_ratio_chk CHECK (((share_ratio > (0)::numeric) AND (share_ratio <= (1)::numeric))),
+    CONSTRAINT sales_order_item_attributions_status_employee_chk CHECK (((((attribution_status)::text = 'attributed'::text) AND (employee_id IS NOT NULL)) OR (((attribution_status)::text = 'unattributed'::text) AND (employee_id IS NULL))))
+);
+
+
+--
 -- Name: sales_order_items; Type: TABLE; Schema: oryh; Owner: -
 --
 
@@ -2547,31 +2622,6 @@ CREATE TABLE oryh.sales_order_items (
 
 
 --
--- Name: sales_order_item_attributions; Type: TABLE; Schema: oryh; Owner: -
---
-
-CREATE TABLE oryh.sales_order_item_attributions (
-    id uuid NOT NULL,
-    tenant_id uuid NOT NULL,
-    order_item_id uuid NOT NULL,
-    employee_id uuid,
-    attribution_status character varying(20) DEFAULT 'attributed'::character varying NOT NULL,
-    share_ratio numeric(7,6) NOT NULL,
-    share_amount numeric(12,2),
-    eligible_for_ranking boolean DEFAULT true NOT NULL,
-    role character varying(50),
-    notes text,
-    metadata_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    deleted_at timestamp with time zone,
-    CONSTRAINT sales_order_item_attributions_attribution_status_chk CHECK (((attribution_status)::text = ANY ((ARRAY['attributed'::character varying, 'unattributed'::character varying])::text[]))),
-    CONSTRAINT sales_order_item_attributions_ratio_chk CHECK (((share_ratio > (0)::numeric) AND (share_ratio <= (1)::numeric))),
-    CONSTRAINT sales_order_item_attributions_status_employee_chk CHECK (((((attribution_status)::text = 'attributed'::text) AND (employee_id IS NOT NULL)) OR (((attribution_status)::text = 'unattributed'::text) AND (employee_id IS NULL))))
-);
-
-
---
 -- Name: sales_orders; Type: TABLE; Schema: oryh; Owner: -
 --
 
@@ -2596,7 +2646,6 @@ CREATE TABLE oryh.sales_orders (
     payment_terms text,
     delivery_terms text,
     total_amount numeric(12,2),
-    applied_amount numeric(12,2) DEFAULT 0 NOT NULL,
     status text DEFAULT 'draft'::text NOT NULL,
     submitted_at timestamp with time zone,
     shipped_at timestamp with time zone,
@@ -2618,6 +2667,7 @@ CREATE TABLE oryh.sales_orders (
     contract_id uuid,
     supersedes_order_id uuid,
     opportunity_id uuid,
+    applied_amount numeric(12,2) DEFAULT 0 NOT NULL,
     CONSTRAINT sales_orders_order_kind_chk CHECK (((order_kind)::text = ANY ((ARRAY['order'::character varying, 'return'::character varying])::text[]))),
     CONSTRAINT sales_orders_original_only_on_returns_check CHECK ((((order_kind)::text = 'return'::text) OR (original_order_id IS NULL))),
     CONSTRAINT sales_orders_supersedes_only_on_orders_check CHECK ((((order_kind)::text = 'order'::text) OR (supersedes_order_id IS NULL))),
@@ -2743,113 +2793,6 @@ CREATE TABLE oryh.shipment_items (
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
---
--- Name: transfer_requests; Type: TABLE; Schema: oryh; Owner: -
---
-
-CREATE TABLE oryh.transfer_requests (
-    id uuid NOT NULL,
-    tenant_id uuid NOT NULL,
-    request_no character varying(64) NOT NULL,
-    from_facility character varying(100) NOT NULL,
-    from_facility_id uuid,
-    to_facility character varying(100) NOT NULL,
-    to_facility_id uuid,
-    employee_id uuid,
-    title character varying(200),
-    request_date date,
-    expected_date date,
-    status character varying(30) DEFAULT 'draft'::character varying NOT NULL,
-    remarks text,
-    custom_fields_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    deleted_at timestamp with time zone,
-    CONSTRAINT transfer_requests_distinct_facilities_chk CHECK (((from_facility)::text <> (to_facility)::text))
-);
-
-
---
--- Name: transfer_request_items; Type: TABLE; Schema: oryh; Owner: -
---
-
-CREATE TABLE oryh.transfer_request_items (
-    id uuid NOT NULL,
-    tenant_id uuid NOT NULL,
-    request_id uuid NOT NULL,
-    line_no integer,
-    product_id uuid NOT NULL,
-    sku_id uuid,
-    requested_quantity numeric(14,4) NOT NULL,
-    fulfilled_quantity numeric(14,4) DEFAULT 0 NOT NULL,
-    notes text,
-    custom_fields_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    deleted_at timestamp with time zone,
-    CONSTRAINT transfer_request_items_fulfilled_qty_chk CHECK ((fulfilled_quantity >= (0)::numeric)),
-    CONSTRAINT transfer_request_items_requested_qty_chk CHECK ((requested_quantity > (0)::numeric))
-);
-
-
---
--- Name: stock_transfers; Type: TABLE; Schema: oryh; Owner: -
---
-
-CREATE TABLE oryh.stock_transfers (
-    id uuid NOT NULL,
-    tenant_id uuid NOT NULL,
-    transfer_no character varying(64) NOT NULL,
-    transfer_request_id uuid,
-    from_facility character varying(100) NOT NULL,
-    from_facility_id uuid,
-    to_facility character varying(100) NOT NULL,
-    to_facility_id uuid,
-    employee_id uuid,
-    title character varying(200),
-    transfer_date date,
-    shipped_at timestamp with time zone,
-    received_at timestamp with time zone,
-    carrier character varying(100),
-    tracking_no character varying(100),
-    status character varying(30) DEFAULT 'draft'::character varying NOT NULL,
-    outbound_posted_at timestamp with time zone,
-    inbound_posted_at timestamp with time zone,
-    remarks text,
-    custom_fields_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    deleted_at timestamp with time zone,
-    CONSTRAINT stock_transfers_distinct_facilities_chk CHECK (((from_facility)::text <> (to_facility)::text))
-);
-
-
---
--- Name: stock_transfer_items; Type: TABLE; Schema: oryh; Owner: -
---
-
-CREATE TABLE oryh.stock_transfer_items (
-    id uuid NOT NULL,
-    tenant_id uuid NOT NULL,
-    transfer_id uuid NOT NULL,
-    line_no integer,
-    product_id uuid NOT NULL,
-    sku_id uuid,
-    lot_id character varying(64) DEFAULT ''::character varying NOT NULL,
-    transfer_request_item_id uuid,
-    quantity numeric(14,4) NOT NULL,
-    received_quantity numeric(14,4),
-    unit_cost numeric(12,2),
-    notes text,
-    custom_fields_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    deleted_at timestamp with time zone,
-    CONSTRAINT stock_transfer_items_quantity_chk CHECK ((quantity > (0)::numeric)),
-    CONSTRAINT stock_transfer_items_received_qty_chk CHECK (((received_quantity IS NULL) OR (received_quantity >= (0)::numeric)))
-);
-
-
 
 --
 -- Name: shipments; Type: TABLE; Schema: oryh; Owner: -
@@ -2929,6 +2872,64 @@ CREATE TABLE oryh.statement_layouts (
 
 
 --
+-- Name: stock_transfer_items; Type: TABLE; Schema: oryh; Owner: -
+--
+
+CREATE TABLE oryh.stock_transfer_items (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    transfer_id uuid NOT NULL,
+    line_no integer,
+    product_id uuid NOT NULL,
+    sku_id uuid,
+    lot_id character varying(64) DEFAULT ''::character varying NOT NULL,
+    transfer_request_item_id uuid,
+    quantity numeric(14,4) NOT NULL,
+    received_quantity numeric(14,4),
+    unit_cost numeric(12,2),
+    notes text,
+    custom_fields_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    CONSTRAINT stock_transfer_items_quantity_chk CHECK ((quantity > (0)::numeric)),
+    CONSTRAINT stock_transfer_items_received_qty_chk CHECK (((received_quantity IS NULL) OR (received_quantity >= (0)::numeric)))
+);
+
+
+--
+-- Name: stock_transfers; Type: TABLE; Schema: oryh; Owner: -
+--
+
+CREATE TABLE oryh.stock_transfers (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    transfer_no character varying(64) NOT NULL,
+    transfer_request_id uuid,
+    from_facility character varying(100) NOT NULL,
+    from_facility_id uuid,
+    to_facility character varying(100) NOT NULL,
+    to_facility_id uuid,
+    employee_id uuid,
+    title character varying(200),
+    transfer_date date,
+    shipped_at timestamp with time zone,
+    received_at timestamp with time zone,
+    carrier character varying(100),
+    tracking_no character varying(100),
+    status character varying(30) DEFAULT 'draft'::character varying NOT NULL,
+    outbound_posted_at timestamp with time zone,
+    inbound_posted_at timestamp with time zone,
+    remarks text,
+    custom_fields_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    CONSTRAINT stock_transfers_distinct_facilities_chk CHECK (((from_facility)::text <> (to_facility)::text))
+);
+
+
+--
 -- Name: store_facilities; Type: TABLE; Schema: oryh; Owner: -
 --
 
@@ -2991,7 +2992,6 @@ CREATE TABLE oryh.supplier_products (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-
 
 
 --
@@ -3073,7 +3073,6 @@ CREATE TABLE oryh.territories (
 );
 
 
-
 --
 -- Name: territory_geos; Type: TABLE; Schema: oryh; Owner: -
 --
@@ -3087,7 +3086,6 @@ CREATE TABLE oryh.territory_geos (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-
 
 
 --
@@ -3106,7 +3104,6 @@ CREATE TABLE oryh.territory_members (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-
 
 
 --
@@ -3181,6 +3178,55 @@ CREATE TABLE oryh.todos (
     due_at timestamp with time zone,
     CONSTRAINT todos_entity_type_chk CHECK ((entity_type = ANY (ARRAY['budget'::text, 'budget_change'::text, 'campaign'::text, 'contract'::text, 'employee_leave'::text, 'event'::text, 'expense_claim'::text, 'invoice'::text, 'lead'::text, 'opportunity'::text, 'payment'::text, 'picklist'::text, 'purchase_order'::text, 'purchase_request'::text, 'sales_order'::text, 'sales_quotation'::text, 'shipment'::text, 'timesheet_header'::text, 'approval_target'::text, 'business_object'::text, 'project'::text]))),
     CONSTRAINT todos_status_chk CHECK ((status = ANY (ARRAY['open'::text, 'completed'::text, 'cancelled'::text])))
+);
+
+
+--
+-- Name: transfer_request_items; Type: TABLE; Schema: oryh; Owner: -
+--
+
+CREATE TABLE oryh.transfer_request_items (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    request_id uuid NOT NULL,
+    line_no integer,
+    product_id uuid NOT NULL,
+    sku_id uuid,
+    requested_quantity numeric(14,4) NOT NULL,
+    fulfilled_quantity numeric(14,4) DEFAULT 0 NOT NULL,
+    notes text,
+    custom_fields_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    CONSTRAINT transfer_request_items_fulfilled_qty_chk CHECK ((fulfilled_quantity >= (0)::numeric)),
+    CONSTRAINT transfer_request_items_requested_qty_chk CHECK ((requested_quantity > (0)::numeric))
+);
+
+
+--
+-- Name: transfer_requests; Type: TABLE; Schema: oryh; Owner: -
+--
+
+CREATE TABLE oryh.transfer_requests (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    request_no character varying(64) NOT NULL,
+    from_facility character varying(100) NOT NULL,
+    from_facility_id uuid,
+    to_facility character varying(100) NOT NULL,
+    to_facility_id uuid,
+    employee_id uuid,
+    title character varying(200),
+    request_date date,
+    expected_date date,
+    status character varying(30) DEFAULT 'draft'::character varying NOT NULL,
+    remarks text,
+    custom_fields_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    CONSTRAINT transfer_requests_distinct_facilities_chk CHECK (((from_facility)::text <> (to_facility)::text))
 );
 
 
@@ -3644,6 +3690,38 @@ ALTER TABLE ONLY oryh.customer_products
 
 ALTER TABLE ONLY oryh.customer_relations
     ADD CONSTRAINT customer_relations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: customer_statement_items customer_statement_items_line_no_uk; Type: CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.customer_statement_items
+    ADD CONSTRAINT customer_statement_items_line_no_uk UNIQUE (statement_id, line_no);
+
+
+--
+-- Name: customer_statement_items customer_statement_items_pkey; Type: CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.customer_statement_items
+    ADD CONSTRAINT customer_statement_items_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: customer_statements customer_statements_pkey; Type: CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.customer_statements
+    ADD CONSTRAINT customer_statements_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: customer_statements customer_statements_statement_no_uk; Type: CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.customer_statements
+    ADD CONSTRAINT customer_statements_statement_no_uk UNIQUE (tenant_id, statement_no);
 
 
 --
@@ -4439,6 +4517,14 @@ ALTER TABLE ONLY oryh.sales_order_adjustments
 
 
 --
+-- Name: sales_order_item_attributions sales_order_item_attributions_pkey; Type: CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.sales_order_item_attributions
+    ADD CONSTRAINT sales_order_item_attributions_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: sales_order_items sales_order_items_pkey; Type: CONSTRAINT; Schema: oryh; Owner: -
 --
 
@@ -4548,6 +4634,30 @@ ALTER TABLE ONLY oryh.statement_layout_rows
 
 ALTER TABLE ONLY oryh.statement_layouts
     ADD CONSTRAINT statement_layouts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: stock_transfer_items stock_transfer_items_pkey; Type: CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.stock_transfer_items
+    ADD CONSTRAINT stock_transfer_items_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: stock_transfers stock_transfers_pkey; Type: CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.stock_transfers
+    ADD CONSTRAINT stock_transfers_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: stock_transfers stock_transfers_transfer_no_uk; Type: CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.stock_transfers
+    ADD CONSTRAINT stock_transfers_transfer_no_uk UNIQUE (tenant_id, transfer_no);
 
 
 --
@@ -4708,6 +4818,30 @@ ALTER TABLE ONLY oryh.timesheet_headers
 
 ALTER TABLE ONLY oryh.todos
     ADD CONSTRAINT todos_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: transfer_request_items transfer_request_items_pkey; Type: CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.transfer_request_items
+    ADD CONSTRAINT transfer_request_items_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: transfer_requests transfer_requests_pkey; Type: CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.transfer_requests
+    ADD CONSTRAINT transfer_requests_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: transfer_requests transfer_requests_request_no_uk; Type: CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.transfer_requests
+    ADD CONSTRAINT transfer_requests_request_no_uk UNIQUE (tenant_id, request_no);
 
 
 --
@@ -5600,6 +5734,41 @@ CREATE INDEX customer_relations_tenant_id_idx ON oryh.customer_relations USING b
 --
 
 CREATE UNIQUE INDEX customer_relations_uk ON oryh.customer_relations USING btree (customer_id, related_customer_id, relation_type, COALESCE(effective_from, '0001-01-01'::date));
+
+
+--
+-- Name: customer_statement_items_statement_id_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX customer_statement_items_statement_id_idx ON oryh.customer_statement_items USING btree (statement_id);
+
+
+--
+-- Name: customer_statement_items_tenant_id_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX customer_statement_items_tenant_id_idx ON oryh.customer_statement_items USING btree (tenant_id);
+
+
+--
+-- Name: customer_statements_customer_id_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX customer_statements_customer_id_idx ON oryh.customer_statements USING btree (customer_id);
+
+
+--
+-- Name: customer_statements_supersedes_id_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX customer_statements_supersedes_id_idx ON oryh.customer_statements USING btree (supersedes_id);
+
+
+--
+-- Name: customer_statements_tenant_id_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX customer_statements_tenant_id_idx ON oryh.customer_statements USING btree (tenant_id);
 
 
 --
@@ -6765,6 +6934,13 @@ CREATE INDEX payment_applications_payment_idx ON oryh.payment_applications USING
 
 
 --
+-- Name: payment_applications_sales_order_id_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX payment_applications_sales_order_id_idx ON oryh.payment_applications USING btree (sales_order_id);
+
+
+--
 -- Name: payment_applications_tenant_idx; Type: INDEX; Schema: oryh; Owner: -
 --
 
@@ -7507,6 +7683,41 @@ CREATE INDEX sales_order_adjustments_tenant_idx ON oryh.sales_order_adjustments 
 
 
 --
+-- Name: sales_order_item_attributions_employee_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX sales_order_item_attributions_employee_idx ON oryh.sales_order_item_attributions USING btree (employee_id);
+
+
+--
+-- Name: sales_order_item_attributions_employee_uk; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE UNIQUE INDEX sales_order_item_attributions_employee_uk ON oryh.sales_order_item_attributions USING btree (tenant_id, order_item_id, employee_id) WHERE ((deleted_at IS NULL) AND (employee_id IS NOT NULL));
+
+
+--
+-- Name: sales_order_item_attributions_order_item_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX sales_order_item_attributions_order_item_idx ON oryh.sales_order_item_attributions USING btree (order_item_id);
+
+
+--
+-- Name: sales_order_item_attributions_tenant_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX sales_order_item_attributions_tenant_idx ON oryh.sales_order_item_attributions USING btree (tenant_id);
+
+
+--
+-- Name: sales_order_item_attributions_unattributed_uk; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE UNIQUE INDEX sales_order_item_attributions_unattributed_uk ON oryh.sales_order_item_attributions USING btree (tenant_id, order_item_id) WHERE ((deleted_at IS NULL) AND ((attribution_status)::text = 'unattributed'::text));
+
+
+--
 -- Name: sales_order_items_order_idx; Type: INDEX; Schema: oryh; Owner: -
 --
 
@@ -7724,6 +7935,27 @@ CREATE INDEX statement_layouts_tenant_id_idx ON oryh.statement_layouts USING btr
 
 
 --
+-- Name: stock_transfer_items_transfer_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX stock_transfer_items_transfer_idx ON oryh.stock_transfer_items USING btree (transfer_id);
+
+
+--
+-- Name: stock_transfers_request_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX stock_transfers_request_idx ON oryh.stock_transfers USING btree (transfer_request_id);
+
+
+--
+-- Name: stock_transfers_tenant_status_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX stock_transfers_tenant_status_idx ON oryh.stock_transfers USING btree (tenant_id, status, created_at DESC);
+
+
+--
 -- Name: store_facilities_facility_id_idx; Type: INDEX; Schema: oryh; Owner: -
 --
 
@@ -7938,6 +8170,20 @@ CREATE UNIQUE INDEX todos_open_entity_assignee_uk ON oryh.todos USING btree (ten
 --
 
 CREATE INDEX todos_tenant_assignee_status_idx ON oryh.todos USING btree (tenant_id, employee_id, status, created_at DESC);
+
+
+--
+-- Name: transfer_request_items_request_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX transfer_request_items_request_idx ON oryh.transfer_request_items USING btree (request_id);
+
+
+--
+-- Name: transfer_requests_tenant_status_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX transfer_requests_tenant_status_idx ON oryh.transfer_requests USING btree (tenant_id, status, created_at DESC);
 
 
 --
@@ -8507,6 +8753,38 @@ ALTER TABLE ONLY oryh.customer_relations
 
 ALTER TABLE ONLY oryh.customer_relations
     ADD CONSTRAINT customer_relations_related_customer_id_fkey FOREIGN KEY (related_customer_id) REFERENCES oryh.customers(id);
+
+
+--
+-- Name: customer_statement_items customer_statement_items_statement_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.customer_statement_items
+    ADD CONSTRAINT customer_statement_items_statement_id_fkey FOREIGN KEY (statement_id) REFERENCES oryh.customer_statements(id) ON DELETE CASCADE;
+
+
+--
+-- Name: customer_statements customer_statements_customer_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.customer_statements
+    ADD CONSTRAINT customer_statements_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES oryh.customers(id);
+
+
+--
+-- Name: customer_statements customer_statements_evidence_attachment_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.customer_statements
+    ADD CONSTRAINT customer_statements_evidence_attachment_id_fkey FOREIGN KEY (evidence_attachment_id) REFERENCES oryh.attachments(id);
+
+
+--
+-- Name: customer_statements customer_statements_supersedes_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.customer_statements
+    ADD CONSTRAINT customer_statements_supersedes_id_fkey FOREIGN KEY (supersedes_id) REFERENCES oryh.customer_statements(id);
 
 
 --
@@ -9262,6 +9540,14 @@ ALTER TABLE ONLY oryh.payment_applications
 
 
 --
+-- Name: payment_applications payment_applications_sales_order_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.payment_applications
+    ADD CONSTRAINT payment_applications_sales_order_id_fkey FOREIGN KEY (sales_order_id) REFERENCES oryh.sales_orders(id);
+
+
+--
 -- Name: payment_applications payment_applications_to_payment_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
 --
 
@@ -9870,6 +10156,30 @@ ALTER TABLE ONLY oryh.sales_order_adjustments
 
 
 --
+-- Name: sales_order_item_attributions sales_order_item_attributions_employee_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.sales_order_item_attributions
+    ADD CONSTRAINT sales_order_item_attributions_employee_id_fkey FOREIGN KEY (employee_id) REFERENCES oryh.employees(id);
+
+
+--
+-- Name: sales_order_item_attributions sales_order_item_attributions_order_item_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.sales_order_item_attributions
+    ADD CONSTRAINT sales_order_item_attributions_order_item_id_fkey FOREIGN KEY (order_item_id) REFERENCES oryh.sales_order_items(id);
+
+
+--
+-- Name: sales_order_item_attributions sales_order_item_attributions_tenant_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.sales_order_item_attributions
+    ADD CONSTRAINT sales_order_item_attributions_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES oryh.tenants(id);
+
+
+--
 -- Name: sales_order_items sales_order_items_attachment_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
 --
 
@@ -10134,6 +10444,86 @@ ALTER TABLE ONLY oryh.statement_layout_rows
 
 
 --
+-- Name: stock_transfer_items stock_transfer_items_product_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.stock_transfer_items
+    ADD CONSTRAINT stock_transfer_items_product_id_fkey FOREIGN KEY (product_id) REFERENCES oryh.products(id);
+
+
+--
+-- Name: stock_transfer_items stock_transfer_items_sku_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.stock_transfer_items
+    ADD CONSTRAINT stock_transfer_items_sku_id_fkey FOREIGN KEY (sku_id) REFERENCES oryh.product_skus(id);
+
+
+--
+-- Name: stock_transfer_items stock_transfer_items_tenant_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.stock_transfer_items
+    ADD CONSTRAINT stock_transfer_items_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES oryh.tenants(id);
+
+
+--
+-- Name: stock_transfer_items stock_transfer_items_transfer_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.stock_transfer_items
+    ADD CONSTRAINT stock_transfer_items_transfer_id_fkey FOREIGN KEY (transfer_id) REFERENCES oryh.stock_transfers(id);
+
+
+--
+-- Name: stock_transfer_items stock_transfer_items_transfer_request_item_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.stock_transfer_items
+    ADD CONSTRAINT stock_transfer_items_transfer_request_item_id_fkey FOREIGN KEY (transfer_request_item_id) REFERENCES oryh.transfer_request_items(id);
+
+
+--
+-- Name: stock_transfers stock_transfers_employee_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.stock_transfers
+    ADD CONSTRAINT stock_transfers_employee_id_fkey FOREIGN KEY (employee_id) REFERENCES oryh.employees(id);
+
+
+--
+-- Name: stock_transfers stock_transfers_from_facility_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.stock_transfers
+    ADD CONSTRAINT stock_transfers_from_facility_id_fkey FOREIGN KEY (from_facility_id) REFERENCES oryh.facilities(id);
+
+
+--
+-- Name: stock_transfers stock_transfers_tenant_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.stock_transfers
+    ADD CONSTRAINT stock_transfers_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES oryh.tenants(id);
+
+
+--
+-- Name: stock_transfers stock_transfers_to_facility_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.stock_transfers
+    ADD CONSTRAINT stock_transfers_to_facility_id_fkey FOREIGN KEY (to_facility_id) REFERENCES oryh.facilities(id);
+
+
+--
+-- Name: stock_transfers stock_transfers_transfer_request_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.stock_transfers
+    ADD CONSTRAINT stock_transfers_transfer_request_id_fkey FOREIGN KEY (transfer_request_id) REFERENCES oryh.transfer_requests(id);
+
+
+--
 -- Name: store_facilities store_facilities_facility_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
 --
 
@@ -10275,6 +10665,70 @@ ALTER TABLE ONLY oryh.timesheet_headers
 
 ALTER TABLE ONLY oryh.todos
     ADD CONSTRAINT todos_employee_id_fkey FOREIGN KEY (employee_id) REFERENCES oryh.employees(id);
+
+
+--
+-- Name: transfer_request_items transfer_request_items_product_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.transfer_request_items
+    ADD CONSTRAINT transfer_request_items_product_id_fkey FOREIGN KEY (product_id) REFERENCES oryh.products(id);
+
+
+--
+-- Name: transfer_request_items transfer_request_items_request_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.transfer_request_items
+    ADD CONSTRAINT transfer_request_items_request_id_fkey FOREIGN KEY (request_id) REFERENCES oryh.transfer_requests(id);
+
+
+--
+-- Name: transfer_request_items transfer_request_items_sku_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.transfer_request_items
+    ADD CONSTRAINT transfer_request_items_sku_id_fkey FOREIGN KEY (sku_id) REFERENCES oryh.product_skus(id);
+
+
+--
+-- Name: transfer_request_items transfer_request_items_tenant_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.transfer_request_items
+    ADD CONSTRAINT transfer_request_items_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES oryh.tenants(id);
+
+
+--
+-- Name: transfer_requests transfer_requests_employee_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.transfer_requests
+    ADD CONSTRAINT transfer_requests_employee_id_fkey FOREIGN KEY (employee_id) REFERENCES oryh.employees(id);
+
+
+--
+-- Name: transfer_requests transfer_requests_from_facility_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.transfer_requests
+    ADD CONSTRAINT transfer_requests_from_facility_id_fkey FOREIGN KEY (from_facility_id) REFERENCES oryh.facilities(id);
+
+
+--
+-- Name: transfer_requests transfer_requests_tenant_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.transfer_requests
+    ADD CONSTRAINT transfer_requests_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES oryh.tenants(id);
+
+
+--
+-- Name: transfer_requests transfer_requests_to_facility_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.transfer_requests
+    ADD CONSTRAINT transfer_requests_to_facility_id_fkey FOREIGN KEY (to_facility_id) REFERENCES oryh.facilities(id);
 
 
 --
@@ -10500,6 +10954,18 @@ ALTER TABLE oryh.customer_products ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE oryh.customer_relations ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: customer_statement_items; Type: ROW SECURITY; Schema: oryh; Owner: -
+--
+
+ALTER TABLE oryh.customer_statement_items ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: customer_statements; Type: ROW SECURITY; Schema: oryh; Owner: -
+--
+
+ALTER TABLE oryh.customer_statements ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: customers; Type: ROW SECURITY; Schema: oryh; Owner: -
@@ -11171,6 +11637,20 @@ CREATE POLICY tenant_isolation ON oryh.customer_products USING ((((tenant_id)::t
 --
 
 CREATE POLICY tenant_isolation ON oryh.customer_relations USING ((((tenant_id)::text = current_setting('app.tenant_id'::text, true)) OR (current_setting('app.is_platform_admin'::text, true) = 'on'::text))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+
+
+--
+-- Name: customer_statement_items tenant_isolation; Type: POLICY; Schema: oryh; Owner: -
+--
+
+CREATE POLICY tenant_isolation ON oryh.customer_statement_items USING ((((tenant_id)::text = current_setting('app.tenant_id'::text, true)) OR (current_setting('app.is_platform_admin'::text, true) = 'on'::text))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+
+
+--
+-- Name: customer_statements tenant_isolation; Type: POLICY; Schema: oryh; Owner: -
+--
+
+CREATE POLICY tenant_isolation ON oryh.customer_statements USING ((((tenant_id)::text = current_setting('app.tenant_id'::text, true)) OR (current_setting('app.is_platform_admin'::text, true) = 'on'::text))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
 
 
 --

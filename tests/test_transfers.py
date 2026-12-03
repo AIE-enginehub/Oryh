@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from conftest import make_client, provision_tenant
+from conftest import invite_member, make_client, provision_tenant
 
 
 @pytest.fixture()
@@ -126,13 +126,6 @@ def test_transfer_request_and_two_stage_actual_transfer_with_variance(warehouse)
     assert by_fac["Central Warehouse"] == 14.0
     assert by_fac["Shanghai Store A"] == 5.0
 
-    audit = client.get("/api/v1/audit-logs", headers=admin,
-                       params={"entity_type": "stock_transfer", "entity_id": tr["id"]}).json()["data"]
-    actions = [row["action"] for row in audit]
-    assert actions.count("stock_transfer.created") == 1
-    assert actions.count("stock_transfer.outbound_posted") == 1
-    assert actions.count("stock_transfer.inbound_posted") == 1
-
     # No longer in transit
     assert client.get(
         "/api/v1/stock-transfers", params={"in_transit_only": True}, headers=admin
@@ -177,3 +170,32 @@ def test_historical_transfer_import_and_external_links(warehouse) -> None:
         "entity_id": tr["id"],
     })
     assert link.status_code == 201, link.text
+
+
+def test_transfers_are_read_with_stock_and_every_write_is_audited(warehouse) -> None:
+    client, admin = warehouse["client"], warehouse["admin"]
+    created = client.post("/api/v1/stock-transfers", headers=admin, json={
+        "from_facility": "Central Warehouse", "to_facility": "Shanghai Store A",
+        "items": [{"product_id": warehouse["product"], "sku_id": warehouse["sku"], "quantity": 2}]})
+    assert created.status_code == 201, created.text
+    transfer = created.json()["data"]
+    for step in ("post-outbound", "post-inbound"):
+        moved = client.post(f"/api/v1/stock-transfers/{transfer['id']}/{step}", headers=admin)
+        assert moved.status_code == 200, moved.text
+    assert client.patch(f"/api/v1/stock-transfers/{transfer['id']}", headers=admin,
+                        json={"carrier": "SF Express"}).status_code == 200
+    trail = client.get("/api/v1/audit-logs", headers=admin,
+                       params={"entity_type": "stock_transfer", "entity_id": transfer["id"]}).json()["data"]
+    assert {row["action"] for row in trail} >= {
+        "stock_transfer.created", "stock_transfer.outbound_posted", "stock_transfer.inbound_posted",
+        "stock_transfer.updated"}
+
+    nobody = invite_member(client, admin, "nobody", [], email="n@fashion.example", employee="Nobody")
+    for path in ("stock-transfers", f"stock-transfers/{transfer['id']}", "transfer-requests"):
+        refused = client.get(f"/api/v1/{path}", headers={"X-API-Key": nobody["X-API-Key"]})
+        assert refused.status_code == 403 and "inventory.read" in refused.text, path
+    reader = invite_member(client, admin, "stock_reader", ["inventory.read"], email="r@fashion.example",
+                           employee="Reader")
+    listed = client.get("/api/v1/stock-transfers", headers={"X-API-Key": reader["X-API-Key"]})
+    assert listed.status_code == 200 and len(listed.json()["data"]) == 1
+

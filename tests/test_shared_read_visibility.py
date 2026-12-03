@@ -74,14 +74,6 @@ def office():
         ids["picklist"] = create(client, admin, "picklists", remarks=MARK, items=[])["id"]
         ids["inventory_item"] = create(client, admin, "inventory-items", product_id=product, facility="main",
                                        initial_quantity=5, initial_description=MARK)["id"]
-        transfer_request = create(client, admin, "transfer-requests", from_facility="main",
-                                  to_facility="branch", employee_id=clerk_emp, status="approved",
-                                  items=[{"product_id": product, "requested_quantity": 2}])
-        ids["transfer_request"] = transfer_request["id"]
-        ids["stock_transfer"] = create(client, admin, "stock-transfers", employee_id=clerk_emp,
-                                       transfer_request_id=transfer_request["id"],
-                                       items=[{"product_id": product, "quantity": 2,
-                                               "transfer_request_item_id": transfer_request["items"][0]["id"]}])["id"]
         ids["followup"] = create(client, admin, "business-objects", object_type="order_followup", title=MARK,
                                  summary=MARK)["id"]
         ids["billing_account"] = create(client, admin, "billing-accounts", name=MARK, unit_type="points",
@@ -132,7 +124,6 @@ def test_a_member_reads_the_shared_paper_as_before(office) -> None:
     member = invite_member(c, office["admin"], "colleague", role="member", employee_id=emp)
     for path, key in (("/invoices", "purchase_invoice"), ("/payments", "payment"), ("/purchase-orders", "purchase_order"),
                       ("/shipments", "shipment"), ("/picklists", "picklist"), ("/inventory-items", "inventory_item"),
-                      ("/transfer-requests", "transfer_request"), ("/stock-transfers", "stock_transfer"),
                       ("/business-objects", "followup"), ("/billing-accounts", "billing_account")):
         listed = {row["id"] for row in c.get(f"/api/v1{path}", headers=member).json()["data"]}
         assert office["ids"][key] in listed, f"{path}: a member reads it by being one"

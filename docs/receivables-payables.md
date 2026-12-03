@@ -252,8 +252,12 @@ transfers between our own accounts).
   a claim in another currency only at the rate the writer states; billing
   accounts and payment-to-payment netting stay in one currency, and the
   server never converts on its own.
-- **Aging buckets.** A real need, but it belongs with the aggregation/reporting
-  layer rather than beside the ledger. (Credit limits do now exist — they live
+- **Aging buckets** — built 2026-11-30 as a read, `GET /aging`, beside the
+  ledger rather than in it: open documents and unapplied money per party and
+  currency by days past due, worked out from dated facts so any past day
+  reads as it stood
+  (statements-and-aging-2026-11-30.md).
+  Nothing is stored; whom to chase stays the agent's. (Credit limits do now exist — they live
   on the billing account, not on the customer, and orders/invoices charged to
   an account occupy its credit from order time; the charging model, the
   transfer-and-settle pattern and the release paths are in

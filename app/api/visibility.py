@@ -95,11 +95,9 @@ from app.models import (
     SalesQuotationItem,
     Shipment,
     ShipmentItem,
-    StockTransfer,
     TimesheetEntry,
     TimesheetHeader,
     Todo,
-    TransferRequest,
 )
 
 
@@ -179,10 +177,6 @@ SHARED_FAMILIES: tuple[SharedFamily, ...] = (
     SharedFamily("shipment", "shipment.read", Shipment, ("shipment",), _STOCK_DESKS),
     SharedFamily("inventory", "inventory.read", InventoryItem, ("inventory_item",), _STOCK_DESKS),
     SharedFamily("picklist", "inventory.read", Picklist, ("picklist",), _STOCK_DESKS),
-    SharedFamily("transfer_request", "inventory.read", TransferRequest, (), _STOCK_DESKS,
-                 own_columns=("employee_id",)),
-    SharedFamily("stock_transfer", "inventory.read", StockTransfer, (), _STOCK_DESKS,
-                 own_columns=("employee_id",)),
     SharedFamily("business_object", "business_object.read", BusinessObject, ("business_object",),
                  ("business_object.write", "business_object.advance", "business_object.summarize"),
                  scope_column="object_type", own_columns=("created_by",)),

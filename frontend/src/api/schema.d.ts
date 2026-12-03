@@ -534,6 +534,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/aging": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Aging
+         * @description Who owes what, and how late, as of a day — per currency, per party.
+         *
+         *     Open invoices and notes, approved expense claims settled directly, and
+         *     unapplied money, worked out from the facts dated on or before `as_of`
+         *     (so a past day reads as it stood then) and grouped by days past due:
+         *     `not_due`, one column per bucket, `over_N`, `no_due_date` (never
+         *     overdue), and `credits` (unapplied money and open credit notes in the
+         *     party's favour), with `net`. Nothing is converted between currencies.
+         *     Parties are ordered by `net`, largest first — an order, not a priority:
+         *     whom to chase is the workspace's collection policy. The receivable side
+         *     needs `invoice.read:sales`; the payable side `invoice.read:purchase`
+         *     and/or `:reimbursement`; credits need `payment.read`. What the reader
+         *     cannot see is named in `omitted` (`credits_omitted` for unapplied
+         *     money). Payslips are never included. Every state from issue on counts
+         *     (approval on, for a claim); which of them mean "no longer owed", such as
+         *     a write-off, is the workspace's to say with `exclude_status`.
+         */
+        get: operations["get_aging_api_v1_aging_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/approval-records": {
         parameters: {
             query?: never;
@@ -2775,6 +2810,127 @@ export interface paths {
         head?: never;
         /** Update Customer Relation */
         patch: operations["update_customer_relation_api_v1_customer_relations__relation_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/customer-statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Customer Statements
+         * @description Statements, newest period first, without their lines.
+         */
+        get: operations["list_customer_statements_api_v1_customer_statements_get"];
+        put?: never;
+        /**
+         * Generate Customer Statement
+         * @description Generate a statement for one customer, currency and period, frozen as a
+         *     draft: the balance brought forward (what aging says for the day before
+         *     the period), every invoice, note, receipt and refund in it, and the
+         *     balance carried forward (aging's net on the last day). Refused for a
+         *     period that overlaps a live statement of the same customer and currency,
+         *     and when there is nothing to state. Sends nothing.
+         */
+        post: operations["generate_customer_statement_api_v1_customer_statements_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-statements/{statement_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Customer Statement
+         * @description The statement and its frozen lines, each with the balance after it.
+         */
+        get: operations["get_customer_statement_api_v1_customer_statements__statement_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Customer Statement
+         * @description Delete a draft and its lines. A sent statement is a record: supersede
+         *     it instead.
+         */
+        delete: operations["delete_customer_statement_api_v1_customer_statements__statement_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-statements/{statement_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Customer Statement
+         * @description Record the customer's answer to a sent statement: confirmed or
+         *     disputed, who said so, and their words (a dispute needs them).
+         *     Confirmation is the customer's act — never record it from silence.
+         */
+        post: operations["answer_customer_statement_api_v1_customer_statements__statement_id__answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-statements/{statement_id}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Customer Statement
+         * @description Record that a draft went to the customer: how (`sent_via`), when and
+         *     by whom. The server sends nothing — deliver it first, through a channel
+         *     the person authorised, then record it here.
+         */
+        post: operations["send_customer_statement_api_v1_customer_statements__statement_id__send_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-statements/{statement_id}/supersede": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Supersede Customer Statement
+         * @description Regenerate from today's facts — after a credit note settles a dispute,
+         *     or a missed invoice is issued — as a new draft naming this one, which is
+         *     kept, marked superseded, with its answer. The period defaults to this
+         *     one's.
+         */
+        post: operations["supersede_customer_statement_api_v1_customer_statements__statement_id__supersede_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/customers": {
@@ -8942,6 +9098,31 @@ export interface components {
              */
             updated_at: string;
         };
+        /** AnswerStatementRequest */
+        AnswerStatementRequest: {
+            /**
+             * Answer
+             * @description their words; required for a dispute
+             */
+            answer?: string | null;
+            /**
+             * Answered At
+             * @description default: now
+             */
+            answered_at?: string | null;
+            /**
+             * Answered By
+             * @description the customer's person who answered
+             */
+            answered_by: string;
+            /** Evidence Attachment Id */
+            evidence_attachment_id?: string | null;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "confirmed" | "disputed";
+        };
         /** ApiKeyOwnerRead */
         ApiKeyOwnerRead: {
             /** Email */
@@ -15013,6 +15194,94 @@ export interface components {
              */
             updated_at: string;
         };
+        /** CustomerStatementItemRead */
+        CustomerStatementItemRead: {
+            /** Balance After */
+            balance_after: number;
+            /** Charge */
+            charge: number;
+            /** Credit */
+            credit: number;
+            /** Description */
+            description?: string | null;
+            /** Due Date */
+            due_date?: string | null;
+            /** Entity Id */
+            entity_id: string;
+            /** Entity Type */
+            entity_type: string;
+            /** Line No */
+            line_no: number;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Reference */
+            reference?: string | null;
+        };
+        /** CustomerStatementRead */
+        CustomerStatementRead: {
+            /** Answer */
+            answer?: string | null;
+            /** Answered At */
+            answered_at?: string | null;
+            /** Answered By */
+            answered_by?: string | null;
+            /** Basis */
+            basis?: string | null;
+            /** Charged Total */
+            charged_total: number;
+            /** Closing Balance */
+            closing_balance: number;
+            /** Credited Total */
+            credited_total: number;
+            /** Currency */
+            currency: string;
+            /** Customer Id */
+            customer_id: string;
+            /** Customer Name */
+            customer_name?: string | null;
+            /** Evidence Attachment Id */
+            evidence_attachment_id?: string | null;
+            /** Generated At */
+            generated_at?: string | null;
+            /** Generated By */
+            generated_by?: string | null;
+            /** Id */
+            id: string;
+            /** Items */
+            items?: components["schemas"]["CustomerStatementItemRead"][] | null;
+            /** Opening Balance */
+            opening_balance: number;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /** Sent At */
+            sent_at?: string | null;
+            /** Sent By */
+            sent_by?: string | null;
+            /** Sent Via */
+            sent_via?: string | null;
+            /** Statement No */
+            statement_no: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "sent" | "confirmed" | "disputed" | "superseded";
+            /** Superseded By Id */
+            superseded_by_id?: string | null;
+            /** Supersedes Id */
+            supersedes_id?: string | null;
+        };
         /** DeleteBillingAccountRequest */
         DeleteBillingAccountRequest: {
             /** Delete Reason */
@@ -15582,6 +15851,11 @@ export interface components {
         /** Envelope[CustomerRelationRead] */
         Envelope_CustomerRelationRead_: {
             data: components["schemas"]["CustomerRelationRead"];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** Envelope[CustomerStatementRead] */
+        Envelope_CustomerStatementRead_: {
+            data: components["schemas"]["CustomerStatementRead"];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
         /** Envelope[DisplayNameResolutionRead] */
@@ -16749,6 +17023,23 @@ export interface components {
             shipped: number;
             /** Sku Id */
             sku_id?: string | null;
+        };
+        /** GenerateStatementRequest */
+        GenerateStatementRequest: {
+            /** Currency */
+            currency: string;
+            /** Customer Id */
+            customer_id: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
         };
         /** GeoRead */
         GeoRead: {
@@ -17984,6 +18275,12 @@ export interface components {
         ListEnvelope_CustomerRelationSideRead_: {
             /** Data */
             data: components["schemas"]["CustomerRelationSideRead"][];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** ListEnvelope[CustomerStatementRead] */
+        ListEnvelope_CustomerStatementRead_: {
+            /** Data */
+            data: components["schemas"]["CustomerStatementRead"][];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
         /** ListEnvelope[DocumentPartyRead] */
@@ -22257,6 +22554,19 @@ export interface components {
             /** Source */
             source?: ("web" | "api" | "ai" | "system") | null;
         };
+        /** SendStatementRequest */
+        SendStatementRequest: {
+            /**
+             * Sent At
+             * @description default: now
+             */
+            sent_at?: string | null;
+            /**
+             * Sent Via
+             * @description how it went, as you sent it: "email to ap@pacific.example"
+             */
+            sent_via: string;
+        };
         /**
          * SettlementTargetRead
          * @description What one document looks like after the applications against it — the
@@ -22862,6 +23172,13 @@ export interface components {
             source?: ("web" | "api" | "ai" | "system") | null;
             /** Submitted By */
             submitted_by?: string | null;
+        };
+        /** SupersedeStatementRequest */
+        SupersedeStatementRequest: {
+            /** Period End */
+            period_end?: string | null;
+            /** Period Start */
+            period_start?: string | null;
         };
         /** SupplierProductRead */
         SupplierProductRead: {
@@ -27081,6 +27398,56 @@ export interface operations {
             };
             cookie?: {
                 oryh_admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_aging_api_v1_aging_get: {
+        parameters: {
+            query: {
+                /** @description receivable: customers; payable: vendors and employees */
+                side: "receivable" | "payable";
+                /** @description default: today */
+                as_of?: string | null;
+                /** @description ascending day edges, at most six; default 30,60,90 */
+                buckets?: string | null;
+                /** @description one customer, vendor or employee */
+                party_id?: string | null;
+                currency?: string | null;
+                /** @description false leaves out each party's documents */
+                detail?: boolean;
+                /** @description comma-separated document states to leave out, such as written_off — the workspace's call */
+                exclude_status?: string | null;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
             };
         };
         requestBody?: never;
@@ -34164,6 +34531,296 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_CustomerRelationRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_customer_statements_api_v1_customer_statements_get: {
+        parameters: {
+            query?: {
+                customer_id?: string | null;
+                status?: ("draft" | "sent" | "confirmed" | "disputed" | "superseded") | null;
+                currency?: string | null;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope_CustomerStatementRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_customer_statement_api_v1_customer_statements_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateStatementRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CustomerStatementRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_customer_statement_api_v1_customer_statements__statement_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                statement_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CustomerStatementRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_customer_statement_api_v1_customer_statements__statement_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                statement_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_customer_statement_api_v1_customer_statements__statement_id__answer_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                statement_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerStatementRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CustomerStatementRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_customer_statement_api_v1_customer_statements__statement_id__send_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                statement_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendStatementRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CustomerStatementRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    supersede_customer_statement_api_v1_customer_statements__statement_id__supersede_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                statement_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupersedeStatementRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CustomerStatementRead_"];
                 };
             };
             /** @description Validation Error */

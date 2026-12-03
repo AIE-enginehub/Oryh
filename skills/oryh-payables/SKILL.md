@@ -40,6 +40,7 @@ What makes this side different from receivables:
 - "The money went out, settle it"
 - "Li's expense claim is approved — pay it"
 - "Dell's refund has arrived"
+- "What do we owe this week?"
 
 ## Required Inputs
 
@@ -190,6 +191,30 @@ either (a return carries none — the server refuses); if the vendor issues a
 credit against FUTURE purchases instead of money, that is a billing-account
 entry on our standing account with them ($oryh-billing-account), not a
 payment — say which of the two actually happened, never guess.
+
+## What We Owe
+
+"What falls due this week, and what is late?" — for the payment run:
+
+```text
+GET /aging?side=payable&as_of=2026-08-02&buckets=7,30,60
+```
+
+Per currency, per vendor and employee: supplier bills and notes,
+reimbursement invoices and approved expense claims paid directly, by days
+past `due_date`; prepayments not yet matched are `credits`. Payslips are
+never in it (payroll's). What falls due this week is `not_due` documents
+whose `due_date` is within it — read them from `documents`.
+
+- **Choosing what to pay is not yours.** Present what is due and late; the
+  person and the workspace's payment policy decide the run. Never file a
+  payment request because aging says something is late.
+- **No due date is not overdue**, and an expense claim has none: say so.
+- **Credits** — a prepayment to a vendor not yet matched — reduce what we
+  owe; offer to match it before paying more.
+- **Currencies never mix**, and what this key cannot see is named in
+  `omitted` (the reimbursement side needs `invoice.read:reimbursement`,
+  directly-paid claims `expense.read_all`, unapplied money `payment.read`).
 
 ## Where the Cash Actually Left
 

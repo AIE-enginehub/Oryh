@@ -133,6 +133,47 @@ its order:
 The sales side gets the same block from `sales_order_id`, without
 `received_quantity` — there is no receiving fact on that side.
 
+## Aging
+
+`GET /aging?side=payable`
+
+| Parameter | Meaning |
+|---|---|
+| `side` | `payable` |
+| `as_of` | the day; default today. Outstanding is worked out from facts dated on or before it |
+| `buckets` | ascending day edges, at most six; default `30,60,90` |
+| `party_id` | one vendor or employee |
+| `currency` | one currency |
+| `detail` | `false` leaves out each party's `documents` |
+| `exclude_status` | comma-separated document states to leave out (`written_off`) — the workspace's call |
+
+Counted: purchase and reimbursement invoices and notes, approved expense claims paid directly (not billed by a reimbursement invoice), and payments out not fully applied, from the day their workflow reached issue (approval, for a
+claim) and not void or deleted; settlements by their payment's date (never
+before the document), at `target_amount` across currencies; credit-note
+offsets by the day recorded; unapplied money from paid payments dated by then.
+Days past due = `as_of − due_date`; no due date → `no_due_date`, never
+overdue. Unapplied money and open credit notes in the party's favour →
+`credits` (negative). Totals per currency, never converted.
+
+```json
+{"side": "payable", "as_of": "2026-06-30",
+ "buckets": ["not_due", "1-30", "31-60", "61-90", "over_90"],
+ "currencies": [{"currency": "HKD",
+   "totals": {"not_due": 48000.0, "1-30": 12000.0, "31-60": 0.0, "61-90": 3500.0, "over_90": 0.0,
+              "no_due_date": 0.0, "credits": -2000.0, "net": 61500.0},
+   "parties": [{"party_type": "vendor", "party_id": "…", "name": "…", "totals": {"…": 0},
+                "oldest_days_past_due": 74,
+                "documents": [{"type": "invoice", "id": "…", "number": "INV-0042", "status": "issued",
+                               "date": "2026-03-20", "due_date": "2026-04-17", "days_past_due": 74,
+                               "bucket": "61-90", "billed": 3500.0, "settled": 0.0, "outstanding": 3500.0}]}]}],
+ "credits_omitted": false, "omitted": [], "excluded_statuses": [], "basis": "…"}
+```
+
+Document `type`: `invoice`, `credit_note`, `debit_note`, `expense_claim`, `payment`
+(unapplied money). Parties are ordered by `net`, largest first. `omitted`
+names what this key may not read (`invoice.read:purchase`, `invoice.read:reimbursement`, `expense.read_all` for claims); `credits_omitted` is true
+without `payment.read`. Payslips never appear.
+
 ## Payments out
 
 | Call | Purpose |

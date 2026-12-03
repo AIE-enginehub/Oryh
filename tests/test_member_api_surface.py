@@ -61,12 +61,12 @@ MEMBER_READS: dict[tuple[str, str], str] = {
            "geos", "territories", "territory-geos", "territory-members",
            "external-document-links",
        )},
-    ("GET", "/api/v1/sales-order-item-attributions"): "attributions follow the sales order read scope",
-    ("GET", "/api/v1/transfer-requests"): "stock requests follow inventory read grants",
-    ("GET", "/api/v1/stock-transfers"): "stock movements follow inventory read grants",
     # a deal's or a project's parties are readable by whoever reads the deal or
     # the project — everyone; a contract's parties are hidden from a reader
     # without the contract grant inside the handler (plan 2026-10-14)
+    # staff attributions are read with their order: the scope is the orders
+    # the reader may read, as for the order's lines (retail, 2026-11-30)
+    ("GET", "/api/v1/sales-order-item-attributions"): "filtered to the orders the reader may read",
     ("GET", "/api/v1/document-parties"): "parties follow their carrier's visibility; contracts' are filtered inside",
     # a project's work is read by everyone who reads the project: the people
     # assigned to it most of all (plan 2026-11-15)

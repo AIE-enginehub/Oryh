@@ -30,6 +30,14 @@ Delete Business Rule
 | `rule_id` | path | string | yes |  |
 | `reason` | query | string (≤500 chars) | no |  |
 
+## DELETE /customer-statements/{statement_id}
+
+Delete Customer Statement
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `statement_id` | path | string | yes |  |
+
 ## DELETE /external-document-links/{link_id}
 
 Delete External Document Link
@@ -106,6 +114,20 @@ Archive Type Option
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
 | `type_option_id` | path | string | yes |  |
+
+## GET /aging
+
+Get Aging
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `side` | query | `receivable` | `payable` | yes | receivable: customers; payable: vendors and employees |
+| `as_of` | query | date | no | default: today |
+| `buckets` | query | string | no | ascending day edges, at most six; default 30,60,90 |
+| `party_id` | query | string | no | one customer, vendor or employee |
+| `currency` | query | string (≤3 chars) | no |  |
+| `detail` | query | boolean | no | false leaves out each party's documents |
+| `exclude_status` | query | string | no | comma-separated document states to leave out, such as written_off — the workspace's call |
 
 ## GET /approval-records
 
@@ -254,6 +276,24 @@ Get Business Rule Attachment
 |---|---|---|---|---|
 | `rule_id` | path | string | yes |  |
 | `attachment_id` | path | string | yes |  |
+
+## GET /customer-statements
+
+List Customer Statements
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `customer_id` | query | string | no |  |
+| `status` | query | `draft` | `sent` | `confirmed` | `disputed` | `superseded` | no |  |
+| `currency` | query | string (≤3 chars) | no |  |
+
+## GET /customer-statements/{statement_id}
+
+Get Customer Statement
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `statement_id` | path | string | yes |  |
 
 ## GET /employees
 
@@ -1062,6 +1102,67 @@ Body:
 | `visibility` | `internal` | `restricted` | `public` | required |  |
 | `note` | string (≤2000 chars) | optional |  |
 | `required_capability` | string (≤100 chars) | optional |  |
+
+## POST /customer-statements
+
+Generate Customer Statement
+
+Body:
+
+| field | type | | notes |
+|---|---|---|---|
+| `currency` | string (≤3 chars) | required |  |
+| `customer_id` | string | required |  |
+| `period_end` | date | required |  |
+| `period_start` | date | required |  |
+
+## POST /customer-statements/{statement_id}/answer
+
+Answer Customer Statement
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `statement_id` | path | string | yes |  |
+
+Body:
+
+| field | type | | notes |
+|---|---|---|---|
+| `answered_by` | string (≤200 chars) | required | the customer's person who answered |
+| `outcome` | `confirmed` | `disputed` | required |  |
+| `answer` | string (≤20000 chars) | optional | their words; required for a dispute |
+| `answered_at` | date-time | optional | default: now |
+| `evidence_attachment_id` | string | optional |  |
+
+## POST /customer-statements/{statement_id}/send
+
+Send Customer Statement
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `statement_id` | path | string | yes |  |
+
+Body:
+
+| field | type | | notes |
+|---|---|---|---|
+| `sent_via` | string (≤500 chars) | required | how it went, as you sent it: "email to ap@pacific.example" |
+| `sent_at` | date-time | optional | default: now |
+
+## POST /customer-statements/{statement_id}/supersede
+
+Supersede Customer Statement
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `statement_id` | path | string | yes |  |
+
+Body:
+
+| field | type | | notes |
+|---|---|---|---|
+| `period_end` | date | optional |  |
+| `period_start` | date | optional |  |
 
 ## POST /external-document-links
 

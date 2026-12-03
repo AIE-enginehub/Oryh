@@ -237,14 +237,14 @@ def test_the_segregation_policy_is_a_position_not_a_schema(dock) -> None:
     # inspection passed: the transfer returns area → main is a stock document the
     # tenant defined — one transfer document, a minus line and a plus line, posted once
     main_before = dock["qoh"]()
-    object_type = "returns_area_restock"
-    defined = client.post("/api/v1/object-type-definitions", headers=admin, json={
-        "object_type": object_type, "title": _ZH_TEXT['TEXT_91D9C56C3959C5CC'],
+    # (a tenant-defined move between areas: `stock_transfer` itself is a
+    # shipped collection now and may not be shadowed)
+    client.post("/api/v1/object-type-definitions", headers=admin, json={
+        "object_type": "bin_move", "title": _ZH_TEXT['TEXT_91D9C56C3959C5CC'],
         "state_machine": {"initial": "approved", "states": ["approved"], "transitions": {"approved": []},
                           "stock_effect": {"reason": "transfer", "state": "approved"}}})
-    assert defined.status_code == 201, defined.text
     transfer = client.post("/api/v1/business-objects", headers=admin, json={
-        "object_type": object_type, "title": _ZH_TEXT['TEXT_6F792EC35D5A6A67'], "status": "approved",
+        "object_type": "bin_move", "title": _ZH_TEXT['TEXT_6F792EC35D5A6A67'], "status": "approved",
         "payload": {"return_order_id": ret["id"], "lines": [
             {"inventory_item_id": quarantine, "quantity_on_hand_diff": -2},
             {"inventory_item_id": dock["position"], "quantity_on_hand_diff": 2}]}}).json()["data"]

@@ -62,7 +62,6 @@ from app.api.common import (
     normalize_customer_context,
     order_billed_on_account,
     recheck_charged_document,
-    record_line_audit,
     register_attachment_source,
     requested_pagination,
     require_active_row,
@@ -2015,7 +2014,13 @@ def put_sales_order_item_attributions(
     order = get_active_document_or_404(db, SalesOrder, tenant_id, item.order_id)
     enforce_member_employee(actor, order.employee_id)
     created = replace_sales_order_item_attributions(db, tenant_id, item, payload.attributions)
-    record_line_audit(db, actor, SalesOrder, order.id, item.id, "attributions_replaced")
+    record_audit(db, tenant_id=tenant_id, action="sales_order_item.attributions_replaced",
+                 entity_type="sales_order_item", entity_id=item.id, actor=actor.label,
+                 detail={"order_id": item.order_id, "attributions": [
+                     {"employee_id": row.employee_id, "attribution_status": row.attribution_status,
+                      "share_ratio": None if row.share_ratio is None else str(row.share_ratio),
+                      "share_amount": None if row.share_amount is None else str(row.share_amount)}
+                     for row in created]})
     db.commit()
     for row in created:
         db.refresh(row)
@@ -2058,8 +2063,11 @@ def list_sales_order_item_attributions(
         stmt = stmt.where(SalesOrderItemAttribution.attribution_status == attribution_status)
     if eligible_for_ranking is not None:
         stmt = stmt.where(SalesOrderItemAttribution.eligible_for_ranking.is_(eligible_for_ranking))
+    # an attribution is read with its order: the reader sees the lines of
+    # the orders they may read, as the per-line route does
+    stmt = scoped(db, stmt, SalesOrder)
     stmt = stmt.order_by(SalesOrderItemAttribution.created_at.asc(), SalesOrderItemAttribution.id.asc())
-    pairs = db.execute(scoped(db, stmt, SalesOrder)).all()
+    pairs = db.execute(stmt).all()
     rows = [pair[0] for pair in pairs]
     order_ids_by_item = {pair[0].order_item_id: pair[1] for pair in pairs}
     data = _render_attributions(db, tenant_id, rows, order_ids_by_item)

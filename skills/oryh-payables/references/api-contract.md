@@ -123,6 +123,20 @@ Delete Supplier Product
 |---|---|---|---|---|
 | `supplier_product_id` | path | string | yes |  |
 
+## GET /aging
+
+Get Aging
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `side` | query | `receivable` | `payable` | yes | receivable: customers; payable: vendors and employees |
+| `as_of` | query | date | no | default: today |
+| `buckets` | query | string | no | ascending day edges, at most six; default 30,60,90 |
+| `party_id` | query | string | no | one customer, vendor or employee |
+| `currency` | query | string (≤3 chars) | no |  |
+| `detail` | query | boolean | no | false leaves out each party's documents |
+| `exclude_status` | query | string | no | comma-separated document states to leave out, such as written_off — the workspace's call |
+
 ## GET /approval-records
 
 List Approval Records

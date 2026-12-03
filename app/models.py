@@ -5046,6 +5046,80 @@ class StatementLayout(TenantRecord, Base):
     )
 
 
+class CustomerStatement(TenantRecord, Base):
+    """What was stated to a customer: their balance brought forward, every
+    invoice, note, receipt and refund in a period and currency, and the
+    balance carried forward — frozen when generated (plan
+    docs/plans/statements-and-aging-2026-11-30.md, phase 2).
+
+    The figures never change after generation; the header moves only by its
+    recorded steps: sent (how and by whom, as the agent reports it),
+    confirmed or disputed (the customer's words and who gave them), or
+    superseded by a regenerated statement that names it. The server sends
+    nothing and infers no answer."""
+
+    __tablename__ = "customer_statements"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "statement_no", name="customer_statements_statement_no_uk"),
+    )
+
+    statement_no: Mapped[str] = mapped_column(String(64))
+    customer_id: Mapped[str] = mapped_column(ForeignKey("customers.id"), index=True)
+    currency: Mapped[str] = mapped_column(String(3))
+    period_start: Mapped[date] = mapped_column(Date)
+    period_end: Mapped[date] = mapped_column(Date)
+    opening_balance: Mapped[float] = mapped_column(Numeric(14, 2))
+    charged_total: Mapped[float] = mapped_column(Numeric(14, 2))
+    credited_total: Mapped[float] = mapped_column(Numeric(14, 2))
+    closing_balance: Mapped[float] = mapped_column(Numeric(14, 2))
+    status: Mapped[str] = mapped_column(String(20), default="draft", server_default=text("'draft'"))
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    generated_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sent_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # how it went, as the agent reports it ("email to ap@pacific.example")
+    sent_via: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # the customer's person who confirmed or disputed
+    answered_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # the customer's words: a confirmation note or the dispute
+    answer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    evidence_attachment_id: Mapped[str | None] = mapped_column(ForeignKey("attachments.id"), nullable=True)
+    supersedes_id: Mapped[str | None] = mapped_column(ForeignKey("customer_statements.id"), nullable=True,
+                                                      index=True)
+
+    items: Mapped[list["CustomerStatementItem"]] = relationship(
+        back_populates="statement", order_by="CustomerStatementItem.line_no", cascade="all, delete-orphan"
+    )
+
+
+class CustomerStatementItem(IdMixin, TenantMixin, CreatedAtMixin, Base):
+    """One fact on a statement, frozen: an invoice or note (charge, or
+    credit for a credit note), a receipt (credit) or refund (charge), or a
+    settlement that moved money across currencies or out of the statement
+    (`payment_application`). Never edited or deleted on any write path."""
+
+    __tablename__ = "customer_statement_items"
+    __table_args__ = (
+        UniqueConstraint("statement_id", "line_no", name="customer_statement_items_line_no_uk"),
+    )
+
+    statement_id: Mapped[str] = mapped_column(ForeignKey("customer_statements.id", ondelete="CASCADE"),
+                                              index=True)
+    line_no: Mapped[int] = mapped_column(Integer)
+    occurred_on: Mapped[date] = mapped_column(Date)
+    entity_type: Mapped[str] = mapped_column(String(30))
+    entity_id: Mapped[str] = mapped_column(Uuid(as_uuid=False))
+    reference: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    charge: Mapped[float] = mapped_column(Numeric(14, 2), default=0)
+    credit: Mapped[float] = mapped_column(Numeric(14, 2), default=0)
+    balance_after: Mapped[float] = mapped_column(Numeric(14, 2))
+
+    statement: Mapped[CustomerStatement] = relationship(back_populates="items")
+
+
 class StatementLayoutRow(TenantRecord, Base):
     """One line of a layout: `accounts` sums accounts (by id, or by a code
     range that also takes sub-accounts added later), `total` sums other rows

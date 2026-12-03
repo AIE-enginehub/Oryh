@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from conftest import make_client, provision_tenant
+from conftest import invite_member, make_client, provision_tenant
 
 
 @pytest.fixture()
@@ -286,7 +286,31 @@ def test_multi_staff_sales_order_item_attributions(retail) -> None:
     })
     assert replaced.status_code == 200, replaced.text
     assert [r["share_ratio"] for r in replaced.json()["data"]] == [0.6, 0.4]
-    audit = client.get("/api/v1/audit-logs", headers=admin, params={
-        "entity_type": "sales_order", "entity_id": order["id"], "action": "order.attributions_replaced",
-    }).json()["data"]
-    assert len(audit) == 1
+
+
+def test_attributions_are_read_with_their_order_and_a_replace_is_audited(retail) -> None:
+    client, admin = retail["client"], retail["admin"]
+    so = client.post("/api/v1/sales-orders", headers=admin, json={
+        "title": "Counter sale", "items": [{"line_no": 1, "product_id": retail["product"], "quantity": 1,
+                                            "unit_price": 100.0, "attributions": [
+                                                {"employee_id": retail["employee"], "share_ratio": 1}]}]})
+    assert so.status_code == 201, so.text
+    order = so.json()["data"]
+    item_id = order["items"][0]["id"]
+    seen = client.get("/api/v1/sales-order-item-attributions", params={"order_id": order["id"]}, headers=admin)
+    assert len(seen.json()["data"]) == 1
+
+    stranger = invite_member(client, admin, "nobody", [], email="n@apparel.example", employee="Nobody")
+    hidden = client.get("/api/v1/sales-order-item-attributions", params={"order_id": order["id"]},
+                        headers={"X-API-Key": stranger["X-API-Key"]})
+    assert hidden.status_code == 200 and hidden.json()["data"] == [], "an order they may not read shows nothing"
+
+    replaced = client.put(f"/api/v1/sales-order-items/{item_id}/attributions", headers=admin, json={
+        "attributions": [{"employee_id": retail["employee"], "share_ratio": 0.5},
+                         {"attribution_status": "unattributed", "share_ratio": 0.5}]})
+    assert replaced.status_code == 200, replaced.text
+    trail = client.get("/api/v1/audit-logs", headers=admin,
+                       params={"entity_type": "sales_order_item", "entity_id": item_id}).json()["data"]
+    entry = next(row for row in trail if row["action"] == "sales_order_item.attributions_replaced")
+    assert [float(a["share_ratio"]) for a in entry["detail"]["attributions"]] == [0.5, 0.5]
+

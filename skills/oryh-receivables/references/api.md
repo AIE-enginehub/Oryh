@@ -109,6 +109,78 @@ POST /invoice-items
   bills; pin the invoice with `sales_order_id` first or it is a 422.
 - Lines are writable only in the machine's editable states (409 otherwise).
 
+## Aging
+
+`GET /aging?side=receivable`
+
+| Parameter | Meaning |
+|---|---|
+| `side` | `receivable` |
+| `as_of` | the day; default today. Outstanding is worked out from facts dated on or before it |
+| `buckets` | ascending day edges, at most six; default `30,60,90` |
+| `party_id` | one customer |
+| `currency` | one currency |
+| `detail` | `false` leaves out each party's `documents` |
+| `exclude_status` | comma-separated document states to leave out (`written_off`) — the workspace's call |
+
+Counted: sales invoices and notes, and receipts not fully applied, from the day their workflow reached issue (approval, for a
+claim) and not void or deleted; settlements by their payment's date (never
+before the document), at `target_amount` across currencies; credit-note
+offsets by the day recorded; unapplied money from paid payments dated by then.
+Days past due = `as_of − due_date`; no due date → `no_due_date`, never
+overdue. Unapplied money and open credit notes in the party's favour →
+`credits` (negative). Totals per currency, never converted.
+
+```json
+{"side": "receivable", "as_of": "2026-06-30",
+ "buckets": ["not_due", "1-30", "31-60", "61-90", "over_90"],
+ "currencies": [{"currency": "HKD",
+   "totals": {"not_due": 48000.0, "1-30": 12000.0, "31-60": 0.0, "61-90": 3500.0, "over_90": 0.0,
+              "no_due_date": 0.0, "credits": -2000.0, "net": 61500.0},
+   "parties": [{"party_type": "customer", "party_id": "…", "name": "…", "totals": {"…": 0},
+                "oldest_days_past_due": 74,
+                "documents": [{"type": "invoice", "id": "…", "number": "INV-0042", "status": "issued",
+                               "date": "2026-03-20", "due_date": "2026-04-17", "days_past_due": 74,
+                               "bucket": "61-90", "billed": 3500.0, "settled": 0.0, "outstanding": 3500.0}]}]}],
+ "credits_omitted": false, "omitted": [], "excluded_statuses": [], "basis": "…"}
+```
+
+Document `type`: `invoice`, `credit_note`, `debit_note`, `payment`
+(unapplied money). Parties are ordered by `net`, largest first. `omitted`
+names what this key may not read (the receivable side needs `invoice.read:sales`); `credits_omitted` is true
+without `payment.read`. Payslips never appear.
+
+## Customer statements
+
+| Call | Purpose |
+|---|---|
+| `POST /customer-statements` | generate a frozen draft: `{customer_id, currency, period_start, period_end}` |
+| `GET /customer-statements?customer_id=&status=&currency=` | statements, newest period first, without lines |
+| `GET /customer-statements/{id}` | header, `items[]`, `basis` |
+| `POST /customer-statements/{id}/send` | record it went: `{sent_via, sent_at?}` — draft → sent |
+| `POST /customer-statements/{id}/answer` | `{outcome: confirmed\|disputed, answered_by, answer?, answered_at?, evidence_attachment_id?}` — sent → confirmed / disputed |
+| `POST /customer-statements/{id}/supersede` | `{period_start?, period_end?}` — a new draft from today's facts; this one → superseded |
+| `DELETE /customer-statements/{id}` | a draft only |
+
+Header: `statement_no` (`CS-…`), `opening_balance` (aging's net for the day
+before `period_start`), `charged_total`, `credited_total`, `closing_balance`
+(aging's net on `period_end`; opening + charged − credited, a database
+fact), `status`, `sent_*`, `answered_*`, `answer`, `supersedes_id`,
+`superseded_by_id`.
+
+Each item: `line_no`, `occurred_on`, `entity_type` (`invoice`, `payment`,
+`payment_application`, `invoice_offset`), `entity_id`, `reference`,
+`description`, `due_date`, `charge` or `credit` (one positive), and
+`balance_after`. A settlement between two documents on the statement moves
+nothing and is not a line; one carrying money across currencies, into a
+deposit account or onto an order settled directly is.
+
+Refusals: 409 for a period overlapping a live statement of the same customer
+and currency (the message names it), a step from the wrong status, deleting
+anything but a draft; 422 when there is nothing to state, or a dispute
+without `answer`. Writes need `invoice.manage:sales`; reads
+`invoice.read:sales` and `payment.read`.
+
 ## Payments in
 
 | Call | Purpose |
