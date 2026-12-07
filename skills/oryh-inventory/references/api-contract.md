@@ -955,6 +955,7 @@ Body:
 
 | field | type | | notes |
 |---|---|---|---|
+| `brand` | string (≤100 chars) | optional |  |
 | `category_id` | string | optional |  |
 | `currency` | string (≤3 chars) | optional |  |
 | `list_price` | number (≥0.0, ≤9999999.99) | optional |  |
@@ -962,6 +963,8 @@ Body:
 | `name` | string (≤200 chars) | optional |  |
 | `product_code` | string (≤64 chars) | optional |  |
 | `product_type` | `finished_good` | `raw_material` | `semi_finished` | `service` | optional |  |
+| `season` | string (≤50 chars) | optional |  |
+| `series` | string (≤100 chars) | optional |  |
 | `spec` | string (≤200 chars) | optional |  |
 | `status` | `active` | `archived` | optional |  |
 | `unit` | string (≤50 chars) | optional |  |
@@ -1017,6 +1020,7 @@ Body:
 | `currency` | string (≤3 chars) | optional |  |
 | `custom_fields` | object | optional |  |
 | `customer_id` | string | optional |  |
+| `customer_identity_id` | string | optional |  |
 | `customer_name_snapshot` | string (≤200 chars) | optional |  |
 | `delivery_terms` | string (≤2000 chars) | optional |  |
 | `logistics_company` | string (≤100 chars) | optional |  |
@@ -1093,6 +1097,7 @@ Body:
 |---|---|---|---|
 | `address` | string (≤500 chars) | optional |  |
 | `channel` | `offline` | `online` | optional |  |
+| `channel_group` | string (≤100 chars) | optional |  |
 | `metadata` | object | optional |  |
 | `name` | string (≤100 chars) | optional |  |
 | `remarks` | string (≤2000 chars) | optional |  |
@@ -1100,6 +1105,8 @@ Body:
 | `source` | string (≤50 chars) | optional |  |
 | `status` | `active` | `archived` | optional |  |
 | `store_code` | string (≤64 chars) | optional |  |
+| `store_tier` | string (≤50 chars) | optional |  |
+| `territory_id` | string | optional |  |
 
 ## PATCH /todos/{todo_id}
 
@@ -1477,12 +1484,15 @@ Body:
 | field | type | | notes |
 |---|---|---|---|
 | `name` | string (≤200 chars) | required |  |
+| `brand` | string (≤100 chars) | optional |  |
 | `category_id` | string | optional |  |
 | `currency` | string (≤3 chars) | optional |  |
 | `list_price` | number (≥0.0, ≤9999999.99) | optional |  |
 | `metadata` | object | optional |  |
 | `product_code` | string (≤64 chars) | optional |  |
 | `product_type` | `finished_good` | `raw_material` | `semi_finished` | `service` | optional |  |
+| `season` | string (≤50 chars) | optional |  |
+| `series` | string (≤100 chars) | optional |  |
 | `spec` | string (≤200 chars) | optional |  |
 | `status` | `active` | `archived` | optional |  |
 | `unit` | string (≤50 chars) | optional |  |
@@ -1499,6 +1509,7 @@ Body:
 | ↳ each `rows[]` item: | | | |
   | `name` | string (≤200 chars) | required |  |
   | `product_code` | string (≤64 chars) | required |  |
+  | `brand` | string (≤100 chars) | optional |  |
   | `category_code` | string (≤64 chars) | optional |  |
   | `category_id` | string | optional |  |
   | `currency` | string (≤3 chars) | optional |  |
@@ -1512,6 +1523,8 @@ Body:
     | `tax_in_price` | boolean | optional |  |
     | `tax_percentage` | number (≥0.0, ≤100.0) | optional |  |
   | `product_type` | `finished_good` | `raw_material` | `semi_finished` | `service` | optional |  |
+  | `season` | string (≤50 chars) | optional |  |
+  | `series` | string (≤100 chars) | optional |  |
   | `spec` | string (≤200 chars) | optional |  |
   | `status` | `active` | `archived` | optional |  |
   | `suppliers` | array of objects (fields below) | optional |  |
@@ -1636,12 +1649,24 @@ Body:
   | ↳ each `items[]` item: | | | |
     | `quantity` | number (≥-9999999.99, ≤9999999.99) | required |  |
     | `amount` | number (≥-9999999999.99, ≤9999999999.99) | optional |  |
+    | `attributions` | array of objects (fields below) | optional |  |
+    | ↳ each `attributions[]` item: | | | |
+      | `share_ratio` | number (≤1.0) | required |  |
+      | `attribution_status` | `attributed` | `unattributed` | optional |  |
+      | `eligible_for_ranking` | boolean | optional |  |
+      | `employee_code` | string (≤64 chars) | optional |  |
+      | `employee_id` | string | optional |  |
+      | `metadata` | object | optional |  |
+      | `notes` | string (≤2000 chars) | optional |  |
+      | `role` | string (≤50 chars) | optional |  |
+      | `share_amount` | number (≥-9999999.99, ≤9999999.99) | optional |  |
     | `custom_fields` | object | optional |  |
     | `is_gift` | boolean | optional |  |
     | `lead_time` | string (≤100 chars) | optional |  |
     | `line_no` | integer (≥1.0, ≤9999.0) | optional |  |
     | `list_price_snapshot` | number (≥0.0, ≤9999999.99) | optional |  |
     | `notes` | string (≤2000 chars) | optional |  |
+    | `preserve_amount_variance` | boolean | optional |  |
     | `product_code` | string (≤64 chars) | optional |  |
     | `product_name_snapshot` | string (≤200 chars) | optional |  |
     | `promised_date` | date | optional |  |
@@ -1767,6 +1792,7 @@ Body:
 | `currency` | string (≤3 chars) | optional |  |
 | `custom_fields` | object | optional |  |
 | `customer_id` | string | optional |  |
+| `customer_identity_id` | string | optional |  |
 | `customer_name_snapshot` | string (≤200 chars) | optional |  |
 | `delivery_terms` | string (≤2000 chars) | optional |  |
 | `employee_id` | string | optional |  |
@@ -1790,6 +1816,8 @@ Body:
   | `list_price_snapshot` | number (≥0.0, ≤9999999.99) | optional |  |
   | `notes` | string (≤2000 chars) | optional |  |
   | `order_id` | string | optional |  |
+  | `original_order_item_id` | string | optional |  |
+  | `preserve_amount_variance` | boolean | optional |  |
   | `product_id` | string | optional |  |
   | `product_name_snapshot` | string (≤200 chars) | optional |  |
   | `promised_date` | date | optional |  |
@@ -1852,12 +1880,24 @@ Body:
   | ↳ each `items[]` item: | | | |
     | `quantity` | number (≥-9999999.99, ≤9999999.99) | required |  |
     | `amount` | number (≥-9999999999.99, ≤9999999999.99) | optional |  |
+    | `attributions` | array of objects (fields below) | optional |  |
+    | ↳ each `attributions[]` item: | | | |
+      | `share_ratio` | number (≤1.0) | required |  |
+      | `attribution_status` | `attributed` | `unattributed` | optional |  |
+      | `eligible_for_ranking` | boolean | optional |  |
+      | `employee_code` | string (≤64 chars) | optional |  |
+      | `employee_id` | string | optional |  |
+      | `metadata` | object | optional |  |
+      | `notes` | string (≤2000 chars) | optional |  |
+      | `role` | string (≤50 chars) | optional |  |
+      | `share_amount` | number (≥-9999999.99, ≤9999999.99) | optional |  |
     | `custom_fields` | object | optional |  |
     | `is_gift` | boolean | optional |  |
     | `lead_time` | string (≤100 chars) | optional |  |
     | `line_no` | integer (≥1.0, ≤9999.0) | optional |  |
     | `list_price_snapshot` | number (≥0.0, ≤9999999.99) | optional |  |
     | `notes` | string (≤2000 chars) | optional |  |
+    | `preserve_amount_variance` | boolean | optional |  |
     | `product_code` | string (≤64 chars) | optional |  |
     | `product_name_snapshot` | string (≤200 chars) | optional |  |
     | `promised_date` | date | optional |  |
@@ -2014,6 +2054,8 @@ Body:
   | `list_price_snapshot` | number (≥0.0, ≤9999999.99) | optional |  |
   | `notes` | string (≤2000 chars) | optional |  |
   | `order_id` | string | optional |  |
+  | `original_order_item_id` | string | optional |  |
+  | `preserve_amount_variance` | boolean | optional |  |
   | `product_id` | string | optional |  |
   | `product_name_snapshot` | string (≤200 chars) | optional |  |
   | `promised_date` | date | optional |  |
@@ -2149,9 +2191,12 @@ Body:
 | `channel` | `offline` | `online` | required |  |
 | `name` | string (≤100 chars) | required |  |
 | `address` | string (≤500 chars) | optional |  |
+| `channel_group` | string (≤100 chars) | optional |  |
 | `metadata` | object | optional |  |
 | `remarks` | string (≤2000 chars) | optional |  |
 | `sales_channel_id` | string | optional |  |
 | `source` | string (≤50 chars) | optional |  |
 | `status` | `active` | `archived` | optional |  |
 | `store_code` | string (≤64 chars) | optional |  |
+| `store_tier` | string (≤50 chars) | optional |  |
+| `territory_id` | string | optional |  |

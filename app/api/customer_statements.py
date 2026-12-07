@@ -17,7 +17,7 @@ from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.aging import _invoice_scopes, _reads_payments
+from app.api.aging import _invoice_scopes, _reads_payments, reads_all_orders
 from app.api.common import envelope, get_scoped_or_404
 from app.api.common.numbering import allocate_document_number
 from app.api.deps import Actor, get_actor, require_permission
@@ -53,6 +53,7 @@ class CustomerStatementRead(APIModel):
     currency: str
     period_start: date
     period_end: date
+    includes_orders: bool = False
     opening_balance: float
     charged_total: float
     credited_total: float
@@ -69,6 +70,7 @@ class CustomerStatementRead(APIModel):
     evidence_attachment_id: str | None = None
     supersedes_id: str | None = None
     superseded_by_id: str | None = None
+    has_drift: bool | None = None
     items: list[CustomerStatementItemRead] | None = None
     basis: str | None = None
 
@@ -78,6 +80,9 @@ class GenerateStatementRequest(RequestModel):
     currency: str = Field(min_length=3, max_length=3)
     period_start: date
     period_end: date
+    include_orders: bool = Field(default=False, description=(
+        "also state sales orders and returns settled directly, without an invoice, as charges and credits "
+        "(aging's orders=true) — whether they are claims on the customer is the workspace's call"))
 
 
 class SendStatementRequest(RequestModel):
@@ -113,12 +118,19 @@ def _require_write(actor: Actor) -> None:
     require_permission(actor, "invoice.manage", "sales")
 
 
+def _require_orders(actor: Actor, includes_orders: bool) -> None:
+    """A statement that counts orders reads every order of the customer."""
+    if includes_orders and not reads_all_orders(actor):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="a statement that includes orders needs order.read_all")
+
+
 def _get(db: Session, tenant_id: str, statement_id: str) -> CustomerStatement:
     return get_scoped_or_404(db, CustomerStatement, tenant_id, statement_id)
 
 
 def _read(db: Session, statement: CustomerStatement, *, items: bool) -> dict:
-    data = CustomerStatementRead.model_validate(statement).model_dump(exclude={"items", "basis"})
+    data = CustomerStatementRead.model_validate(statement).model_dump(exclude={"items", "basis", "has_drift"})
     customer = db.get(Customer, statement.customer_id)
     data["customer_name"] = customer.name if customer else None
     data["superseded_by_id"] = db.scalar(select(CustomerStatement.id).where(
@@ -145,8 +157,11 @@ def list_customer_statements(
     customer_id: str | None = None,
     status_filter: Annotated[StatementStatus | None, Query(alias="status")] = None,
     currency: Annotated[str | None, Query(min_length=3, max_length=3)] = None,
+    with_drift: Annotated[bool, Query(description="add has_drift to each: has the book changed since it was frozen")] = False,
 ):
-    """Statements, newest period first, without their lines."""
+    """Statements, newest period first, without their lines. `with_drift`
+    reads each against the book now and adds `has_drift` — a fact; what to
+    do about it is the reader's."""
     _require_read(actor)
     stmt = select(CustomerStatement).where(CustomerStatement.tenant_id == actor.tenant_id)
     if customer_id:
@@ -156,7 +171,14 @@ def list_customer_statements(
     if currency:
         stmt = stmt.where(CustomerStatement.currency == currency.upper())
     rows = db.scalars(stmt.order_by(CustomerStatement.period_end.desc(), CustomerStatement.statement_no.desc())).all()
-    data = [_read(db, row, items=False) for row in rows]
+    data = []
+    for row in rows:
+        read = _read(db, row, items=False)
+        if with_drift:
+            # unknown (null) where reading it would need orders this reader cannot see
+            read["has_drift"] = (statements.drift(db, row)["has_drift"]
+                                 if not row.includes_orders or reads_all_orders(actor) else None)
+        data.append(read)
     return envelope(data, total=len(data))
 
 
@@ -174,15 +196,17 @@ def generate_customer_statement(
     period that overlaps a live statement of the same customer and currency,
     and when there is nothing to state. Sends nothing."""
     _require_write(actor)
+    _require_orders(actor, payload.include_orders)
     tenant_id = actor.tenant_id
     get_scoped_or_404(db, Customer, tenant_id, payload.customer_id)
     statement = statements.generate(
         db, tenant_id, payload.customer_id, payload.currency.upper(), payload.period_start, payload.period_end,
-        generated_by=actor.label, statement_no=_number(db, tenant_id))
+        generated_by=actor.label, statement_no=_number(db, tenant_id), include_orders=payload.include_orders)
     record_audit(db, tenant_id=tenant_id, action="customer_statement.generated", entity_type="customer_statement",
                  entity_id=statement.id, actor=actor.label,
                  detail={"statement_no": statement.statement_no, "currency": statement.currency,
                          "period_start": str(statement.period_start), "period_end": str(statement.period_end),
+                         "includes_orders": statement.includes_orders,
                          "closing_balance": str(statement.closing_balance)})
     db.commit()
     db.refresh(statement)
@@ -199,6 +223,25 @@ def get_customer_statement(
     """The statement and its frozen lines, each with the balance after it."""
     _require_read(actor)
     return envelope(_read(db, _get(db, actor.tenant_id, statement_id), items=True))
+
+
+@router.get("/customer-statements/{statement_id}/drift")
+def get_customer_statement_drift(
+    statement_id: str,
+    actor: Annotated[Actor, Depends(get_actor)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    """What the book says now for this statement's customer, currency and
+    period, against what it froze: `added` (facts in the period not on it,
+    with when they were recorded), `removed` (lines whose fact no longer
+    counts, with the document's state now), `changed` (same fact, other
+    amount or day), and the opening and closing balances then and now.
+    `has_drift` is true when anything differs. Facts only — whether it
+    matters, and whether to supersede, is the agent's and the person's."""
+    _require_read(actor)
+    statement = _get(db, actor.tenant_id, statement_id)
+    _require_orders(actor, statement.includes_orders)
+    return envelope(statements.drift(db, statement))
 
 
 @router.post("/customer-statements/{statement_id}/send", response_model=Envelope[CustomerStatementRead],
@@ -285,13 +328,14 @@ def supersede_customer_statement(
     _require_write(actor)
     tenant_id = actor.tenant_id
     old = _get(db, tenant_id, statement_id)
+    _require_orders(actor, old.includes_orders)
     if old.status == "superseded":
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                             detail=f"{old.statement_no} is already superseded — supersede its replacement")
     new = statements.generate(
         db, tenant_id, old.customer_id, old.currency, payload.period_start or old.period_start,
         payload.period_end or old.period_end, generated_by=actor.label, statement_no=_number(db, tenant_id),
-        supersedes=old)
+        supersedes=old, include_orders=old.includes_orders)
     old.status = "superseded"
     record_audit(db, tenant_id=tenant_id, action="customer_statement.superseded", entity_type="customer_statement",
                  entity_id=old.id, actor=actor.label,

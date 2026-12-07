@@ -59,7 +59,7 @@ say which when you set a line up:
 |---|---|---|
 | `labour` | spend | payslips' **gross** pay (never the net total), plus remittance-invoice lines typed `employer_social_insurance` / `employer_housing_fund`; `withheld_remittance` lines are already inside gross and count nowhere |
 | `marketing` | spend | expense items with category `marketing`, purchase-invoice lines typed `marketing` |
-| `sales` | income | issued sales invoices (tax lines excluded); confirmed orders as *ordered*; open deals as the *pipeline* forecast |
+| `sales` | income | issued sales invoices (tax lines excluded); confirmed orders as *ordered*, approved customer returns lowering it on their own date; cash applied to invoices, or straight to orders at the till, as *received*; open deals as the *pipeline* forecast |
 
 Any other category (`office`, `travel`, `rent`, …) receives only spend tagged
 to it with `budget_line_id`. A budget has one live line per collecting
@@ -136,8 +136,13 @@ territory can both stand.
    `decrease`). A `transfer` moves money between sub-targets of one line, or
    between top-level lines — never from one to the other.
 
-What matches: the salesperson is the sales order's owner, else the
-customer's account owner; the territory is the customer's (a territory takes
+What matches: the salesperson is whoever the order line's staff
+attributions credit, each with their share (an unattributed share, or
+ratios short of one, credit no one and show in the split as money no
+salesperson target took); a line without attributions goes to the sales
+order's owner, else the customer's account owner. `eligible_for_ranking` is
+not read: it is for leaderboards. If the workspace keeps ineligible shares
+out of targets, that is its rule to apply when you report; the territory is the customer's (a territory takes
 everything under it); the product category is each invoice line's product's
 (a shelf takes its sub-shelves); a deal's pipeline is shared over its
 product lines. The execution read gives each line's `sub_targets` and its
@@ -180,7 +185,10 @@ asks to be told, or as part of a regular check; nothing runs on a clock.
   took — name it, it is money nobody planned;
 - income — `planned`, `ordered`, `invoiced`, `gap` = planned − invoiced,
   `received`, and the `pipeline` beside it in full and `pipeline_weighted`;
-  a pipeline is a forecast, never "achieved".
+  a pipeline is a forecast, never "achieved". A store that bills by order,
+  not invoice, has its sales in `ordered` and `received` with `invoiced`
+  near zero: say so, and report against the figure the workspace holds its
+  staff to (its rule; ask if there is none) rather than the `gap`.
 
 Answer in the owner's words: "marketing is 62% spent with five months left;
 labour is on plan; sales are 8% behind, with 140k weighted pipeline due this

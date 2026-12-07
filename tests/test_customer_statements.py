@@ -203,3 +203,36 @@ def _item_id(db, statement_id: str) -> str:
     from app.models import CustomerStatementItem
 
     return db.scalar(select(CustomerStatementItem.id).where(CustomerStatementItem.statement_id == statement_id))
+
+
+def test_drift_reports_what_changed_in_the_book_since_it_was_frozen(desk) -> None:
+    d = desk
+    first = d["invoice"](1000, "2026-06-10", "2026-07-10")
+    d["invoice"](300, "2026-06-12", "2026-07-12")
+    statement = d["ok"](d["generate"]("2026-06-01", "2026-06-30"))
+    sid = statement["id"]
+    clean = d["ok"](d["call"]("GET", f"customer-statements/{sid}/drift"), 200)
+    assert clean["has_drift"] is False and (clean["added"], clean["removed"], clean["changed"]) == ([], [], [])
+
+    d["ok"](d["call"]("POST", f"customer-statements/{sid}/send", {"sent_via": "email"}), 200)
+    d["ok"](d["call"]("POST", f"customer-statements/{sid}/answer",
+                      {"outcome": "confirmed", "answered_by": "Ms Lee", "answer": "Agreed"}), 200)
+    late = d["invoice"](450, "2026-06-28", "2026-07-28")           # issued into the confirmed period
+    d["ok"](d["call"]("PATCH", f"invoices/{first['id']}", {"status": "void"}), 200)
+    d["invoice"](999, "2026-07-03")                                 # after the period: not drift
+
+    drift = d["ok"](d["call"]("GET", f"customer-statements/{sid}/drift"), 200)
+    assert (drift["status"], drift["has_drift"]) == ("confirmed", True)
+    (added,) = drift["added"]
+    assert (added["entity_id"], added["charge"], added["recorded_after_generation"]) == (late["id"], 450.0, True)
+    (removed,) = drift["removed"]
+    assert (removed["entity_id"], removed["charge"]) == (first["id"], 1000.0)
+    assert removed["state_now"] == {"exists": True, "status": "void", "deleted": False}
+    assert drift["frozen"]["closing_balance"] == 1300.0 and drift["now"]["closing_balance"] == 750.0
+    assert drift["difference"] == {"opening": 0.0, "closing": -550.0}
+    assert drift["now"]["closing_balance"] == d["net"]("2026-06-30"), "now is aging's"
+    assert "not decided here" in drift["basis"]
+
+    listed = d["ok"](d["call"]("GET", "customer-statements", with_drift="true"), 200)
+    assert [row["has_drift"] for row in listed] == [True]
+    assert "has_drift" not in d["ok"](d["call"]("GET", "customer-statements"), 200)[0]

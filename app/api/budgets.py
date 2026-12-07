@@ -68,6 +68,8 @@ from app.models import (
     Customer,
     Employee,
     ProductCategory,
+    SalesChannel,
+    Store,
     Territory,
 )
 from app.schemas import (
@@ -502,6 +504,7 @@ def create_budget_line(
         category=category, owner_employee_id=payload.owner_employee_id, status=payload.status,
         sort_order=payload.sort_order, description=payload.description, metadata_jsonb=payload.metadata,
         parent_line_id=payload.parent_line_id,
+        period_start=payload.period_start, period_end=payload.period_end,
         **{name: getattr(payload, name) for name in BUDGET_DIMENSIONS},
     )
     db.add(line)
@@ -532,6 +535,8 @@ DIMENSION_MODELS = {
     "territory_id": Territory,
     "customer_id": Customer,
     "product_category_id": ProductCategory,
+    "store_id": Store,
+    "sales_channel_id": SalesChannel,
 }
 
 

@@ -136,6 +136,7 @@ Get Aging
 | `currency` | query | string (≤3 chars) | no |  |
 | `detail` | query | boolean | no | false leaves out each party's documents |
 | `exclude_status` | query | string | no | comma-separated document states to leave out, such as written_off — the workspace's call |
+| `orders` | query | boolean | no | receivable side: also count sales orders and returns settled directly, without an invoice — whether they are claims on the customer is the workspace's call |
 
 ## GET /approval-records
 
@@ -838,6 +839,8 @@ Body:
 | `metadata` | object | optional |  |
 | `name` | string (≤200 chars) | optional |  |
 | `owner_employee_id` | string | optional |  |
+| `period_end` | date | optional |  |
+| `period_start` | date | optional |  |
 | `sort_order` | integer (≥0.0, ≤9999.0) | optional |  |
 | `status` | `active` | `closed` | optional |  |
 
@@ -1238,9 +1241,13 @@ Body:
 | `metadata` | object | optional |  |
 | `owner_employee_id` | string | optional |  |
 | `parent_line_id` | string | optional |  |
+| `period_end` | date | optional |  |
+| `period_start` | date | optional |  |
 | `product_category_id` | string | optional |  |
+| `sales_channel_id` | string | optional |  |
 | `sort_order` | integer (≥0.0, ≤9999.0) | optional |  |
 | `status` | `active` | `closed` | optional |  |
+| `store_id` | string | optional |  |
 | `territory_id` | string | optional |  |
 
 ## POST /business-rules
@@ -2014,12 +2021,24 @@ Body:
   | ↳ each `items[]` item: | | | |
     | `quantity` | number (≥-9999999.99, ≤9999999.99) | required |  |
     | `amount` | number (≥-9999999999.99, ≤9999999999.99) | optional |  |
+    | `attributions` | array of objects (fields below) | optional |  |
+    | ↳ each `attributions[]` item: | | | |
+      | `share_ratio` | number (≤1.0) | required |  |
+      | `attribution_status` | `attributed` | `unattributed` | optional |  |
+      | `eligible_for_ranking` | boolean | optional |  |
+      | `employee_code` | string (≤64 chars) | optional |  |
+      | `employee_id` | string | optional |  |
+      | `metadata` | object | optional |  |
+      | `notes` | string (≤2000 chars) | optional |  |
+      | `role` | string (≤50 chars) | optional |  |
+      | `share_amount` | number (≥-9999999.99, ≤9999999.99) | optional |  |
     | `custom_fields` | object | optional |  |
     | `is_gift` | boolean | optional |  |
     | `lead_time` | string (≤100 chars) | optional |  |
     | `line_no` | integer (≥1.0, ≤9999.0) | optional |  |
     | `list_price_snapshot` | number (≥0.0, ≤9999999.99) | optional |  |
     | `notes` | string (≤2000 chars) | optional |  |
+    | `preserve_amount_variance` | boolean | optional |  |
     | `product_code` | string (≤64 chars) | optional |  |
     | `product_name_snapshot` | string (≤200 chars) | optional |  |
     | `promised_date` | date | optional |  |

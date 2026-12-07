@@ -33,7 +33,7 @@ import re
 import pytest
 
 
-from conftest import invite_member, make_client, provision_tenant
+from conftest import create, invite_member, make_client, provision_tenant
 
 MEMBER_READS: dict[tuple[str, str], str] = {
     # the budget line directory: codes, names and categories, never an
@@ -150,6 +150,40 @@ def surface():
                                    json={} if method in ("post", "patch", "put") else None)
                 reached[(method.upper(), path)] = r.status_code
         yield reached
+
+
+def test_retail_reads_follow_their_module_grants(client) -> None:
+    tenant = provision_tenant(client, company_name="Retail Access", email="retail@surface.example")
+    admin = {"X-API-Key": tenant["plain_text_api_key"]}
+    identity = create(client, admin, "customer-identities", source="crm", external_id="C-100")
+    order = create(client, admin, "sales-orders", title="Restricted order", customer_identity_id=identity["id"])
+    identity_path = f"customer-identities/{identity['id']}"
+    routes_by_grant = {
+        "master_data.manage": (
+            "customer-identities", "customer-identity-links", identity_path,
+            f"{identity_path}/resolved", "product-classifications", "store-group-members",
+        ),
+        "inventory.read": ("inventory-snapshots", "inventory-snapshots/coverage"),
+        "order.read_all": ("store-daily-reports", "store-daily-reports/summary"),
+    }
+    for index, grant in enumerate(routes_by_grant):
+        reader = invite_member(client, admin, f"retailreader{index}", [grant])
+        for other_grant, other_routes in routes_by_grant.items():
+            for route in other_routes:
+                response = client.get(f"/api/v1/{route}", headers=reader)
+                expected = 200 if grant == other_grant else 403
+                assert response.status_code == expected, (grant, route, response.status_code)
+        if grant == "master_data.manage":
+            graph = client.get(f"/api/v1/{identity_path}/resolved", headers=reader).json()["data"]
+            assert graph["orders"] == []
+
+    reader = invite_member(client, admin, "retaillead", ["master_data.manage", "order.read_all"])
+    graph = client.get(f"/api/v1/{identity_path}/resolved", headers=reader).json()["data"]
+    assert [row["order_id"] for row in graph["orders"]] == [order["id"]]
+
+    stock_desk = invite_member(client, admin, "stockdesk", ["inventory.manage"])
+    for route in routes_by_grant["inventory.read"]:
+        assert client.get(f"/api/v1/{route}", headers=stock_desk).status_code == 200
 
 
 def test_the_data_surface_is_exactly_the_decided_list(surface) -> None:

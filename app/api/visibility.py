@@ -52,6 +52,7 @@ from functools import lru_cache
 
 from dataclasses import dataclass
 
+from fastapi import HTTPException, status
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
@@ -312,6 +313,13 @@ def _shared_clause(actor: Actor, family: SharedFamily):
             parts.append(getattr(model, column) == own)
     parts.extend(_routed(actor, model, family.entity_types))
     return or_(*parts)
+
+
+def require_stock_read(actor: Actor) -> None:
+    """Require the shared stock grant for stand-alone stock collections."""
+    family = SHARED_BY_MODEL[InventoryItem]
+    if _shared_clause(actor, family) is not None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="requires capability inventory.read")
 
 
 def _document_clause(actor: Actor, model):

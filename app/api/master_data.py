@@ -807,12 +807,17 @@ def create_store(
     ensure_code_available(db, Store, tenant_id, "store_code", payload.store_code)
     channel_fields = {"sales_channel_id": payload.sales_channel_id, "source": payload.source}
     _resolve_store_channel(db, tenant_id, channel_fields)
+    if payload.territory_id is not None:
+        get_scoped_or_404(db, Territory, tenant_id, payload.territory_id)
     store = Store(
         tenant_id=tenant_id,
         store_code=payload.store_code,
         name=payload.name,
         channel=payload.channel,
         sales_channel_id=channel_fields["sales_channel_id"],
+        territory_id=payload.territory_id,
+        channel_group=payload.channel_group,
+        store_tier=payload.store_tier,
         address=payload.address,
         remarks=payload.remarks,
         status=payload.status,
@@ -835,6 +840,8 @@ def update_store(
     store = get_scoped_or_404(db, Store, actor.tenant_id, store_id)
     updates = payload.model_dump(exclude_unset=True)
     _resolve_store_channel(db, actor.tenant_id, updates)
+    if updates.get("territory_id") is not None:
+        get_scoped_or_404(db, Territory, actor.tenant_id, updates["territory_id"])
     if "store_code" in updates:
         ensure_code_available(
             db, Store, actor.tenant_id, "store_code", updates["store_code"],
@@ -928,6 +935,13 @@ def create_product_image(
     require_master_data_manage(actor)
     tenant_id = actor.tenant_id
     get_scoped_or_404(db, Product, tenant_id, payload.product_id)
+    if payload.sku_id is not None:
+        sku = get_scoped_or_404(db, ProductSku, tenant_id, payload.sku_id)
+        if sku.product_id != payload.product_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="sku_id does not belong to product_id",
+            )
     require_type_option(db, tenant_id, "product_image_type", payload.image_type)
     attachment = get_scoped_or_404(db, Attachment, tenant_id, payload.attachment_id)
     # pictures are image/*; a design draft is often a PDF and belongs in the
@@ -944,11 +958,25 @@ def create_product_image(
             ),
         )
     if payload.is_primary:
-        _demote_others(db, ProductImage, tenant_id, {"product_id": payload.product_id},
-                      (ProductImage.is_primary, True, False))
+        stmt = select(ProductImage).where(
+            ProductImage.tenant_id == tenant_id,
+            ProductImage.product_id == payload.product_id,
+            ProductImage.is_primary.is_(True),
+        )
+        if payload.sku_id is not None:
+            stmt = stmt.where(ProductImage.sku_id == payload.sku_id)
+        elif payload.color_code is not None:
+            stmt = stmt.where(ProductImage.sku_id.is_(None), ProductImage.color_code == payload.color_code)
+        else:
+            stmt = stmt.where(ProductImage.sku_id.is_(None), ProductImage.color_code.is_(None))
+        for prev in db.scalars(stmt).all():
+            prev.is_primary = False
+        db.flush()
     image = ProductImage(
         tenant_id=tenant_id,
         product_id=payload.product_id,
+        sku_id=payload.sku_id,
+        color_code=payload.color_code,
         attachment_id=payload.attachment_id,
         is_primary=payload.is_primary,
         image_type=payload.image_type,
@@ -1856,6 +1884,9 @@ def create_product(
         name=payload.name,
         product_type=payload.product_type,
         category_id=payload.category_id,
+        brand=payload.brand,
+        series=payload.series,
+        season=payload.season,
         spec=payload.spec,
         unit=payload.unit,
         list_price=payload.list_price,
@@ -2109,9 +2140,20 @@ def delete_product_sku(
 # --- product prices: the price book beside the product's own list_price ----
 
 
-def _find_active_price(
-    db: Session, tenant_id: str, product_id: str, sku_id: str | None, price_type: str, currency: str
+def _find_overlapping_active_price(
+    db: Session,
+    tenant_id: str,
+    product_id: str,
+    sku_id: str | None,
+    price_type: str,
+    currency: str,
+    effective_from: date | None,
+    effective_to: date | None,
+    *,
+    exclude_id: str | None = None,
 ) -> ProductPrice | None:
+    """Return any active price for the same (product, sku, price_type, currency)
+    whose half-open [effective_from, effective_to) window overlaps the candidate."""
     stmt = select(ProductPrice).where(
         ProductPrice.tenant_id == tenant_id,
         ProductPrice.product_id == product_id,
@@ -2120,6 +2162,12 @@ def _find_active_price(
         ProductPrice.status == "active",
     )
     stmt = stmt.where(ProductPrice.sku_id == sku_id) if sku_id else stmt.where(ProductPrice.sku_id.is_(None))
+    if exclude_id is not None:
+        stmt = stmt.where(ProductPrice.id != exclude_id)
+    if effective_from is not None:
+        stmt = stmt.where(or_(ProductPrice.effective_to.is_(None), ProductPrice.effective_to > effective_from))
+    if effective_to is not None:
+        stmt = stmt.where(or_(ProductPrice.effective_from.is_(None), ProductPrice.effective_from < effective_to))
     return db.scalar(stmt)
 
 
@@ -2146,15 +2194,22 @@ def create_product_price(
                 detail="sku_id does not belong to product_id",
             )
     if payload.status == "active":
-        existing = _find_active_price(
-            db, tenant_id, payload.product_id, payload.sku_id, payload.price_type, payload.currency
+        existing = _find_overlapping_active_price(
+            db,
+            tenant_id,
+            payload.product_id,
+            payload.sku_id,
+            payload.price_type,
+            payload.currency,
+            payload.effective_from,
+            payload.effective_to,
         )
         if existing is not None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=(
-                    f"active {payload.price_type} price {existing.id} already exists for this "
-                    "(product, sku, currency) — archive it first, or PATCH it"
+                    f"active {payload.price_type} price {existing.id} overlaps this effective window for "
+                    "(product, sku, currency) — adjust effective_from/effective_to or archive it first"
                 ),
             )
     row = ProductPrice(
@@ -2166,6 +2221,8 @@ def create_product_price(
         currency=payload.currency,
         tax_in_price=payload.tax_in_price,
         tax_percentage=payload.tax_percentage,
+        effective_from=payload.effective_from,
+        effective_to=payload.effective_to,
         status=payload.status,
         metadata_jsonb=payload.metadata,
     )
@@ -2185,14 +2242,30 @@ def update_product_price(
     require_master_data_manage(actor)
     row = get_scoped_or_404(db, ProductPrice, actor.tenant_id, price_id)
     updates = payload.model_dump(exclude_unset=True)
-    if updates.get("status") == "active" and row.status != "active":
-        clash = _find_active_price(
-            db, actor.tenant_id, row.product_id, row.sku_id, row.price_type, row.currency
+    next_status = updates.get("status", row.status)
+    next_from = updates.get("effective_from", row.effective_from)
+    next_to = updates.get("effective_to", row.effective_to)
+    if next_from is not None and next_to is not None and next_to <= next_from:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="effective_to must be after effective_from",
+        )
+    if next_status == "active":
+        clash = _find_overlapping_active_price(
+            db,
+            actor.tenant_id,
+            row.product_id,
+            row.sku_id,
+            row.price_type,
+            row.currency,
+            next_from,
+            next_to,
+            exclude_id=row.id,
         )
         if clash is not None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"active price {clash.id} already holds this (product, sku, type, currency) slot",
+                detail=f"active price {clash.id} overlaps this effective window for (product, sku, type, currency)",
             )
     if "metadata" in updates:
         row.metadata_jsonb = updates.pop("metadata")
@@ -3463,7 +3536,7 @@ register(
         model=ProductImage,
         read_model=ProductImageRead,
         response_model=ProductImageListEnvelope,
-        params=("product_id", "image_type", PAGE, SIZE, ORDER_BY),
+        params=("product_id", "sku_id", "color_code", "image_type", PAGE, SIZE, ORDER_BY),
         order_by=(ProductImage.is_primary.desc(), ProductImage.sort_order.asc().nulls_last(), ProductImage.created_at.asc()),
         equals=("attachment_id",),
         default_size=100,

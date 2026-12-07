@@ -16,6 +16,7 @@ import {
 } from "../api/statements";
 import { apiErrorMessage, ListState } from "../components/master-data/ListState";
 import { useI18n } from "../i18n";
+import { AgingView, CustomerStatementsView } from "./ReceivablesViews";
 import "./statements.css";
 
 const z = zhCN.pagesStatementsPage;
@@ -41,6 +42,8 @@ function money(value: number | null | undefined): string {
   return numberFormat.format(value);
 }
 
+type Tab = StatementKind | "aging" | "customer-statements";
+
 type Drill = { accountId: string; label: string; dateFrom?: string; dateTo: string };
 
 /**
@@ -50,18 +53,21 @@ type Drill = { accountId: string; label: string; dateFrom?: string; dateTo: stri
 export function StatementsPage() {
   const { text } = useI18n();
   const month = thisMonth();
-  const [kind, setKind] = useState<StatementKind>("income-statement");
+  const [kind, setKind] = useState<Tab>("income-statement");
   const [dateFrom, setDateFrom] = useState(month.from);
   const [dateTo, setDateTo] = useState(month.to);
   const [asOf, setAsOf] = useState(month.today);
   const [compare, setCompare] = useState<CompareMode>("previous_period");
   const [drill, setDrill] = useState<Drill | null>(null);
 
-  const tabs: { key: StatementKind; label: string }[] = [
+  const tabs: { key: Tab; label: string }[] = [
     { key: "income-statement", label: text(z.incomeStatement, "Income statement") },
     { key: "balance-sheet", label: text(z.balanceSheet, "Balance sheet") },
     { key: "cash-summary", label: text(z.cashSummary, "Cash summary") },
+    { key: "aging", label: text(z.aging, "Aging") },
+    { key: "customer-statements", label: text(z.customerStatements, "Customer statements") },
   ];
+  const isStatement = kind === "income-statement" || kind === "balance-sheet" || kind === "cash-summary";
 
   const income = useQuery({
     queryKey: ["statements", "income-statement", dateFrom, dateTo, compare],
@@ -115,7 +121,14 @@ export function StatementsPage() {
         ))}
       </div>
 
-      <form className="statement-controls" onSubmit={(event) => event.preventDefault()}>
+      {kind === "aging" && (
+        <section className="data-panel" role="tabpanel" aria-label={text(z.aging, "Aging")}><AgingView today={month.today} /></section>
+      )}
+      {kind === "customer-statements" && (
+        <section className="data-panel" role="tabpanel" aria-label={text(z.customerStatements, "Customer statements")}><CustomerStatementsView /></section>
+      )}
+
+      {isStatement && <form className="statement-controls" onSubmit={(event) => event.preventDefault()}>
         {kind === "balance-sheet" ? (
           <div className="field"><label htmlFor="statement-as-of">{text(z.asOf, "As of")}</label>
             <input id="statement-as-of" type="date" value={asOf} onChange={(event) => event.target.value && setAsOf(event.target.value)} /></div>
@@ -133,9 +146,9 @@ export function StatementsPage() {
             <option value="previous_year">{text(z.previousYear, "Same period last year")}</option>
             <option value="none">{text(z.noComparison, "No comparison")}</option>
           </select></div>
-      </form>
+      </form>}
 
-      <section className="data-panel" role="tabpanel" aria-label={tabs.find((tab) => tab.key === kind)?.label}>
+      {isStatement && <section className="data-panel" role="tabpanel" aria-label={tabs.find((tab) => tab.key === kind)?.label}>
         <ListState
           loading={active.isPending}
           error={active.isError ? apiErrorMessage(active.error) : null}
@@ -216,7 +229,7 @@ export function StatementsPage() {
             </>
           )}
         </ListState>
-      </section>
+      </section>}
 
       {drill && <AccountLedgerPanel drill={drill} onClose={() => setDrill(null)} />}
     </div>

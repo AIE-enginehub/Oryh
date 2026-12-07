@@ -23,6 +23,7 @@ Get Aging
 | `currency` | query | string (≤3 chars) | no |  |
 | `detail` | query | boolean | no | false leaves out each party's documents |
 | `exclude_status` | query | string | no | comma-separated document states to leave out, such as written_off — the workspace's call |
+| `orders` | query | boolean | no | receivable side: also count sales orders and returns settled directly, without an invoice — whether they are claims on the customer is the workspace's call |
 
 ## GET /balance-sheet
 

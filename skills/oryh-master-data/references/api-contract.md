@@ -658,6 +658,8 @@ List Product Images
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
 | `product_id` | query | string | no |  |
+| `sku_id` | query | string | no |  |
+| `color_code` | query | string | no |  |
 | `image_type` | query | string | no |  |
 | `page` | query | integer (≥1) | no |  |
 | `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
@@ -691,6 +693,18 @@ List Product Prices
 | `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
 | `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
 | `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
+
+## GET /product-prices/effective
+
+Get Effective Product Prices
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `as_of` | query | date | yes |  |
+| `product_id` | query | string | no |  |
+| `sku_id` | query | string | no |  |
+| `price_type` | query | string | no |  |
+| `currency` | query | string | no |  |
 
 ## GET /product-prices/{price_id}
 
@@ -1332,9 +1346,11 @@ Body:
 | field | type | | notes |
 |---|---|---|---|
 | `caption` | string (≤200 chars) | optional |  |
+| `color_code` | string (≤64 chars) | optional |  |
 | `image_type` | string (≤50 chars) | optional |  |
 | `is_primary` | boolean | optional |  |
 | `metadata` | object | optional |  |
+| `sku_id` | string | optional |  |
 | `sort_order` | integer (≥0.0, ≤9999.0) | optional |  |
 
 ## PATCH /product-prices/{price_id}
@@ -1349,6 +1365,8 @@ Body:
 
 | field | type | | notes |
 |---|---|---|---|
+| `effective_from` | date | optional |  |
+| `effective_to` | date | optional |  |
 | `metadata` | object | optional |  |
 | `price` | number (≥0.0, ≤9999999.99) | optional |  |
 | `status` | `active` | `archived` | optional |  |
@@ -1367,6 +1385,7 @@ Body:
 
 | field | type | | notes |
 |---|---|---|---|
+| `brand` | string (≤100 chars) | optional |  |
 | `category_id` | string | optional |  |
 | `currency` | string (≤3 chars) | optional |  |
 | `list_price` | number (≥0.0, ≤9999999.99) | optional |  |
@@ -1374,6 +1393,8 @@ Body:
 | `name` | string (≤200 chars) | optional |  |
 | `product_code` | string (≤64 chars) | optional |  |
 | `product_type` | `finished_good` | `raw_material` | `semi_finished` | `service` | optional |  |
+| `season` | string (≤50 chars) | optional |  |
+| `series` | string (≤100 chars) | optional |  |
 | `spec` | string (≤200 chars) | optional |  |
 | `status` | `active` | `archived` | optional |  |
 | `unit` | string (≤50 chars) | optional |  |
@@ -1471,6 +1492,7 @@ Body:
 |---|---|---|---|
 | `address` | string (≤500 chars) | optional |  |
 | `channel` | `offline` | `online` | optional |  |
+| `channel_group` | string (≤100 chars) | optional |  |
 | `metadata` | object | optional |  |
 | `name` | string (≤100 chars) | optional |  |
 | `remarks` | string (≤2000 chars) | optional |  |
@@ -1478,6 +1500,8 @@ Body:
 | `source` | string (≤50 chars) | optional |  |
 | `status` | `active` | `archived` | optional |  |
 | `store_code` | string (≤64 chars) | optional |  |
+| `store_tier` | string (≤50 chars) | optional |  |
+| `territory_id` | string | optional |  |
 
 ## PATCH /supplier-products/{supplier_product_id}
 
@@ -1980,9 +2004,11 @@ Body:
 | `attachment_id` | string | required |  |
 | `product_id` | string | required |  |
 | `caption` | string (≤200 chars) | optional |  |
+| `color_code` | string (≤64 chars) | optional |  |
 | `image_type` | string (≤50 chars) | optional |  |
 | `is_primary` | boolean | optional |  |
 | `metadata` | object | optional |  |
+| `sku_id` | string | optional |  |
 | `sort_order` | integer (≥0.0, ≤9999.0) | optional |  |
 
 ## POST /product-prices
@@ -1997,6 +2023,8 @@ Body:
 | `price_type` | string (pattern `^[a-z][a-z0-9_]{0,49}$`) | required |  |
 | `product_id` | string | required |  |
 | `currency` | string (≤3 chars) | optional |  |
+| `effective_from` | date | optional |  |
+| `effective_to` | date | optional |  |
 | `metadata` | object | optional |  |
 | `sku_id` | string | optional |  |
 | `status` | `active` | `archived` | optional |  |
@@ -2012,12 +2040,15 @@ Body:
 | field | type | | notes |
 |---|---|---|---|
 | `name` | string (≤200 chars) | required |  |
+| `brand` | string (≤100 chars) | optional |  |
 | `category_id` | string | optional |  |
 | `currency` | string (≤3 chars) | optional |  |
 | `list_price` | number (≥0.0, ≤9999999.99) | optional |  |
 | `metadata` | object | optional |  |
 | `product_code` | string (≤64 chars) | optional |  |
 | `product_type` | `finished_good` | `raw_material` | `semi_finished` | `service` | optional |  |
+| `season` | string (≤50 chars) | optional |  |
+| `series` | string (≤100 chars) | optional |  |
 | `spec` | string (≤200 chars) | optional |  |
 | `status` | `active` | `archived` | optional |  |
 | `unit` | string (≤50 chars) | optional |  |
@@ -2034,6 +2065,7 @@ Body:
 | ↳ each `rows[]` item: | | | |
   | `name` | string (≤200 chars) | required |  |
   | `product_code` | string (≤64 chars) | required |  |
+  | `brand` | string (≤100 chars) | optional |  |
   | `category_code` | string (≤64 chars) | optional |  |
   | `category_id` | string | optional |  |
   | `currency` | string (≤3 chars) | optional |  |
@@ -2047,6 +2079,8 @@ Body:
     | `tax_in_price` | boolean | optional |  |
     | `tax_percentage` | number (≥0.0, ≤100.0) | optional |  |
   | `product_type` | `finished_good` | `raw_material` | `semi_finished` | `service` | optional |  |
+  | `season` | string (≤50 chars) | optional |  |
+  | `series` | string (≤100 chars) | optional |  |
   | `spec` | string (≤200 chars) | optional |  |
   | `status` | `active` | `archived` | optional |  |
   | `suppliers` | array of objects (fields below) | optional |  |
@@ -2172,12 +2206,15 @@ Body:
 | `channel` | `offline` | `online` | required |  |
 | `name` | string (≤100 chars) | required |  |
 | `address` | string (≤500 chars) | optional |  |
+| `channel_group` | string (≤100 chars) | optional |  |
 | `metadata` | object | optional |  |
 | `remarks` | string (≤2000 chars) | optional |  |
 | `sales_channel_id` | string | optional |  |
 | `source` | string (≤50 chars) | optional |  |
 | `status` | `active` | `archived` | optional |  |
 | `store_code` | string (≤64 chars) | optional |  |
+| `store_tier` | string (≤50 chars) | optional |  |
+| `territory_id` | string | optional |  |
 
 ## POST /supplier-products
 

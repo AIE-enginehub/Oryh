@@ -329,6 +329,7 @@ Body:
 
 | field | type | | notes |
 |---|---|---|---|
+| `brand` | string (≤100 chars) | optional |  |
 | `category_id` | string | optional |  |
 | `currency` | string (≤3 chars) | optional |  |
 | `list_price` | number (≥0.0, ≤9999999.99) | optional |  |
@@ -336,6 +337,8 @@ Body:
 | `name` | string (≤200 chars) | optional |  |
 | `product_code` | string (≤64 chars) | optional |  |
 | `product_type` | `finished_good` | `raw_material` | `semi_finished` | `service` | optional |  |
+| `season` | string (≤50 chars) | optional |  |
+| `series` | string (≤100 chars) | optional |  |
 | `spec` | string (≤200 chars) | optional |  |
 | `status` | `active` | `archived` | optional |  |
 | `unit` | string (≤50 chars) | optional |  |
@@ -459,12 +462,15 @@ Body:
 | field | type | | notes |
 |---|---|---|---|
 | `name` | string (≤200 chars) | required |  |
+| `brand` | string (≤100 chars) | optional |  |
 | `category_id` | string | optional |  |
 | `currency` | string (≤3 chars) | optional |  |
 | `list_price` | number (≥0.0, ≤9999999.99) | optional |  |
 | `metadata` | object | optional |  |
 | `product_code` | string (≤64 chars) | optional |  |
 | `product_type` | `finished_good` | `raw_material` | `semi_finished` | `service` | optional |  |
+| `season` | string (≤50 chars) | optional |  |
+| `series` | string (≤100 chars) | optional |  |
 | `spec` | string (≤200 chars) | optional |  |
 | `status` | `active` | `archived` | optional |  |
 | `unit` | string (≤50 chars) | optional |  |
@@ -481,6 +487,7 @@ Body:
 | ↳ each `rows[]` item: | | | |
   | `name` | string (≤200 chars) | required |  |
   | `product_code` | string (≤64 chars) | required |  |
+  | `brand` | string (≤100 chars) | optional |  |
   | `category_code` | string (≤64 chars) | optional |  |
   | `category_id` | string | optional |  |
   | `currency` | string (≤3 chars) | optional |  |
@@ -494,6 +501,8 @@ Body:
     | `tax_in_price` | boolean | optional |  |
     | `tax_percentage` | number (≥0.0, ≤100.0) | optional |  |
   | `product_type` | `finished_good` | `raw_material` | `semi_finished` | `service` | optional |  |
+  | `season` | string (≤50 chars) | optional |  |
+  | `series` | string (≤100 chars) | optional |  |
   | `spec` | string (≤200 chars) | optional |  |
   | `status` | `active` | `archived` | optional |  |
   | `suppliers` | array of objects (fields below) | optional |  |

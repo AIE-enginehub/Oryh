@@ -37,8 +37,7 @@ from app.models import (
     TransferRequestItem,
 )
 from app.schemas import APIModel, Envelope, ListEnvelope, RequestModel
-from app.api.visibility import SHARED_BY_MODEL
-from app.core.permissions import permissions_cover_any_scope
+from app.api.visibility import require_stock_read
 from app.services.audit import record_audit
 from app.services.inventory_import import find_inventory_item, post_inventory_detail
 
@@ -46,19 +45,6 @@ router = APIRouter()
 
 TransferRequestStatus = Literal["draft", "submitted", "approved", "fulfilled", "rejected", "cancelled"]
 StockTransferStatus = Literal["draft", "in_transit", "received", "closed", "cancelled"]
-
-
-def _require_stock_read(actor: Actor) -> None:
-    """Transfers are stock documents: read by whoever reads stock — the
-    inventory read grant or a stock desk that implies it (`member` holds it
-    by default). Without it, 403 rather than an empty list."""
-    if actor.bypasses_permissions:
-        return
-    family = SHARED_BY_MODEL[InventoryItem]
-    if not any(permissions_cover_any_scope(actor.permissions, verb)
-               for verb in (family.capability, *family.implied_by)):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
-                            detail="reading transfers needs inventory.read")
 
 
 def _changes(updates: dict) -> dict:
@@ -413,7 +399,7 @@ def list_transfer_requests(
     request_date_from: date | None = None,
     request_date_thru: date | None = None,
 ):
-    _require_stock_read(actor)
+    require_stock_read(actor)
     tenant_id = actor.tenant_id
     stmt = select(TransferRequest).where(
         TransferRequest.tenant_id == tenant_id,
@@ -511,7 +497,7 @@ def get_transfer_request(
     actor: Annotated[Actor, Depends(get_actor)],
     db: Annotated[Session, Depends(get_db)],
 ):
-    _require_stock_read(actor)
+    require_stock_read(actor)
     tenant_id = actor.tenant_id
     req = get_active_document_or_404(db, TransferRequest, tenant_id, request_id)
     return envelope(_render_request(db, tenant_id, req))
@@ -567,7 +553,7 @@ def list_stock_transfers(
     transfer_date_from: date | None = None,
     transfer_date_thru: date | None = None,
 ):
-    _require_stock_read(actor)
+    require_stock_read(actor)
     tenant_id = actor.tenant_id
     stmt = select(StockTransfer).where(
         StockTransfer.tenant_id == tenant_id,
@@ -702,7 +688,7 @@ def get_stock_transfer(
     actor: Annotated[Actor, Depends(get_actor)],
     db: Annotated[Session, Depends(get_db)],
 ):
-    _require_stock_read(actor)
+    require_stock_read(actor)
     tenant_id = actor.tenant_id
     transfer = get_active_document_or_404(db, StockTransfer, tenant_id, transfer_id)
     return envelope(_render_transfer(db, tenant_id, transfer))

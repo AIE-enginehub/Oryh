@@ -288,6 +288,90 @@ def test_multi_staff_sales_order_item_attributions(retail) -> None:
     assert [r["share_ratio"] for r in replaced.json()["data"]] == [0.6, 0.4]
 
 
+def test_line_return_link_variance_preservation_and_bulk_import_attributions(retail) -> None:
+    client, admin = retail["client"], retail["admin"]
+    emp_a = retail["employee"]
+    emp_b = client.post(
+        "/api/v1/employees", json={"name": "Clerk B", "employee_code": "EMP-B"}, headers=admin
+    ).json()["data"]["id"]
+
+    # 1. preserve_amount_variance keeps original ERP line rounding/proration gap
+    sale = client.post("/api/v1/sales-orders", headers=admin, json={
+        "title": "POS order with proration gap",
+        "items": [
+            {
+                "line_no": 1,
+                "product_id": retail["product"],
+                "quantity": 3,
+                "unit_price": 33.33,
+                "amount": 100.0,
+                "preserve_amount_variance": True,
+            }
+        ],
+    })
+    assert sale.status_code == 201, sale.text
+    orig_item_id = sale.json()["data"]["items"][0]["id"]
+    assert sale.json()["data"]["items"][0]["amount"] == 100.0
+
+    # 2. Return line links directly to original_order_item_id
+    ret = client.post("/api/v1/sales-orders", headers=admin, json={
+        "title": "Line-level return",
+        "order_kind": "return",
+        "original_order_id": sale.json()["data"]["id"],
+        "items": [
+            {
+                "line_no": 1,
+                "product_id": retail["product"],
+                "original_order_item_id": orig_item_id,
+                "quantity": -1,
+                "unit_price": 33.33,
+                "amount": -33.34,
+                "preserve_amount_variance": True,
+            }
+        ],
+    })
+    assert ret.status_code == 201, ret.text
+    assert ret.json()["data"]["items"][0]["original_order_item_id"] == orig_item_id
+    assert ret.json()["data"]["items"][0]["amount"] == -33.34
+
+    # 3. Bulk sales-order import supports line attributions (by employee_id & employee_code) + variance
+    imp = client.post("/api/v1/sales-orders/bulk", headers=admin, json={
+        "rows": [
+            {
+                "order_no": "POS-IMP-001",
+                "title": "Imported POS receipt",
+                "status": "signed",
+                "items": [
+                    {
+                        "line_no": 1,
+                        "product_code": "CF-01",
+                        "quantity": 1,
+                        "unit_price": 200.0,
+                        "amount": 198.5,
+                        "preserve_amount_variance": True,
+                        "attributions": [
+                            {"employee_id": emp_a, "share_ratio": 0.5, "share_amount": 99.25},
+                            {"employee_code": "EMP-B", "share_ratio": 0.5, "share_amount": 99.25, "eligible_for_ranking": False},
+                        ],
+                    }
+                ],
+            }
+        ],
+    })
+    assert imp.status_code == 200, imp.text
+    assert imp.json()["data"]["summary"]["created"] == 1, imp.json()["data"]
+    imported_id = imp.json()["data"]["results"][0]["id"]
+    attrs = client.get(
+        "/api/v1/sales-order-item-attributions",
+        params={"order_id": imported_id},
+        headers=admin,
+    ).json()["data"]
+    assert len(attrs) == 2
+    by_emp = {a["employee_id"]: a for a in attrs}
+    assert by_emp[emp_a]["share_amount"] == 99.25
+    assert by_emp[emp_b]["eligible_for_ranking"] is False
+
+
 def test_attributions_are_read_with_their_order_and_a_replace_is_audited(retail) -> None:
     client, admin = retail["client"], retail["admin"]
     so = client.post("/api/v1/sales-orders", headers=admin, json={

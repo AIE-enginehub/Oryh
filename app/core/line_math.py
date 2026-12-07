@@ -52,7 +52,15 @@ def _decimal(value, *, label: str, scale: Decimal = SCALE) -> Decimal:
     return number.quantize(scale)
 
 
-def derive_line_amount(quantity, unit_price, amount, *, is_gift: bool = False, label: str = "amount"):
+def derive_line_amount(
+    quantity,
+    unit_price,
+    amount,
+    *,
+    is_gift: bool = False,
+    label: str = "amount",
+    preserve_amount_variance: bool = False,
+):
     """A line's amount is quantity × unit_price — computed here, stored, and
     never asked of the person.
 
@@ -63,8 +71,10 @@ def derive_line_amount(quantity, unit_price, amount, *, is_gift: bool = False, l
 
       * a priced line's amount IS quantity × unit_price (2 dp); a gift is 0;
       * a stated amount is accepted only when it equals that product — a
-        different one is refused with the arithmetic, because a line-level
-        discount belongs in an adjustment, not in a number nobody can audit;
+        different one is refused with the arithmetic, unless
+        `preserve_amount_variance=True` is explicitly set (for retail POS /
+        ERP imports whose line-level proration or rounding gap must be kept
+        unmodified);
       * an unpriced line (no unit_price) keeps a stated amount as its lump
         sum, or none;
       * quantity carries up to four decimals (weighing/measurement precision),
@@ -77,13 +87,17 @@ def derive_line_amount(quantity, unit_price, amount, *, is_gift: bool = False, l
     qty = _decimal(quantity or 0, label="quantity", scale=QTY_SCALE)
     price = _decimal(unit_price, label="unit_price", scale=SCALE)
     computed = (qty * price).quantize(SCALE, rounding=ROUND_HALF_UP)
-    if amount is not None and _decimal(amount, label=label) != computed:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"{label} {_plain(_decimal(amount, label=label))} is not quantity × unit_price ({_plain(qty)} × "
-                f"{_plain(price)} = {_plain(computed)}); leave it out — the server computes it — "
-                "and put a discount in an adjustment"
-            ),
-        )
+    if amount is not None:
+        stated = _decimal(amount, label=label)
+        if preserve_amount_variance:
+            return float(stated)
+        if stated != computed:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    f"{label} {_plain(stated)} is not quantity × unit_price ({_plain(qty)} × "
+                    f"{_plain(price)} = {_plain(computed)}); leave it out — the server computes it — "
+                    "and put a discount in an adjustment"
+                ),
+            )
     return float(computed)

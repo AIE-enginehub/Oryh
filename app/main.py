@@ -35,7 +35,11 @@ from app.api.geo import router as geo_router
 from app.api.points import router as points_router
 from app.api.parties import router as parties_router
 from app.api.crm import router as crm_router
+from app.api.customer_identities import router as customer_identities_router
+from app.api.inventory_snapshots import router as inventory_snapshots_router
+from app.api.retail_dimensions import router as retail_dimensions_router
 from app.api.shipments import router as shipments_router
+from app.api.store_daily_reports import router as store_daily_reports_router
 from app.api.transfers import router as transfers_router
 from app.api.sales import router as sales_router
 from app.api.skills import router as skills_router
@@ -121,6 +125,7 @@ app.include_router(billing_router, prefix=API_PREFIX)
 app.include_router(claims_router, prefix=API_PREFIX)
 app.include_router(notifications_router, prefix=API_PREFIX)
 app.include_router(objects_router, prefix=API_PREFIX)
+app.include_router(retail_dimensions_router, prefix=API_PREFIX)
 app.include_router(master_data_router, prefix=API_PREFIX)
 app.include_router(external_router, prefix=API_PREFIX)
 app.include_router(people_router, prefix=API_PREFIX)
@@ -140,7 +145,10 @@ app.include_router(project_work_router, prefix=API_PREFIX)
 app.include_router(geo_router, prefix=API_PREFIX)
 app.include_router(points_router, prefix=API_PREFIX)
 app.include_router(parties_router, prefix=API_PREFIX)
+app.include_router(customer_identities_router, prefix=API_PREFIX)
+app.include_router(inventory_snapshots_router, prefix=API_PREFIX)
 app.include_router(shipments_router, prefix=API_PREFIX)
+app.include_router(store_daily_reports_router, prefix=API_PREFIX)
 app.include_router(transfers_router, prefix=API_PREFIX)
 app.include_router(treasury_router, prefix=API_PREFIX)
 app.include_router(workspace_router, prefix=API_PREFIX)

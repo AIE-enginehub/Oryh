@@ -17,6 +17,13 @@ vi.mock("../api/statements", async () => ({
   ...(await vi.importActual<typeof import("../api/statements")>("../api/statements")),
   ...api,
 }));
+const receivables = vi.hoisted(() => ({
+  getAging: vi.fn(),
+  listCustomerStatements: vi.fn(),
+  getCustomerStatement: vi.fn(),
+  getStatementDrift: vi.fn(),
+}));
+vi.mock("../api/receivables", () => receivables);
 
 const provisional = {
   currency: "CNY",
@@ -112,5 +119,79 @@ describe("StatementsPage", () => {
     renderPage();
     await user.click(await screen.findByRole("tab", { name: "Cash summary" }));
     expect(await screen.findByText(/No ledger account is marked as a cash account yet/)).toBeInTheDocument();
+  });
+
+  it("shows aging as the server groups it, with a party's documents", async () => {
+    const user = userEvent.setup();
+    receivables.getAging.mockResolvedValue({
+      side: "receivable", as_of: "2026-06-30", buckets: ["not_due", "1-30", "31-60", "61-90", "over_90"],
+      currencies: [{
+        currency: "CNY",
+        totals: { not_due: 0, "1-30": 0, "31-60": 0, "61-90": 0, over_90: 500, no_due_date: 0, credits: -120, net: 380 },
+        parties: [{
+          party_type: "customer", party_id: "c-1", name: "Pacific Trading", oldest_days_past_due: 91,
+          totals: { not_due: 0, "1-30": 0, "31-60": 0, "61-90": 0, over_90: 500, no_due_date: 0, credits: -120, net: 380 },
+          documents: [{ type: "invoice", id: "i-1", number: "INV-0001", title: null, status: "issued", date: "2026-03-01",
+                        due_date: "2026-03-31", days_past_due: 91, bucket: "over_90", billed: 500, settled: 0, outstanding: 500 }],
+        }],
+      }],
+      credits_omitted: false, omitted: ["reimbursement"], basis: "Open documents as of the day.",
+    });
+    renderPage();
+    await user.click(await screen.findByRole("tab", { name: "Aging" }));
+    const party = await screen.findByRole("button", { name: "Pacific Trading" });
+    const row = party.closest("tr");
+    expect(row).toHaveTextContent("500.00");
+    expect(row).toHaveTextContent("-120.00");
+    expect(row).toHaveTextContent("380.00");
+    expect(screen.getByRole("columnheader", { name: "Over 90 days" })).toBeInTheDocument();
+    expect(screen.getByText(/Your access does not cover: reimbursement/)).toBeInTheDocument();
+    expect(receivables.getAging).toHaveBeenCalledWith("receivable", expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), false);
+
+    await user.click(party);
+    expect(await screen.findByText("INV-0001")).toBeInTheDocument();
+
+    // counting orders settled directly is the reader's choice, passed to the server as asked
+    await user.click(screen.getByRole("checkbox", { name: "Count orders settled directly (no invoice)" }));
+    expect(receivables.getAging).toHaveBeenLastCalledWith("receivable", expect.any(String), true);
+  });
+
+  it("lists customer statements with a changed book flagged, and shows what changed without acting on it", async () => {
+    const user = userEvent.setup();
+    const statement = {
+      id: "s-1", statement_no: "CS-0001", customer_id: "c-1", customer_name: "Pacific Trading", currency: "CNY",
+      period_start: "2026-03-01", period_end: "2026-03-31", opening_balance: 0, charged_total: 1300, credited_total: 0,
+      closing_balance: 1300, status: "confirmed", sent_via: "email to ap@pacific.example", sent_by: "agent",
+      answered_by: "Ms Lin", answer: null, has_drift: true,
+    };
+    receivables.listCustomerStatements.mockResolvedValue([statement]);
+    receivables.getCustomerStatement.mockResolvedValue({
+      ...statement,
+      items: [{ line_no: 1, occurred_on: "2026-03-05", entity_type: "invoice", entity_id: "i-1", reference: "INV-0001",
+                description: null, due_date: "2026-04-04", charge: 1300, credit: 0, balance_after: 1300 }],
+    });
+    receivables.getStatementDrift.mockResolvedValue({
+      statement_id: "s-1", statement_no: "CS-0001", status: "confirmed", currency: "CNY",
+      period_start: "2026-03-01", period_end: "2026-03-31", generated_at: "2026-04-01T09:00:00Z",
+      frozen: { opening_balance: 0, closing_balance: 1300 }, now: { opening_balance: 0, closing_balance: 750 },
+      difference: { opening: 0, closing: -550 },
+      added: [{ entity_type: "invoice", entity_id: "i-2", reference: "INV-0002", occurred_on: "2026-03-20", charge: 750,
+                credit: 0, recorded_at: "2026-04-02T10:00:00Z", recorded_after_generation: true }],
+      removed: [{ line_no: 1, entity_type: "invoice", entity_id: "i-1", reference: "INV-0001", occurred_on: "2026-03-05",
+                  charge: 1300, credit: 0, state_now: { exists: true, status: "void", deleted: false } }],
+      changed: [], has_drift: true, basis: "The book now, read the way the statement was.",
+    });
+    renderPage();
+    await user.click(await screen.findByRole("tab", { name: "Customer statements" }));
+    const number = await screen.findByRole("button", { name: "CS-0001" });
+    expect(number.closest("tr")).toHaveTextContent("Changed since frozen");
+    expect(receivables.listCustomerStatements).toHaveBeenCalled();
+
+    await user.click(number);
+    const panel = await screen.findByRole("region", { name: "Customer statement" });
+    expect(await within(panel).findByText(/Closing was 1,300.00 when frozen, 750.00 now, a difference of -550.00/)).toBeInTheDocument();
+    expect(within(panel).getByText("Recorded after generation")).toBeInTheDocument();
+    expect(within(panel).getByText(/status: void/)).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: /send|confirm|supersede|delete/i })).toBeNull();
   });
 });

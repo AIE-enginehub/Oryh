@@ -54,8 +54,10 @@ BASIS = (
     "opening balance is what aging says for the day before the period, the closing balance what it "
     "says for the period's last day. A settlement between two documents on this statement moves "
     "nothing and is not a line; one that carries money across currencies, into a deposit account or "
-    "onto an order settled directly is. Sales orders settled directly without an invoice are not "
-    "charges here, as they are not in aging. Frozen when generated."
+    "onto an order settled directly is. Sales orders settled directly without an invoice are charges "
+    "(a return a credit) only when includes_orders is true, as aging counts them only with orders=true; "
+    "then a settlement between such an order and a receipt on this statement is not a line either. "
+    "Frozen when generated."
 )
 
 
@@ -78,9 +80,11 @@ def _money(value: Decimal) -> str:
     return f"{value.quantize(CENT):,.2f}"
 
 
-def facts(db: Session, tenant_id: str, customer_id: str, currency: str, through: date) -> list[_Fact]:
+def facts(db: Session, tenant_id: str, customer_id: str, currency: str, through: date,
+          orders: bool = False) -> list[_Fact]:
     """Every dated change to what this customer owes in this currency, up to
-    `through`, signed: + they owe more, - they owe less."""
+    `through`, signed: + they owe more, - they owe less. `orders` counts
+    sales orders settled directly as claims, as aging's `orders=true`."""
     invoice_states = counted_states(db, tenant_id, "invoice")
     payment_states = counted_states(db, tenant_id, "payment")
     invoices = [inv for inv in db.scalars(select(Invoice).where(
@@ -94,8 +98,18 @@ def facts(db: Session, tenant_id: str, customer_id: str, currency: str, through:
         if (aging_service._payment_day(p) or through) <= through]
     on_invoices = {inv.id: inv for inv in invoices}
     on_payments = {p.id: p for p in payments}
+    on_orders = {order.id: order for order in (aging_service.counted_orders(
+        db, tenant_id, customer_id=customer_id, currency=currency, through=through) if orders else [])}
     found: list[_Fact] = []
 
+    order_totals = aging_service.order_totals(db, on_orders.values())
+    for order in on_orders.values():
+        amount = order_totals[order.id]
+        if amount == ZERO:
+            continue
+        kind = "return" if order.order_kind == "return" else "order"
+        found.append(_Fact(aging_service.order_day(order), amount, "sales_order", order.id, order.order_no,
+                           f"{kind}: {order.title}"))
     billed = aging_service.billed_totals(db, tenant_id, invoices)
     for inv in invoices:
         amount = billed[inv.id]
@@ -111,13 +125,15 @@ def facts(db: Session, tenant_id: str, customer_id: str, currency: str, through:
                            "payment", pay.id, pay.payment_no,
                            " — ".join(part for part in (words, pay.reference_no) if part)))
 
-    if on_invoices or on_payments:
+    if on_invoices or on_payments or on_orders:
         touches = []
         if on_payments:
             touches += [PaymentApplication.payment_id.in_(list(on_payments)),
                         PaymentApplication.to_payment_id.in_(list(on_payments))]
         if on_invoices:
             touches.append(PaymentApplication.invoice_id.in_(list(on_invoices)))
+        if on_orders:
+            touches.append(PaymentApplication.sales_order_id.in_(list(on_orders)))
         rows = db.execute(
             select(PaymentApplication, Payment)
             .join(Payment, PaymentApplication.payment_id == Payment.id)
@@ -139,6 +155,8 @@ def facts(db: Session, tenant_id: str, customer_id: str, currency: str, through:
             if invoice is not None:
                 moved = _dec(app_row.target_amount if app_row.target_amount is not None else app_row.amount_applied)
                 change += moved if invoice.invoice_kind == "credit_note" else -moved
+            if app_row.sales_order_id in on_orders:
+                change -= aging_service.order_settled(app_row, payer)
             if change == ZERO:
                 continue
             found.append(_Fact(day, change, "payment_application", app_row.id,
@@ -160,7 +178,7 @@ def facts(db: Session, tenant_id: str, customer_id: str, currency: str, through:
                 continue
             found.append(_Fact(day, change, "invoice_offset", offset.id, None, "credit note set against an invoice"))
     # a day reads documents, then the money, then what moved it on
-    order = {"invoice": 0, "payment": 1, "payment_application": 2, "invoice_offset": 3}
+    order = {"invoice": 0, "sales_order": 0, "payment": 1, "payment_application": 2, "invoice_offset": 3}
     found.sort(key=lambda f: (f.day, order[f.entity_type], f.reference or "", f.entity_id))
     return found
 
@@ -190,8 +208,10 @@ def _settlement_words(db: Session, app_row: PaymentApplication, payer: Payment) 
     return applied
 
 
-def aging_net(db: Session, tenant_id: str, customer_id: str, currency: str, day: date) -> Decimal:
-    scope = aging_service.Scope(directions=("sales",), claims=False, credits=True, employee_payments=False)
+def aging_net(db: Session, tenant_id: str, customer_id: str, currency: str, day: date,
+              orders: bool = False) -> Decimal:
+    scope = aging_service.Scope(directions=("sales",), claims=False, credits=True, employee_payments=False,
+                                orders=orders)
     read = aging_service.aging(db, tenant_id, "receivable", day, aging_service.DEFAULT_EDGES, scope,
                                party_id=customer_id, currency=currency, detail=False)
     return sum((_dec(block["totals"]["net"]) for block in read["currencies"]), ZERO)
@@ -211,12 +231,12 @@ def check_overlap(db: Session, tenant_id: str, customer_id: str, currency: str, 
 
 
 def generate(db: Session, tenant_id: str, customer_id: str, currency: str, start: date, end: date,
-             *, generated_by: str | None, statement_no: str, supersedes: CustomerStatement | None = None
-             ) -> CustomerStatement:
+             *, generated_by: str | None, statement_no: str, supersedes: CustomerStatement | None = None,
+             include_orders: bool = False) -> CustomerStatement:
     if end < start:
         _refuse(status.HTTP_422_UNPROCESSABLE_CONTENT, "period_end is before period_start")
     check_overlap(db, tenant_id, customer_id, currency, start, end, supersedes.id if supersedes else None)
-    every = facts(db, tenant_id, customer_id, currency, end)
+    every = facts(db, tenant_id, customer_id, currency, end, orders=include_orders)
     opening = sum((f.amount for f in every if f.day < start), ZERO).quantize(CENT)
     lines = [f for f in every if f.day >= start]
     if not lines and opening == ZERO:
@@ -229,14 +249,14 @@ def generate(db: Session, tenant_id: str, customer_id: str, currency: str, start
     # the statement and aging read the same facts by the same rules; a
     # disagreement is a defect to report, never a figure to choose
     for label, mine, day in (("opening", opening, start - timedelta(days=1)), ("closing", closing, end)):
-        theirs = aging_net(db, tenant_id, customer_id, currency, day).quantize(CENT)
+        theirs = aging_net(db, tenant_id, customer_id, currency, day, orders=include_orders).quantize(CENT)
         if mine != theirs:
             _refuse(status.HTTP_500_INTERNAL_SERVER_ERROR,
                     f"the {label} balance {mine} disagrees with aging's {theirs} for {day} — a defect in the "
                     "statement read; nothing was frozen")
     statement = CustomerStatement(
         tenant_id=tenant_id, statement_no=statement_no, customer_id=customer_id, currency=currency,
-        period_start=start, period_end=end, opening_balance=opening, charged_total=charged,
+        period_start=start, period_end=end, includes_orders=include_orders, opening_balance=opening, charged_total=charged,
         credited_total=credited, closing_balance=closing, status="draft", generated_by=generated_by,
         supersedes_id=supersedes.id if supersedes else None,
     )
@@ -280,3 +300,98 @@ def _kept_statements(session: Session, flush_context, instances) -> None:
                 _refuse(status.HTTP_409_CONFLICT,
                         f"a statement's {', '.join(sorted(changed))} never change after it is generated — "
                         "supersede it")
+
+
+# --- drift ---------------------------------------------------------------------------
+
+DRIFT_BASIS = (
+    "What the book says now for this statement's customer, currency and period, read by the same rules "
+    "as when it was generated, set against the lines it froze. added: facts in the period not on it "
+    "(recorded or dated into the period since); removed: lines whose fact no longer counts (the document "
+    "voided, deleted or no longer issued — its state now is given); changed: the same fact with another "
+    "amount or day. Opening and closing now are what aging says for the day before the period and its "
+    "last day. Facts only: whether a difference matters, and what to do about it, is not decided here."
+)
+
+
+def _recorded_at(db: Session, entity_type: str, entity_id: str):
+    model = {"invoice": Invoice, "payment": Payment, "payment_application": PaymentApplication,
+             "invoice_offset": InvoiceOffset, "sales_order": SalesOrder}[entity_type]
+    row = db.get(model, entity_id)
+    return getattr(row, "created_at", None) if row is not None else None
+
+
+def _state_now(db: Session, entity_type: str, entity_id: str) -> dict:
+    """The entity's own state now — for a line that no longer counts."""
+    if entity_type in ("invoice", "payment", "sales_order"):
+        row = db.get({"invoice": Invoice, "payment": Payment, "sales_order": SalesOrder}[entity_type], entity_id)
+        if row is None:
+            return {"exists": False}
+        state = {"exists": True, "status": row.status, "deleted": row.deleted_at is not None}
+        if entity_type == "sales_order":
+            # an order invoiced since is counted through its invoice now
+            state["invoiced_by"] = list(db.scalars(select(Invoice.invoice_no).where(
+                Invoice.tenant_id == row.tenant_id, Invoice.sales_order_id == row.id,
+                Invoice.deleted_at.is_(None)).order_by(Invoice.invoice_no)).all())
+        return state
+    if entity_type == "payment_application":
+        row = db.get(PaymentApplication, entity_id)
+        return {"exists": row is not None}
+    return {"exists": db.get(InvoiceOffset, entity_id) is not None}
+
+
+def _line(fact_type: str, fact_id: str, day, amount: Decimal, reference, description) -> dict:
+    return {"entity_type": fact_type, "entity_id": fact_id, "occurred_on": day, "reference": reference,
+            "description": description, "charge": float(amount) if amount > 0 else 0.0,
+            "credit": float(-amount) if amount < 0 else 0.0}
+
+
+def drift(db: Session, statement: CustomerStatement) -> dict:
+    now = facts(db, statement.tenant_id, statement.customer_id, statement.currency, statement.period_end,
+                orders=statement.includes_orders)
+    opening_now = sum((f.amount for f in now if f.day < statement.period_start), ZERO).quantize(CENT)
+    current = {(f.entity_type, f.entity_id): f for f in now if f.day >= statement.period_start}
+    frozen = {(item.entity_type, item.entity_id): item for item in db.scalars(
+        select(CustomerStatementItem).where(CustomerStatementItem.statement_id == statement.id)
+        .order_by(CustomerStatementItem.line_no)).all()}
+    closing_now = (opening_now + sum((f.amount for f in current.values()), ZERO)).quantize(CENT)
+
+    added, removed, changed = [], [], []
+    for key, fact in current.items():
+        item = frozen.get(key)
+        if item is None:
+            recorded = _recorded_at(db, *key)
+            added.append({**_line(*key, fact.day, fact.amount, fact.reference, fact.description),
+                          "recorded_at": recorded,
+                          # at or after: generation and a later write never share a
+                          # transaction, so an equal stamp is SQLite's whole seconds
+                          "recorded_after_generation": bool(recorded and statement.generated_at
+                                                            and recorded >= statement.generated_at)})
+            continue
+        was = (_dec(item.charge) - _dec(item.credit)).quantize(CENT)
+        if was != fact.amount.quantize(CENT) or item.occurred_on != fact.day:
+            changed.append({"line_no": item.line_no, "entity_type": key[0], "entity_id": key[1],
+                            "reference": item.reference,
+                            "was": {"occurred_on": item.occurred_on, "amount": float(was)},
+                            "now": {"occurred_on": fact.day, "amount": float(fact.amount)}})
+    for key, item in frozen.items():
+        if key not in current:
+            removed.append({"line_no": item.line_no, "entity_type": key[0], "entity_id": key[1],
+                            "reference": item.reference, "occurred_on": item.occurred_on,
+                            "charge": float(item.charge), "credit": float(item.credit),
+                            "state_now": _state_now(db, *key)})
+    added.sort(key=lambda row: (row["occurred_on"], row["reference"] or ""))
+    opening_was, closing_was = _dec(statement.opening_balance), _dec(statement.closing_balance)
+    differences = {"opening": float(opening_now - opening_was), "closing": float(closing_now - closing_was)}
+    return {
+        "statement_id": statement.id, "statement_no": statement.statement_no, "status": statement.status,
+        "customer_id": statement.customer_id, "currency": statement.currency,
+        "period_start": statement.period_start, "period_end": statement.period_end,
+        "generated_at": statement.generated_at,
+        "frozen": {"opening_balance": float(opening_was), "closing_balance": float(closing_was)},
+        "now": {"opening_balance": float(opening_now), "closing_balance": float(closing_now)},
+        "difference": differences,
+        "added": added, "removed": removed, "changed": changed,
+        "has_drift": bool(added or removed or changed or any(differences.values())),
+        "basis": DRIFT_BASIS,
+    }

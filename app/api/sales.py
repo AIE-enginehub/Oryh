@@ -84,6 +84,7 @@ from app.models import (
     Project,
     PurchaseRequest,
     PurchaseRequestItem,
+    CustomerIdentity,
     SalesOrder,
     SalesOrderAdjustment,
     SalesOrderItem,
@@ -1072,6 +1073,12 @@ def create_sales_order(
     customer_id, customer_name_snapshot = normalize_customer_context(
         db, tenant_id, payload.customer_id, payload.customer_name_snapshot
     )
+    if payload.customer_identity_id is not None:
+        identity = get_scoped_or_404(db, CustomerIdentity, tenant_id, payload.customer_identity_id)
+        if customer_id is None and identity.customer_id is not None:
+            customer_id = identity.customer_id
+        if customer_name_snapshot is None and identity.display_name is not None:
+            customer_name_snapshot = identity.display_name
     ensure_order_fits_quotation(db, tenant_id, quotation_id, customer_id, payload.currency)
     require_active_row(db, Store, tenant_id, payload.store_id, "store")
     require_contract_for(db, tenant_id, payload.contract_id, "sales")
@@ -1101,6 +1108,7 @@ def create_sales_order(
         source_quote_number=source_quote_number,
         employee_id=payload.employee_id,
         customer_id=customer_id,
+        customer_identity_id=payload.customer_identity_id,
         customer_name_snapshot=customer_name_snapshot,
         store_id=payload.store_id,
         contract_id=payload.contract_id,
@@ -1223,6 +1231,8 @@ def update_sales_order(
             )
     if "store_id" in updates:
         require_active_row(db, Store, tenant_id, updates["store_id"], "store")
+    if updates.get("customer_identity_id") is not None:
+        get_scoped_or_404(db, CustomerIdentity, tenant_id, updates["customer_identity_id"])
     if "contract_id" in updates:
         require_contract_for(db, tenant_id, updates["contract_id"], "sales")
     if "original_order_id" in updates:

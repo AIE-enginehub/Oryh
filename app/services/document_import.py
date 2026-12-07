@@ -53,6 +53,7 @@ from app.models import (
     SalesOrder,
     SalesOrderAdjustment,
     SalesOrderItem,
+    SalesOrderItemAttribution,
     SalesQuotation,
     SalesQuotationAdjustment,
     SalesQuotationItem,
@@ -224,6 +225,9 @@ class _References:
                     product_codes.add(line.product_code.strip())
                 if line.sku_code:
                     sku_codes.add(line.sku_code.strip())
+                for attr in getattr(line, "attributions", ()) or ():
+                    if getattr(attr, "employee_code", None):
+                        employee_codes.add(attr.employee_code.strip())
 
         def by_code(model, column, codes):
             if not codes:
@@ -243,6 +247,13 @@ class _References:
 
         employee_ids = {r.employee_id for r in rows if getattr(r, "employee_id", None)}
         employee_ids |= {r.payee_employee_id for r in rows if getattr(r, "payee_employee_id", None)}
+        employee_ids |= {
+            attr.employee_id
+            for r in rows
+            for line in getattr(r, "items", ())
+            for attr in getattr(line, "attributions", ()) or ()
+            if getattr(attr, "employee_id", None)
+        }
         self.employee_ids = by_id(Employee, employee_ids)
         self.vendor_ids = by_id(Vendor, {r.vendor_id for r in rows if getattr(r, "vendor_id", None)})
         self.customer_ids = by_id(Customer, {r.customer_id for r in rows if getattr(r, "customer_id", None)})
@@ -422,7 +433,7 @@ def bulk_import_documents(
                 f"adjustment pinned to line_no {', '.join(str(p) for p in unknown_pins)} "
                 "which this document does not have"
             )
-        if "employee_id" not in resolved and family not in ("sales_order", "purchase_order", "payment"):
+        if "employee_id" not in resolved and family not in ("order", "purchase_order", "payment"):
             missing.append("employee_code or employee_id is required")
         if family == "purchase_order" and "vendor_id" not in resolved:
             missing.append("vendor_code or vendor_id is required")
@@ -467,10 +478,46 @@ def bulk_import_documents(
         # row's error, found here before anything is written
         for line_index, line in enumerate(getattr(row, "items", None) or []):
             try:
-                derive_line_amount(line.quantity, line.unit_price, line.amount,
-                                   is_gift=bool(getattr(line, "is_gift", False)), label=f"items[{line_index}].amount")
+                derive_line_amount(
+                    line.quantity, line.unit_price, line.amount,
+                    is_gift=bool(getattr(line, "is_gift", False)),
+                    label=f"items[{line_index}].amount",
+                    preserve_amount_variance=bool(getattr(line, "preserve_amount_variance", False)),
+                )
             except HTTPException as exc:
                 missing.append(str(exc.detail))
+            if family == "order" and getattr(line, "attributions", None):
+                seen_emp: set[str] = set()
+                seen_unattr = False
+                ratio_sum = 0.0
+                for attr in line.attributions:
+                    emp_id = attr.employee_id
+                    if emp_id is not None:
+                        if emp_id not in refs.employee_ids:
+                            missing.append(f"attribution employee_id {emp_id} (not in this workspace)")
+                            continue
+                    elif attr.employee_code:
+                        emp = refs.employees.get(attr.employee_code.strip())
+                        if emp is None:
+                            missing.append(f"attribution employee_code {attr.employee_code}")
+                            continue
+                        emp_id = emp.id
+                    attr_status = attr.attribution_status or ("attributed" if emp_id else "unattributed")
+                    if attr_status == "attributed" and not emp_id:
+                        missing.append(f"items[{line_index}].attributions: attributed share requires employee")
+                    elif attr_status == "unattributed" and emp_id is not None:
+                        missing.append(f"items[{line_index}].attributions: unattributed share cannot name employee")
+                    elif attr_status == "attributed":
+                        if emp_id in seen_emp:
+                            missing.append(f"items[{line_index}].attributions: duplicate employee {emp_id}")
+                        seen_emp.add(emp_id)
+                    else:
+                        if seen_unattr:
+                            missing.append(f"items[{line_index}].attributions: at most one unattributed share")
+                        seen_unattr = True
+                    ratio_sum += float(attr.share_ratio)
+                if ratio_sum > 1.0001:
+                    missing.append(f"items[{line_index}].attributions: share_ratio total exceeds 1")
         if missing:
             results.append({
                 "index": index, "number": number, "outcome": "error",
@@ -614,6 +661,7 @@ def _replace_children(
     )
 
     incoming_items = []
+    incoming_item_attributions: list[list[dict]] = []
     line_fields = LINE_FIELDS.get(spec["label"], _COMMON_LINE_FIELDS)
     for line in row.items:
         values = {field: getattr(line, field) for field in line_fields}
@@ -631,8 +679,30 @@ def _replace_children(
         # the same arithmetic every other line write does (app/core/line_math.py)
         values["amount"] = derive_line_amount(
             values.get("quantity"), values.get("unit_price"), values.get("amount"),
-            is_gift=bool(values.get("is_gift")), label=f"items[{len(incoming_items)}].amount")
+            is_gift=bool(values.get("is_gift")), label=f"items[{len(incoming_items)}].amount",
+            preserve_amount_variance=bool(getattr(line, "preserve_amount_variance", False)),
+        )
         incoming_items.append(values)
+        line_attrs: list[dict] = []
+        if spec["label"] == "sales_order":
+            for attr in getattr(line, "attributions", ()) or ():
+                emp_id = attr.employee_id
+                if emp_id is None and attr.employee_code:
+                    emp = refs.employees.get(attr.employee_code.strip())
+                    emp_id = emp.id if emp is not None else None
+                attr_status = attr.attribution_status or ("attributed" if emp_id else "unattributed")
+                eligible = (attr_status == "attributed") if attr.eligible_for_ranking is None else bool(attr.eligible_for_ranking)
+                line_attrs.append({
+                    "employee_id": emp_id,
+                    "attribution_status": attr_status,
+                    "share_ratio": attr.share_ratio,
+                    "share_amount": attr.share_amount,
+                    "eligible_for_ranking": eligible,
+                    "role": attr.role,
+                    "notes": attr.notes,
+                    "metadata_jsonb": attr.metadata,
+                })
+        incoming_item_attributions.append(line_attrs)
 
     incoming_adjustments = [
         {
@@ -674,9 +744,20 @@ def _replace_children(
         [{k: v for k, v in a.items() if k != "line_no"} for a in incoming_adjustments],
         lambda v: (v.get("adjustment_type") or "", float(v.get("amount") or 0)),
     )
-    if same_items and same_adjustments:
+    has_incoming_attributions = any(incoming_item_attributions)
+    if same_items and same_adjustments and not has_incoming_attributions:
         return False
 
+    if spec["label"] == "sales_order" and current_items:
+        old_item_ids = [item.id for item in current_items]
+        for old_attr in db.scalars(
+            select(SalesOrderItemAttribution).where(
+                SalesOrderItemAttribution.tenant_id == tenant_id,
+                SalesOrderItemAttribution.order_item_id.in_(old_item_ids),
+            )
+        ).all():
+            db.delete(old_attr)
+        db.flush()
     for item in current_items:
         db.delete(item)
     for adjustment in current_adjustments:
@@ -684,12 +765,22 @@ def _replace_children(
     db.flush()
 
     line_ids: dict[int, str] = {}
-    for values in incoming_items:
+    for values, attrs in zip(incoming_items, incoming_item_attributions):
         item = item_model(tenant_id=tenant_id, **{parent_field: document.id}, **values)
         db.add(item)
         db.flush()
         if values.get("line_no") is not None:
             line_ids[values["line_no"]] = item.id
+        if spec["label"] == "sales_order" and attrs:
+            for attr_values in attrs:
+                db.add(
+                    SalesOrderItemAttribution(
+                        tenant_id=tenant_id,
+                        order_item_id=item.id,
+                        **attr_values,
+                    )
+                )
+            db.flush()
     # a family without an adjustment model never has incoming adjustments —
     # its rows carry no such column — so this loop simply does not run
     for values in incoming_adjustments:

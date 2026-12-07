@@ -613,6 +613,8 @@ CustomerEnvelope = Envelope[CustomerRead]
 
 
 class ProductImageBase(RequestModel):
+    sku_id: str | None = None
+    color_code: str | None = Field(default=None, max_length=64)
     is_primary: bool = False
     # validated against the tenant's `product_image_type` vocabulary at write
     image_type: str = Field(default="other", max_length=50)
@@ -635,6 +637,8 @@ class UpdateProductImageRequest(partial_model("UpdateProductImageRequestFields",
 class ProductImageRead(APIModel):
     id: str
     product_id: str
+    sku_id: str | None = None
+    color_code: str | None = None
     attachment_id: str
     filename: str | None = None
     content_type: str | None = None
@@ -846,6 +850,9 @@ class ProductBase(RequestModel):
     # the manufacturing role — a closed axis; classification is the category tree
     product_type: ProductType = "finished_good"
     category_id: str | None = None
+    brand: str | None = Field(default=None, max_length=100)
+    series: str | None = Field(default=None, max_length=100)
+    season: str | None = Field(default=None, max_length=50)
     spec: str | None = Field(default=None, max_length=200)
     unit: str | None = Field(default=None, max_length=50)
     list_price: float | None = Field(default=None, ge=0, le=9_999_999.99)
@@ -869,6 +876,9 @@ class ProductRead(APIModel):
     product_type: ProductType
     category_id: str | None = None
     category_name: str | None = None
+    brand: str | None = None
+    series: str | None = None
+    season: str | None = None
     # the primary picture's link, when one exists; its bytes are read by
     # attachment id through the product, the sibling of every other family
     primary_image_id: str | None = None
@@ -1034,6 +1044,20 @@ class BulkDocumentLineRow(RequestModel):
     custom_fields: dict[str, Any] = Field(default_factory=dict)
 
 
+class BulkOrderItemAttributionRow(RequestModel):
+    """One staff attribution share on a bulk-imported sales order line."""
+
+    employee_id: str | None = None
+    employee_code: str | None = Field(default=None, max_length=64)
+    attribution_status: Literal["attributed", "unattributed"] | None = None
+    share_ratio: float = Field(gt=0, le=1)
+    share_amount: float | None = Field(default=None, ge=-9_999_999.99, le=9_999_999.99)
+    eligible_for_ranking: bool | None = None
+    role: str | None = Field(default=None, max_length=50)
+    notes: str | None = Field(default=None, max_length=2000)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
 class BulkOrderLineRow(BulkDocumentLineRow):
     """One line of a historical sales or purchase order. Unlike quotations,
     order lines accept signed non-zero quantities and signed amounts so mixed
@@ -1041,6 +1065,8 @@ class BulkOrderLineRow(BulkDocumentLineRow):
 
     quantity: float = Field(ge=-9_999_999.99, le=9_999_999.99)
     amount: float | None = Field(default=None, ge=-9_999_999_999.99, le=9_999_999_999.99)
+    preserve_amount_variance: bool = False
+    attributions: list[BulkOrderItemAttributionRow] = Field(default_factory=list, max_length=50)
 
     @field_validator("quantity")
     @classmethod
@@ -1405,8 +1431,16 @@ class ProductPriceBase(RequestModel):
     currency: str = Field(default="CNY", min_length=3, max_length=3)
     tax_in_price: bool = True
     tax_percentage: float | None = Field(default=None, ge=0, le=100)
+    effective_from: date | None = None
+    effective_to: date | None = None
     status: ProductPriceStatus = "active"
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _effective_order(self) -> "ProductPriceBase":
+        if self.effective_from is not None and self.effective_to is not None and self.effective_to < self.effective_from:
+            raise ValueError("effective_to must be on or after effective_from")
+        return self
 
 
 class CreateProductPriceRequest(ProductPriceBase):
@@ -1429,6 +1463,8 @@ class ProductPriceRead(APIModel):
     currency: str
     tax_in_price: bool
     tax_percentage: float | None = None
+    effective_from: date | None = None
+    effective_to: date | None = None
     status: ProductPriceStatus
     metadata_jsonb: dict[str, Any] = Field(
         validation_alias=AliasChoices("metadata_jsonb", "metadata"),
@@ -1697,6 +1733,9 @@ class StoreBase(_NormalizesSource):
     # channel — the server never invents one. Offline doors may omit both.
     sales_channel_id: str | None = None
     source: str | None = Field(default=None, max_length=50)
+    territory_id: str | None = None
+    channel_group: str | None = Field(default=None, max_length=100)
+    store_tier: str | None = Field(default=None, max_length=50)
     address: str | None = Field(default=None, max_length=500)
     remarks: str | None = Field(default=None, max_length=2000)
     status: Literal["active", "archived"] = "active"
@@ -1722,6 +1761,9 @@ class StoreRead(APIModel):
     sales_channel_name: str | None = None
     # the channel's code — the key orders, maps and links carry
     source: str | None = None
+    territory_id: str | None = None
+    channel_group: str | None = None
+    store_tier: str | None = None
     address: str | None = None
     remarks: str | None = None
     status: str
@@ -2498,7 +2540,14 @@ def _whole_months(start: date | None, end: date | None) -> None:
         raise ValueError("period_end must not precede period_start")
 
 
-BUDGET_DIMENSIONS = ("employee_id", "territory_id", "customer_id", "product_category_id")
+BUDGET_DIMENSIONS = (
+    "employee_id",
+    "territory_id",
+    "customer_id",
+    "product_category_id",
+    "store_id",
+    "sales_channel_id",
+)
 
 
 class BudgetBase(RequestModel):
@@ -2574,17 +2623,26 @@ class BudgetRead(APIModel):
 
 class BudgetLineBase(InlineBudgetLine):
     status: Literal["active", "closed"] = "active"
+    period_start: date | None = None
+    period_end: date | None = None
+
+    @model_validator(mode="after")
+    def _period_order(self) -> "BudgetLineBase":
+        if self.period_start is not None and self.period_end is not None and self.period_end < self.period_start:
+            raise ValueError("period_end must be on or after period_start")
+        return self
 
 
 class CreateBudgetLineRequest(BudgetLineBase):
     budget_id: str
-    # a sub-target: under the sales line, naming exactly one dimension — the
-    # salesperson (employee_id), territory, customer or product category
+    # a sub-target: under the sales line, naming exactly one dimension
     parent_line_id: str | None = None
     employee_id: str | None = None
     territory_id: str | None = None
     customer_id: str | None = None
     product_category_id: str | None = None
+    store_id: str | None = None
+    sales_channel_id: str | None = None
 
     @model_validator(mode="after")
     def _one_dimension(self) -> "CreateBudgetLineRequest":
@@ -2614,10 +2672,14 @@ class BudgetLineRead(APIModel):
     description: str | None = None
     # a sub-target's parent and its one dimension
     parent_line_id: str | None = None
+    period_start: date | None = None
+    period_end: date | None = None
     employee_id: str | None = None
     territory_id: str | None = None
     customer_id: str | None = None
     product_category_id: str | None = None
+    store_id: str | None = None
+    sales_channel_id: str | None = None
     metadata_jsonb: dict[str, Any] = Field(
         validation_alias=AliasChoices("metadata_jsonb", "metadata"),
         serialization_alias="metadata",
@@ -7752,6 +7814,7 @@ class SalesOrderBase(RequestModel):
     opportunity_id: str | None = None
     source_quote_number: str | None = Field(default=None, max_length=64)
     customer_id: str | None = None
+    customer_identity_id: str | None = None
     billing_account_id: str | None = None
     customer_name_snapshot: str | None = Field(default=None, max_length=200)
     store_id: str | None = None
@@ -7818,6 +7881,7 @@ class SalesOrderRead(APIModel):
     source_quote_number: str | None = None
     employee_id: str | None = None
     customer_id: str | None = None
+    customer_identity_id: str | None = None
     billing_account_id: str | None = None
     customer_name_snapshot: str | None = None
     store_id: str | None = None
@@ -7902,6 +7966,7 @@ SalesOrderItemAttributionListEnvelope = ListEnvelope[SalesOrderItemAttributionRe
 
 class SalesOrderItemBase(RequestModel):
     order_id: str | None = None
+    original_order_item_id: str | None = None
     line_no: int | None = Field(default=None, ge=1)
     product_id: str | None = None
     sku_id: str | None = None
@@ -7912,6 +7977,7 @@ class SalesOrderItemBase(RequestModel):
     list_price_snapshot: float | None = Field(default=None, ge=0, le=9_999_999.99)
     unit_price: float | None = Field(default=None, ge=0, le=9_999_999.99)
     amount: float | None = Field(default=None, ge=-9_999_999.99, le=9_999_999.99)
+    preserve_amount_variance: bool = False
     tax_rate: float | None = Field(default=None, ge=0, le=100)
     is_gift: bool = False
     promised_date: date | None = None
@@ -7939,6 +8005,7 @@ UpdateSalesOrderItemRequest = partial_model("UpdateSalesOrderItemRequest", Sales
 class SalesOrderItemRead(APIModel):
     id: str
     order_id: str
+    original_order_item_id: str | None = None
     # the order's own number, read beside its id at answer time
     order_no: str | None = None
     line_no: int | None = None

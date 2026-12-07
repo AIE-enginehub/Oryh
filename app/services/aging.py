@@ -30,6 +30,7 @@ from app.models import (
     InvoiceOffset,
     Payment,
     PaymentApplication,
+    SalesOrder,
     Vendor,
 )
 from app.services.state_machines import counted_states
@@ -59,7 +60,10 @@ BASIS = (
     "are as_of minus due_date; a document without a due date is never overdue. Unapplied money and open "
     "credit notes in the party's favour are credits; money against them with no document is under "
     "no_due_date. Every figure is in its own currency; nothing is converted. Payslips are not included. "
-    "An expense claim billed by a reimbursement invoice is counted through the invoice."
+    "An expense claim billed by a reimbursement invoice is counted through the invoice. With orders=true, "
+    "a sales order from confirmation on (a return from approval on) with a customer and no live invoice "
+    "is counted at its agreed total (else its live lines and adjustments; a return is a credit), dated "
+    "by order_date, never overdue, less the receipts and refunds applied to it directly."
 )
 
 
@@ -138,6 +142,9 @@ class Scope:
     credits: bool
     employee_payments: bool
     omitted: list[str] = field(default_factory=list)
+    # sales orders settled directly, counted only when the agent asks and the
+    # reader reads every order (plan §11)
+    orders: bool = False
 
 
 def _later(a: date | None, b: date | None) -> date | None:
@@ -173,6 +180,51 @@ def claim_day(claim: ExpenseClaim) -> date | None:
     return _day(claim.claim_date, claim.created_at)
 
 
+def order_day(order: SalesOrder) -> date | None:
+    return _day(order.order_date, order.created_at)
+
+
+def counted_orders(db: Session, tenant_id: str, *, customer_id: str | None, currency: str | None,
+                   through: date, exclude_status: frozenset[str] = frozenset()) -> list[SalesOrder]:
+    """Sales orders and returns that are a claim on a customer without an
+    invoice: a customer named, an order from confirmation on and a return
+    from approval on, not deleted, and no live invoice naming it (an invoiced
+    order is counted through its invoice). Whether the workspace treats them
+    as claims at all is the caller's to say."""
+    order_states = counted_states(db, tenant_id, "sales_order") - exclude_status
+    return_states = counted_states(db, tenant_id, "sales_return") - exclude_status
+    invoiced = select(Invoice.sales_order_id).where(
+        Invoice.tenant_id == tenant_id, Invoice.sales_order_id.is_not(None), Invoice.deleted_at.is_(None))
+    stmt = select(SalesOrder).where(
+        SalesOrder.tenant_id == tenant_id,
+        SalesOrder.deleted_at.is_(None),
+        SalesOrder.customer_id.is_not(None),
+        SalesOrder.id.not_in(invoiced),
+        or_((SalesOrder.order_kind == "return") & SalesOrder.status.in_(sorted(return_states)),
+            (SalesOrder.order_kind != "return") & SalesOrder.status.in_(sorted(order_states))),
+    )
+    if customer_id:
+        stmt = stmt.where(SalesOrder.customer_id == customer_id)
+    if currency:
+        stmt = stmt.where(SalesOrder.currency == currency)
+    return [order for order in db.scalars(stmt).all() if (order_day(order) or through) <= through]
+
+
+def order_totals(db: Session, orders) -> dict[str, Decimal]:
+    """What each order bills, signed: the rule direct settlement measures
+    against (`order_live_total`)."""
+    from app.api.common.charging import order_live_total
+
+    return {order.id: _dec(order_live_total(db, order)).quantize(CENT) for order in orders}
+
+
+def order_settled(app_row: PaymentApplication, payer: Payment) -> Decimal:
+    """What a direct settlement moved on its order: a receipt adds, a refund
+    takes away, at the order's amount across currencies."""
+    moved = _dec(app_row.target_amount if app_row.target_amount is not None else app_row.amount_applied)
+    return moved if payer.direction == "inbound" else -moved
+
+
 def application_days(db: Session, tenant_id: str, rows) -> dict[str, date | None]:
     """The day each settlement row counts, the same on both of its sides: its
     payment's date (the day applied when the payment has none), and never
@@ -181,6 +233,7 @@ def application_days(db: Session, tenant_id: str, rows) -> dict[str, date | None
     (PaymentApplication, paying Payment) pairs."""
     invoice_ids = {a.invoice_id for a, _p in rows if a.invoice_id}
     claim_ids = {a.expense_claim_id for a, _p in rows if a.expense_claim_id}
+    order_ids = {a.sales_order_id for a, _p in rows if a.sales_order_id}
     payment_ids = {a.to_payment_id for a, _p in rows if a.to_payment_id}
     target: dict[str, date | None] = {}
     if invoice_ids:
@@ -191,6 +244,10 @@ def application_days(db: Session, tenant_id: str, rows) -> dict[str, date | None
         for claim in db.scalars(select(ExpenseClaim).where(ExpenseClaim.tenant_id == tenant_id,
                                                            ExpenseClaim.id.in_(claim_ids))).all():
             target[claim.id] = claim_day(claim)
+    if order_ids:
+        for order in db.scalars(select(SalesOrder).where(SalesOrder.tenant_id == tenant_id,
+                                                         SalesOrder.id.in_(order_ids))).all():
+            target[order.id] = order_day(order)
     if payment_ids:
         for pay in db.scalars(select(Payment).where(Payment.tenant_id == tenant_id,
                                                     Payment.id.in_(payment_ids))).all():
@@ -198,7 +255,7 @@ def application_days(db: Session, tenant_id: str, rows) -> dict[str, date | None
     days: dict[str, date | None] = {}
     for app_row, payer in rows:
         base = payer.payment_date or _day(app_row.applied_at)
-        aim = app_row.invoice_id or app_row.expense_claim_id or app_row.to_payment_id
+        aim = app_row.invoice_id or app_row.expense_claim_id or app_row.sales_order_id or app_row.to_payment_id
         days[app_row.id] = _later(base, target.get(aim)) if aim else base
     return days
 
@@ -283,6 +340,19 @@ def aging(
                 billed=totals[claim.id].quantize(CENT), status=claim.status,
             )
 
+    # --- sales orders settled directly (receivable, when asked) ---------------
+    if side == "receivable" and scope.orders:
+        orders = counted_orders(db, tenant_id, customer_id=party_id, currency=currency, through=as_of,
+                                exclude_status=exclude_status)
+        totals = order_totals(db, orders)
+        for order in orders:
+            docs[order.id] = _Doc(
+                type="sales_return" if order.order_kind == "return" else "sales_order", id=order.id,
+                number=order.order_no, title=order.title, party=("customer", order.customer_id),
+                currency=order.currency, dated=order_day(order), due=None, billed=totals[order.id],
+                status=order.status, extra={"billing_account_id": order.billing_account_id},
+            )
+
     # --- settlements and offsets on those documents ----------------------------
     if docs:
         ids = list(docs)
@@ -290,13 +360,17 @@ def aging(
             select(PaymentApplication, Payment)
             .join(Payment, PaymentApplication.payment_id == Payment.id)
             .where(PaymentApplication.tenant_id == tenant_id,
-                   (PaymentApplication.invoice_id.in_(ids)) | (PaymentApplication.expense_claim_id.in_(ids)))
+                   (PaymentApplication.invoice_id.in_(ids)) | (PaymentApplication.expense_claim_id.in_(ids))
+                   | (PaymentApplication.sales_order_id.in_(ids)))
         ).all()
         days = application_days(db, tenant_id, apps)
-        for app_row, _payment in apps:
-            doc = docs[app_row.invoice_id or app_row.expense_claim_id]
+        for app_row, payer in apps:
+            doc = docs[app_row.invoice_id or app_row.expense_claim_id or app_row.sales_order_id]
             day = days[app_row.id]
             if day is None or day > as_of:
+                continue
+            if app_row.sales_order_id:
+                doc.settled += order_settled(app_row, payer)
                 continue
             moved = _dec(app_row.target_amount if app_row.target_amount is not None else app_row.amount_applied)
             doc.settled += -moved if doc.type == "credit_note" else moved
@@ -454,6 +528,8 @@ def _doc_read(doc: _Doc, outstanding: Decimal, bucket: str, days: int | None) ->
     }
     if doc.type == "payment":
         read["direction"] = doc.extra["direction"]
+    if doc.type in ("sales_order", "sales_return"):
+        read["billing_account_id"] = doc.extra["billing_account_id"]
     return read
 
 

@@ -244,6 +244,15 @@ due, `over_90`, `no_due_date`, `credits` and `net`, with each open document
 - **What you cannot see is named.** `omitted` and `credits_omitted` list
   what this key may not read (unapplied receipts need `payment.read`); say it
   when it matters to the answer.
+- **Orders settled directly.** A retail or on-account order paid against
+  directly (no invoice) is in aging only when you pass `orders=true`. Whether
+  this workspace's uninvoiced orders are claims on the customer is its
+  policy: read the finance rules, and with no rule, ask before counting them
+  (a business that invoices every order would see orders awaiting invoice as
+  owed). They come as `sales_order` (owed) and `sales_return` (owed back,
+  under `credits`), never overdue: their payment terms are words, not a due
+  date. Read the terms and say what they mean, rather than calling an order
+  late. An invoiced order is counted through its invoice, never twice.
 
 For a work queue of single invoices — assigning chase-ups to people — the
 invoice list still serves:
@@ -298,9 +307,39 @@ balances are exactly what `/aging` says for those days. It is a `draft`.
 - **When to send statements** — monthly, on request, to whom — is the
   workspace's policy, not yours to invent; a flow can generate them for
   every customer with a balance.
-- **Orders settled directly** (retail, no invoice) are not charges on a
-  statement, as they are not in aging. If a customer runs an account
-  against orders, say so rather than presenting the statement as complete.
+- **Orders settled directly** (retail, no invoice) are charges on a
+  statement only with `"include_orders": true`, the same policy call as
+  aging's `orders=true`; the statement freezes it as `includes_orders`, and
+  supersede and drift keep it. If a customer runs an account against orders
+  and the workspace has not said they count, say so rather than presenting
+  the statement as complete.
+
+### When the book has moved since
+
+A statement never changes; the book can. Before relying on one (re-sending
+it, quoting a confirmed balance, closing a dispute), read what has changed:
+
+```text
+GET /customer-statements/{id}/drift
+GET /customer-statements?customer_id=…&with_drift=true   # has_drift on each
+```
+
+Drift reads the book now the way the statement was generated and returns
+facts only: `frozen` and `now` opening and closing, their `difference`,
+`added` lines (each with `recorded_at` and `recorded_after_generation`),
+`removed` lines (with `state_now`: voided, deleted, or moved out of the
+period), and `changed` lines (`was` and `now`).
+
+- **Report it as found.** Name each line, its amount, and when it was
+  recorded. An invoice recorded after a customer confirmed the period means
+  someone booked into an agreed balance: say exactly that, without guessing
+  why.
+- **Whether to supersede is the person's call**, not yours and not the
+  server's. A drift the customer already knows about (a credit note you
+  promised them) may need no new statement; one they don't know about
+  usually does. Propose; supersede only when asked.
+- **`has_drift: false` is not a confirmation.** It says only that the book
+  still says what was stated.
 
 ## Validate Before Writing
 
@@ -381,6 +420,7 @@ Use it one of two ways, as the workspace's rule or the person says:
   `$oryh-payables`), or settle across currencies at a rate nobody stated.
 - Send a statement itself, or record a customer's confirmation they did not
   give.
+- Supersede a statement because it has drifted without the person's say.
 - Rank customers by risk or decide whom to chase from aging alone — the
   collection policy decides, and the person.
 - Decide payment terms or write-off policy on its own — those live in the workspace's

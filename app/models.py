@@ -732,6 +732,9 @@ class Product(TenantRecord, MetadataJsonbMixin, Base):
     category_id: Mapped[str | None] = mapped_column(
         ForeignKey("product_categories.id"), nullable=True, index=True
     )
+    brand: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    series: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    season: Mapped[str | None] = mapped_column(String(50), nullable=True, index=True)
     spec: Mapped[str | None] = mapped_column(String(200), nullable=True)
     unit: Mapped[str | None] = mapped_column(String(50), nullable=True)
     # reference price for the agent's deviation check, not a hard limit
@@ -744,6 +747,30 @@ class Product(TenantRecord, MetadataJsonbMixin, Base):
     @property
     def category_name(self) -> str | None:
         return self.category.name if self.category is not None else None
+
+
+class ProductClassification(TenantRecord, MetadataJsonbMixin, Base):
+    """Multi-axis product classification (wave, gender, theme, fabric, price
+    band, etc.) beside the primary single-parent `Product.category_id` tree."""
+
+    __tablename__ = "product_classifications"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "product_id", "axis", "value",
+            name="product_classifications_product_axis_val_uk",
+        ),
+        Index("product_classifications_tenant_axis_val_idx", "tenant_id", "axis", "value"),
+    )
+
+    product_id: Mapped[str] = mapped_column(ForeignKey("products.id"), index=True)
+    axis: Mapped[str] = mapped_column(String(50))
+    value: Mapped[str] = mapped_column(String(100))
+    category_id: Mapped[str | None] = mapped_column(
+        ForeignKey("product_categories.id"), nullable=True, index=True
+    )
+
+    product: Mapped[Product] = relationship()
+    category: Mapped[ProductCategory | None] = relationship()
 
 
 class ProductSku(TenantRecord, MetadataJsonbMixin, Base):
@@ -788,12 +815,29 @@ class ProductImage(TenantRecord, MetadataJsonbMixin, Base):
             "product_images_primary_uq",
             "tenant_id", "product_id",
             unique=True,
-            postgresql_where=text("is_primary"),
-            sqlite_where=text("is_primary"),
+            postgresql_where=text("is_primary AND color_code IS NULL AND sku_id IS NULL"),
+            sqlite_where=text("is_primary AND color_code IS NULL AND sku_id IS NULL"),
+        ),
+        Index(
+            "product_images_color_primary_uq",
+            "tenant_id", "product_id", "color_code",
+            unique=True,
+            postgresql_where=text("is_primary AND color_code IS NOT NULL AND sku_id IS NULL"),
+            sqlite_where=text("is_primary AND color_code IS NOT NULL AND sku_id IS NULL"),
+        ),
+        Index(
+            "product_images_sku_primary_uq",
+            "tenant_id", "sku_id",
+            unique=True,
+            postgresql_where=text("is_primary AND sku_id IS NOT NULL"),
+            sqlite_where=text("is_primary AND sku_id IS NOT NULL"),
         ),
     )
 
     product_id: Mapped[str] = mapped_column(ForeignKey("products.id"), index=True)
+    sku_id: Mapped[str | None] = mapped_column(ForeignKey("product_skus.id"), nullable=True, index=True)
+    # style+color image key (shared across sizes S/M/L of the same colorway)
+    color_code: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     attachment_id: Mapped[str] = mapped_column(ForeignKey("attachments.id"), index=True)
     is_primary: Mapped[bool] = mapped_column(Boolean, default=False)
     # WHAT this picture is — display image/detail image/design artwork/packaging image/dimension drawing — the
@@ -912,21 +956,22 @@ class ProductPrice(TenantRecord, MetadataJsonbMixin, Base):
     question every Chinese price column raises."""
 
     __tablename__ = "product_prices"
-    # one ACTIVE price per key; archiving frees the slot and keeps history
+    # one open ACTIVE price per key; closed [effective_from, effective_to) rows
+    # remain active as point-in-time history, matching ExternalProductMap
     __table_args__ = (
         Index(
             "product_prices_active_product_uq",
             "tenant_id", "product_id", "price_type", "currency",
             unique=True,
-            postgresql_where=text("status = 'active' AND sku_id IS NULL"),
-            sqlite_where=text("status = 'active' AND sku_id IS NULL"),
+            postgresql_where=text("status = 'active' AND effective_to IS NULL AND sku_id IS NULL"),
+            sqlite_where=text("status = 'active' AND effective_to IS NULL AND sku_id IS NULL"),
         ),
         Index(
             "product_prices_active_sku_uq",
             "tenant_id", "sku_id", "price_type", "currency",
             unique=True,
-            postgresql_where=text("status = 'active' AND sku_id IS NOT NULL"),
-            sqlite_where=text("status = 'active' AND sku_id IS NOT NULL"),
+            postgresql_where=text("status = 'active' AND effective_to IS NULL AND sku_id IS NOT NULL"),
+            sqlite_where=text("status = 'active' AND effective_to IS NULL AND sku_id IS NOT NULL"),
         ),
     )
 
@@ -940,6 +985,9 @@ class ProductPrice(TenantRecord, MetadataJsonbMixin, Base):
     # whether tax is included — the fact as the person stated it, never derived
     tax_in_price: Mapped[bool] = mapped_column(Boolean, default=True)
     tax_percentage: Mapped[float | None] = mapped_column(Numeric(5, 2), nullable=True)
+    # half-open [effective_from, effective_to) price validity window
+    effective_from: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    effective_to: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(20), default="active")
 
     product: Mapped[Product] = relationship()
@@ -1142,6 +1190,11 @@ class Store(TenantRecord, MetadataJsonbMixin, Base):
         ForeignKey("sales_channels.id"), nullable=True, index=True
     )
     sales_channel: Mapped[SalesChannel | None] = relationship()
+    territory_id: Mapped[str | None] = mapped_column(
+        ForeignKey("territories.id"), nullable=True, index=True
+    )
+    channel_group: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    store_tier: Mapped[str | None] = mapped_column(String(50), nullable=True)
     address: Mapped[str | None] = mapped_column(String(500), nullable=True)
     remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="active")
@@ -1154,6 +1207,92 @@ class Store(TenantRecord, MetadataJsonbMixin, Base):
     @property
     def sales_channel_name(self) -> str | None:
         return self.sales_channel.name if self.sales_channel is not None else None
+
+
+class StoreGroupMember(TenantRecord, MetadataJsonbMixin, Base):
+    """Multi-dimensional channel/store grouping (e.g. region, format, flagship
+    cohort, pilot cohort) so a store can belong to multiple analytical groups."""
+
+    __tablename__ = "store_group_members"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "store_id", "group_axis", "group_name",
+            name="store_group_members_store_axis_name_uk",
+        ),
+        Index("store_group_members_tenant_axis_name_idx", "tenant_id", "group_axis", "group_name"),
+    )
+
+    store_id: Mapped[str] = mapped_column(ForeignKey("stores.id"), index=True)
+    group_axis: Mapped[str] = mapped_column(String(50), default="channel_group")
+    group_name: Mapped[str] = mapped_column(String(100))
+
+    store: Mapped[Store] = relationship()
+
+
+class StoreDailyReport(TenantRecord, MetadataJsonbMixin, Base):
+    """Store daily operating report: business date vs collection date, foot
+    traffic, weather, daily/monthly targets, manually reported sales, and
+    customer profile demographics. Supports lightweight revisions (`revision_no`,
+    `is_latest`) and unmatched store snapshots (`store_name_snapshot`)."""
+
+    __tablename__ = "store_daily_reports"
+    __table_args__ = (
+        Index(
+            "store_daily_reports_latest_store_date_uk",
+            "tenant_id", "store_id", "business_date",
+            unique=True,
+            postgresql_where=text("is_latest AND store_id IS NOT NULL"),
+            sqlite_where=text("is_latest = 1 AND store_id IS NOT NULL"),
+        ),
+        Index(
+            "store_daily_reports_store_date_rev_uk",
+            "tenant_id", "store_id", "business_date", "revision_no",
+            unique=True,
+            postgresql_where=text("store_id IS NOT NULL"),
+            sqlite_where=text("store_id IS NOT NULL"),
+        ),
+        Index("store_daily_reports_tenant_date_idx", "tenant_id", "business_date"),
+    )
+
+    store_id: Mapped[str | None] = mapped_column(ForeignKey("stores.id"), nullable=True, index=True)
+    store_name_snapshot: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    business_date: Mapped[date] = mapped_column(Date, index=True)
+    revision_no: Mapped[int] = mapped_column(Integer, default=1)
+    is_latest: Mapped[bool] = mapped_column(Boolean, default=True)
+    source_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    collected_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    employee_id: Mapped[str | None] = mapped_column(ForeignKey("employees.id"), nullable=True, index=True)
+
+    # foot traffic & conversion
+    foot_traffic: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    entering_traffic: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    transaction_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    # weather
+    weather_condition: Mapped[str | None] = mapped_column(String(50), nullable=True, index=True)
+    temp_min_c: Mapped[float | None] = mapped_column(Numeric(5, 2), nullable=True)
+    temp_max_c: Mapped[float | None] = mapped_column(Numeric(5, 2), nullable=True)
+    weather_notes: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+    # daily & monthly targets
+    daily_target_amount: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
+    monthly_target_amount: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
+    mtd_target_amount: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
+
+    # manually reported sales figures (signed to preserve net-refund days)
+    reported_sales_amount: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
+    reported_units_sold: Mapped[float | None] = mapped_column(Numeric(14, 4), nullable=True)
+    reported_return_amount: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
+    currency: Mapped[str] = mapped_column(String(3), default="CNY")
+
+    # structured customer profile / demographic breakdown
+    customer_profile_jsonb: Mapped[dict] = mapped_column("customer_profile_jsonb", JsonType, default=dict)
+    source: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    store: Mapped[Store | None] = relationship()
+    employee: Mapped[Employee | None] = relationship()
 
 
 class StoreFacility(TenantRecord, MetadataJsonbMixin, Base):
@@ -1292,7 +1431,7 @@ class ExternalProductMap(TenantRecord, MetadataJsonbMixin, Base):
     external_name_norm: Mapped[str | None] = mapped_column(String(200), nullable=True, index=True)
     product_id: Mapped[str] = mapped_column(ForeignKey("products.id"), index=True)
     sku_id: Mapped[str | None] = mapped_column(ForeignKey("product_skus.id"), nullable=True)
-    quantity: Mapped[float] = mapped_column(Numeric(12, 2), default=1)
+    quantity: Mapped[float] = mapped_column(Numeric(14, 4), default=1)
     # [effective_from, effective_to): when this pairing described the listing.
     # The swap day belongs to the NEW meaning; dates, not timestamps, because
     # curators state days — the skill flags boundary-day orders for a human.
@@ -1481,6 +1620,75 @@ class InventoryItemDetail(IdMixin, TenantMixin, CreatedAtMixin, CustomFieldsJson
         """The position's status, on the movement — an archived position's
         history says so on every row, so nobody sums it as live stock."""
         return self.item.status if self.item is not None else None
+
+
+class InventorySnapshot(TenantRecord, MetadataJsonbMixin, Base):
+    """Point-in-time historical inventory snapshot (daily or month-end) at
+    product or SKU granularity.
+
+    Separate from live `inventory_items` (which are strictly derived from the
+    append-only `inventory_item_details` ledger) so historical ERP daily and
+    month-end close tables can be imported without full historical movements
+    and without conflating three distinct states:
+      - real zero (`observation_status='observed'`, `quantity_on_hand = 0`)
+      - negative stock (`observation_status='observed'`, `quantity_on_hand < 0`)
+      - missing / uncollected (`observation_status='missing'`, `quantity_on_hand IS NULL`,
+        or absent row)
+
+    Also captures `expected_in` (in-transit / incoming) and `expected_out`
+    (allocated / outgoing) beside `quantity_on_hand` and `available_to_promise`."""
+
+    __tablename__ = "inventory_snapshots"
+    __table_args__ = (
+        Index(
+            "inventory_snapshots_product_uk",
+            "tenant_id", "snapshot_type", "snapshot_date", "facility", "lot_id",
+            text("coalesce(source, '')"), "product_id",
+            unique=True,
+            postgresql_where=text("sku_id IS NULL"),
+            sqlite_where=text("sku_id IS NULL"),
+        ),
+        Index(
+            "inventory_snapshots_sku_uk",
+            "tenant_id", "snapshot_type", "snapshot_date", "facility", "lot_id",
+            text("coalesce(source, '')"), "sku_id",
+            unique=True,
+            postgresql_where=text("sku_id IS NOT NULL"),
+            sqlite_where=text("sku_id IS NOT NULL"),
+        ),
+        Index(
+            "inventory_snapshots_tenant_type_date_idx",
+            "tenant_id", "snapshot_type", "snapshot_date",
+        ),
+    )
+
+    # 'daily' or 'month_end'
+    snapshot_type: Mapped[str] = mapped_column(String(20))
+    snapshot_date: Mapped[date] = mapped_column(Date, index=True)
+    # e.g. '2026-10' for month-end close queries
+    period_key: Mapped[str | None] = mapped_column(String(16), nullable=True, index=True)
+    product_id: Mapped[str] = mapped_column(ForeignKey("products.id"), index=True)
+    # null = product-level snapshot; non-null = SKU-level snapshot
+    sku_id: Mapped[str | None] = mapped_column(ForeignKey("product_skus.id"), nullable=True, index=True)
+    # '' = unspecified / company-wide
+    facility: Mapped[str] = mapped_column(String(100), default="")
+    facility_id: Mapped[str | None] = mapped_column(ForeignKey("facilities.id"), nullable=True, index=True)
+    lot_id: Mapped[str] = mapped_column(String(64), default="")
+    # 'observed' (quantity_on_hand NOT NULL) or 'missing' (quantity_on_hand IS NULL)
+    observation_status: Mapped[str] = mapped_column(String(20), default="observed")
+    quantity_on_hand: Mapped[float | None] = mapped_column(Numeric(14, 4), nullable=True)
+    available_to_promise: Mapped[float | None] = mapped_column(Numeric(14, 4), nullable=True)
+    expected_in: Mapped[float | None] = mapped_column(Numeric(14, 4), nullable=True)
+    expected_out: Mapped[float | None] = mapped_column(Numeric(14, 4), nullable=True)
+    unit_cost: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+    stock_value: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
+    currency: Mapped[str] = mapped_column(String(3), default="CNY")
+    source: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    product: Mapped[Product] = relationship()
+    sku: Mapped[ProductSku | None] = relationship()
 
 
 class Picklist(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base):
@@ -1774,7 +1982,8 @@ class BudgetLine(TenantRecord, MetadataJsonbMixin, Base):
         Index(
             "budget_lines_sub_target_uk",
             "tenant_id", "parent_line_id",
-            text("coalesce(employee_id, territory_id, customer_id, product_category_id)"),
+            text("coalesce(employee_id, territory_id, customer_id, product_category_id, store_id, sales_channel_id)"),
+            text("coalesce(period_start, '0001-01-01')"),
             unique=True,
             postgresql_where=text(_SUB_TARGET_WHERE),
             sqlite_where=text(_SUB_TARGET_WHERE),
@@ -1790,12 +1999,19 @@ class BudgetLine(TenantRecord, MetadataJsonbMixin, Base):
     sort_order: Mapped[int | None] = mapped_column(Integer, nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     parent_line_id: Mapped[str | None] = mapped_column(ForeignKey("budget_lines.id"), nullable=True, index=True)
+    # optional target sub-period (e.g. monthly/weekly/campaign target under an annual budget)
+    period_start: Mapped[date | None] = mapped_column(Date, nullable=True)
+    period_end: Mapped[date | None] = mapped_column(Date, nullable=True)
     # a sub-target's one dimension (budget_lines_dimension_chk)
     employee_id: Mapped[str | None] = mapped_column(ForeignKey("employees.id"), nullable=True, index=True)
     territory_id: Mapped[str | None] = mapped_column(ForeignKey("territories.id"), nullable=True, index=True)
     customer_id: Mapped[str | None] = mapped_column(ForeignKey("customers.id"), nullable=True, index=True)
     product_category_id: Mapped[str | None] = mapped_column(
         ForeignKey("product_categories.id"), nullable=True, index=True
+    )
+    store_id: Mapped[str | None] = mapped_column(ForeignKey("stores.id"), nullable=True, index=True)
+    sales_channel_id: Mapped[str | None] = mapped_column(
+        ForeignKey("sales_channels.id"), nullable=True, index=True
     )
 
     budget: Mapped[Budget] = relationship()
@@ -3502,6 +3718,11 @@ class SalesOrder(TenantRecord, SoftDeleteAttributionMixin, CustomFieldsJsonbMixi
     # the owning salesperson (nullable for unassigned/POS/imported orders)
     employee_id: Mapped[str | None] = mapped_column(ForeignKey("employees.id"), nullable=True, index=True)
     customer_id: Mapped[str | None] = mapped_column(ForeignKey("customers.id"), nullable=True, index=True)
+    # the source-specific member identity (CRM / Weimob / Bojun) at order time;
+    # preserved independently of cross-source link changes or revocations
+    customer_identity_id: Mapped[str | None] = mapped_column(
+        ForeignKey("customer_identities.id"), nullable=True, index=True
+    )
     customer_name_snapshot: Mapped[str | None] = mapped_column(String(200), nullable=True)
     # the selling front this order came through — a Tmall storefront, the
     # downtown shop. Nullable: an order with no store is a legal fact
@@ -3568,6 +3789,10 @@ class SalesOrderItem(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base
     __tablename__ = "sales_order_items"
 
     order_id: Mapped[str] = mapped_column(ForeignKey("sales_orders.id"), index=True)
+    # optional link back to the specific original order line this return line reverses
+    original_order_item_id: Mapped[str | None] = mapped_column(
+        ForeignKey("sales_order_items.id"), nullable=True, index=True
+    )
     # line order is a fact of the customer-facing document, same as quotations
     line_no: Mapped[int | None] = mapped_column(Integer, nullable=True)
     product_id: Mapped[str | None] = mapped_column(ForeignKey("products.id"), nullable=True, index=True)
@@ -4664,6 +4889,73 @@ class CustomerRelation(TenantRecord, MetadataJsonbMixin, Base):
     remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+class CustomerIdentity(TenantRecord, MetadataJsonbMixin, Base):
+    """One source-specific member identity (e.g. CRM, Weimob, Bojun), kept
+    independently so external accounts are never destructively overwritten.
+    `customer_id` optionally links to the canonical Customer master row."""
+
+    __tablename__ = "customer_identities"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "source", "external_id",
+            name="customer_identities_source_ext_uk",
+        ),
+        Index("customer_identities_tenant_phone_idx", "tenant_id", "phone"),
+        Index("customer_identities_tenant_union_idx", "tenant_id", "union_id"),
+        Index("customer_identities_tenant_card_idx", "tenant_id", "card_no"),
+    )
+
+    # lowercased external system key: 'crm', 'weimob', 'bojun', ...
+    source: Mapped[str] = mapped_column(String(50))
+    external_id: Mapped[str] = mapped_column(String(128))
+    identity_kind: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    customer_id: Mapped[str | None] = mapped_column(ForeignKey("customers.id"), nullable=True, index=True)
+    display_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    union_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    card_no: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    registered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="active")
+
+    customer: Mapped[Customer | None] = relationship()
+
+
+class CustomerIdentityLink(TenantRecord, MetadataJsonbMixin, Base):
+    """An evidenced, revocable cross-source assertion linking two independent
+    CustomerIdentity rows (e.g. a Weimob openid and a Bojun VIP card belonging
+    to the same person). Keeping links as explicit edges with evidence and
+    lifecycle lets operators revoke mistaken merges without losing history."""
+
+    __tablename__ = "customer_identity_links"
+    __table_args__ = (
+        Index(
+            "customer_identity_links_active_pair_uk",
+            "tenant_id", "left_identity_id", "right_identity_id", "link_type",
+            unique=True,
+            postgresql_where=text("status = 'active'"),
+            sqlite_where=text("status = 'active'"),
+        ),
+    )
+
+    left_identity_id: Mapped[str] = mapped_column(ForeignKey("customer_identities.id"), index=True)
+    right_identity_id: Mapped[str] = mapped_column(ForeignKey("customer_identities.id"), index=True)
+    link_type: Mapped[str] = mapped_column(String(50), default="same_person")
+    # 'active' | 'revoked' | 'expired'
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    evidence_type: Mapped[str] = mapped_column(String(50))
+    confidence: Mapped[float | None] = mapped_column(Numeric(4, 3), nullable=True)
+    evidence_jsonb: Mapped[dict] = mapped_column("evidence_jsonb", JsonType, default=dict)
+    effective_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    effective_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    asserted_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    revoke_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    left_identity: Mapped[CustomerIdentity] = relationship(foreign_keys=[left_identity_id])
+    right_identity: Mapped[CustomerIdentity] = relationship(foreign_keys=[right_identity_id])
+
+
 class InvoiceOffset(IdMixin, TenantMixin, CreatedAtMixin, Base):
     """A credit note applied against an open invoice of the same party — the
     credit settles the debt without money moving. Both invoices'
@@ -5068,6 +5360,10 @@ class CustomerStatement(TenantRecord, Base):
     currency: Mapped[str] = mapped_column(String(3))
     period_start: Mapped[date] = mapped_column(Date)
     period_end: Mapped[date] = mapped_column(Date)
+    # whether the workspace counted sales orders settled directly as claims
+    # on the customer when this was generated (plan §11) — the agent's call,
+    # frozen so supersede and drift read the book the same way
+    includes_orders: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     opening_balance: Mapped[float] = mapped_column(Numeric(14, 2))
     charged_total: Mapped[float] = mapped_column(Numeric(14, 2))
     credited_total: Mapped[float] = mapped_column(Numeric(14, 2))
@@ -5097,7 +5393,8 @@ class CustomerStatementItem(IdMixin, TenantMixin, CreatedAtMixin, Base):
     """One fact on a statement, frozen: an invoice or note (charge, or
     credit for a credit note), a receipt (credit) or refund (charge), or a
     settlement that moved money across currencies or out of the statement
-    (`payment_application`). Never edited or deleted on any write path."""
+    (`payment_application`), or, on a statement that includes them, a sales
+    order or return settled directly (`sales_order`). Never edited or deleted on any write path."""
 
     __tablename__ = "customer_statement_items"
     __table_args__ = (

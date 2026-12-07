@@ -414,6 +414,8 @@ Body:
 | `metadata` | object | optional |  |
 | `name` | string (≤200 chars) | optional |  |
 | `owner_employee_id` | string | optional |  |
+| `period_end` | date | optional |  |
+| `period_start` | date | optional |  |
 | `sort_order` | integer (≥0.0, ≤9999.0) | optional |  |
 | `status` | `active` | `closed` | optional |  |
 
@@ -622,9 +624,13 @@ Body:
 | `metadata` | object | optional |  |
 | `owner_employee_id` | string | optional |  |
 | `parent_line_id` | string | optional |  |
+| `period_end` | date | optional |  |
+| `period_start` | date | optional |  |
 | `product_category_id` | string | optional |  |
+| `sales_channel_id` | string | optional |  |
 | `sort_order` | integer (≥0.0, ≤9999.0) | optional |  |
 | `status` | `active` | `closed` | optional |  |
+| `store_id` | string | optional |  |
 | `territory_id` | string | optional |  |
 
 ## POST /business-rules

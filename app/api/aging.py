@@ -16,7 +16,7 @@ from app.api.visibility import FAMILY_BY_MODEL, SHARED_BY_MODEL, _scopes_held, c
 from app.core.business_date import business_today
 from app.core.permissions import permissions_cover_any_scope
 from app.db.session import get_db
-from app.models import ExpenseClaim, Invoice, Payment
+from app.models import ExpenseClaim, Invoice, Payment, SalesOrder
 from app.services import aging as aging_service
 
 router = APIRouter()
@@ -41,7 +41,11 @@ def _reads_payments(actor: Actor) -> bool:
     return any(permissions_cover_any_scope(actor.permissions, verb) for verb in (family.capability, *family.implied_by))
 
 
-def reader_scope(actor: Actor, side: str) -> aging_service.Scope:
+def reads_all_orders(actor: Actor) -> bool:
+    return actor.bypasses_permissions or can_read_all(actor, FAMILY_BY_MODEL[SalesOrder])
+
+
+def reader_scope(actor: Actor, side: str, orders: bool = False) -> aging_service.Scope:
     """What this reader sees of a side. A side they read none of is a 403; a
     part they cannot read is left out and named in `omitted`, so a total is
     never quietly different from what the reader thinks it is."""
@@ -62,8 +66,11 @@ def reader_scope(actor: Actor, side: str) -> aging_service.Scope:
     employee_payments = credits and (actor.bypasses_permissions or handles_money(actor) or may_read_payroll(actor))
     if side == "payable" and credits and "reimbursement" in directions and not employee_payments:
         omitted.append("unapplied payments to employees (needs payment.record, payment.apply or payment.advance)")
+    counted_orders = orders and side == "receivable" and reads_all_orders(actor)
+    if orders and side == "receivable" and not counted_orders:
+        omitted.append("sales orders settled directly (needs order.read_all)")
     return aging_service.Scope(directions=directions, claims=claims, credits=credits,
-                               employee_payments=employee_payments, omitted=omitted)
+                               employee_payments=employee_payments, omitted=omitted, orders=counted_orders)
 
 
 @router.get("/aging")
@@ -78,6 +85,9 @@ def get_aging(
     detail: Annotated[bool, Query(description="false leaves out each party's documents")] = True,
     exclude_status: Annotated[str | None, Query(
         description="comma-separated document states to leave out, such as written_off — the workspace's call")] = None,
+    orders: Annotated[bool, Query(description=(
+        "receivable side: also count sales orders and returns settled directly, without an invoice — "
+        "whether they are claims on the customer is the workspace's call"))] = False,
 ):
     """Who owes what, and how late, as of a day — per currency, per party.
 
@@ -94,14 +104,19 @@ def get_aging(
     cannot see is named in `omitted` (`credits_omitted` for unapplied
     money). Payslips are never included. Every state from issue on counts
     (approval on, for a claim); which of them mean "no longer owed", such as
-    a write-off, is the workspace's to say with `exclude_status`."""
-    scope = reader_scope(actor, side)
+    a write-off, is the workspace's to say with `exclude_status`. Whether
+    sales orders settled directly without an invoice are claims on the
+    customer is the workspace's too: `orders=true` counts them (needs
+    `order.read_all`), never overdue, as `sales_order` / `sales_return`."""
+    scope = reader_scope(actor, side, orders)
     try:
         edges = aging_service.parse_edges(buckets)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
-    return envelope(aging_service.aging(
+    read = aging_service.aging(
         db, actor.tenant_id, side, as_of or business_today(), edges, scope,
         party_id=party_id, currency=currency.upper() if currency else None, detail=detail,
         exclude_status=frozenset(part.strip() for part in (exclude_status or "").split(",") if part.strip()),
-    ))
+    )
+    read["orders"] = scope.orders
+    return envelope(read)

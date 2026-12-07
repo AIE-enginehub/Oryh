@@ -33,6 +33,7 @@ SNAPSHOT = pathlib.Path(__file__).resolve().parents[1] / "sql" / "schema.sql"
 
 _CREATE = re.compile(r"CREATE TABLE (?:\w+\.)?(\w+) \((.*?)^\);", re.S | re.M)
 _CHECK = re.compile(r"CONSTRAINT (\w+) CHECK \((.*)\)$")
+_CHECK_NAME = re.compile(r"^\s*CONSTRAINT (\w+) CHECK \(", re.M)
 # A pure vocabulary: `col = ANY (ARRAY[...])` and nothing else. The five
 # conditional CHECKs that merely mention literals — "a restricted policy must
 # name a capability" — are logic, and flattening them into a value list would
@@ -96,13 +97,12 @@ def test_the_registered_values_match_the_shipped_ones(key) -> None:
 
 
 def _shipped_names() -> set[str]:
-    names: set[str] = set()
-    for _table, body in _CREATE.findall(SNAPSHOT.read_text(encoding="utf-8")):
-        for line in body.splitlines():
-            match = _CHECK.search(line.strip().rstrip(","))
-            if match:
-                names.add(match.group(1))
-    return names
+    # pg_dump can spread a CHECK expression over several lines.
+    return {
+        name
+        for _table, body in _CREATE.findall(SNAPSHOT.read_text(encoding="utf-8"))
+        for name in _CHECK_NAME.findall(body)
+    }
 
 
 def test_every_shipped_check_is_declared_somewhere() -> None:

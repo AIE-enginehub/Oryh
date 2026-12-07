@@ -684,7 +684,10 @@ def counted_states(db: Session, tenant_id: str, object_type: str) -> frozenset[s
         return frozenset({state_for_role(machine, "payment", "paid")})
     if object_type == "sales_order":
         return states_reached_from(machine, state_for_role(machine, "sales_order", "confirmed"))
-    named = {"purchase_order": "confirmed", "expense_claim": "approved", "purchase_request": "approved"}
+    # a customer return is owed back from its approval on (plan
+    # statements-and-aging §11); before that it is only asked for
+    named = {"purchase_order": "confirmed", "expense_claim": "approved", "purchase_request": "approved",
+             "sales_return": "approved"}
     anchor = named.get(object_type)
     return states_reached_from(machine, anchor if anchor in machine.get("states", ()) else None)
 

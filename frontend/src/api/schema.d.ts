@@ -558,7 +558,10 @@ export interface paths {
          *     cannot see is named in `omitted` (`credits_omitted` for unapplied
          *     money). Payslips are never included. Every state from issue on counts
          *     (approval on, for a claim); which of them mean "no longer owed", such as
-         *     a write-off, is the workspace's to say with `exclude_status`.
+         *     a write-off, is the workspace's to say with `exclude_status`. Whether
+         *     sales orders settled directly without an invoice are claims on the
+         *     customer is the workspace's too: `orders=true` counts them (needs
+         *     `order.read_all`), never overdue, as `sales_order` / `sales_return`.
          */
         get: operations["get_aging_api_v1_aging_get"];
         put?: never;
@@ -2735,6 +2738,116 @@ export interface paths {
         patch: operations["update_customer_contact_api_v1_customer_contacts__contact_id__patch"];
         trace?: never;
     };
+    "/api/v1/customer-identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Customer Identities */
+        get: operations["list_customer_identities_api_v1_customer_identities_get"];
+        put?: never;
+        /** Upsert Customer Identity */
+        post: operations["upsert_customer_identity_api_v1_customer_identities_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-identities/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Customer Identities */
+        post: operations["import_customer_identities_api_v1_customer_identities_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-identities/{identity_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Customer Identity */
+        get: operations["get_customer_identity_api_v1_customer_identities__identity_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Customer Identity */
+        patch: operations["update_customer_identity_api_v1_customer_identities__identity_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/customer-identities/{identity_id}/resolved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resolve Customer Identity Graph
+         * @description Expand the connected component of identities reachable via currently
+         *     effective active links of `link_type`, along with visible live sales
+         *     orders tagged to any identity in that component.
+         */
+        get: operations["resolve_customer_identity_graph_api_v1_customer_identities__identity_id__resolved_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-identity-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Customer Identity Links */
+        get: operations["list_customer_identity_links_api_v1_customer_identity_links_get"];
+        put?: never;
+        /** Create Customer Identity Link */
+        post: operations["create_customer_identity_link_api_v1_customer_identity_links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-identity-links/{link_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke Customer Identity Link */
+        post: operations["revoke_customer_identity_link_api_v1_customer_identity_links__link_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customer-products": {
         parameters: {
             query?: never;
@@ -2821,7 +2934,9 @@ export interface paths {
         };
         /**
          * List Customer Statements
-         * @description Statements, newest period first, without their lines.
+         * @description Statements, newest period first, without their lines. `with_drift`
+         *     reads each against the book now and adds `has_drift` — a fact; what to
+         *     do about it is the reader's.
          */
         get: operations["list_customer_statements_api_v1_customer_statements_get"];
         put?: never;
@@ -2882,6 +2997,32 @@ export interface paths {
          *     Confirmation is the customer's act — never record it from silence.
          */
         post: operations["answer_customer_statement_api_v1_customer_statements__statement_id__answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-statements/{statement_id}/drift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Customer Statement Drift
+         * @description What the book says now for this statement's customer, currency and
+         *     period, against what it froze: `added` (facts in the period not on it,
+         *     with when they were recorded), `removed` (lines whose fact no longer
+         *     counts, with the document's state now), `changed` (same fact, other
+         *     amount or day), and the opening and closing balances then and now.
+         *     `has_drift` is true when anything differs. Facts only — whether it
+         *     matters, and whether to supersede, is the agent's and the person's.
+         */
+        get: operations["get_customer_statement_drift_api_v1_customer_statements__statement_id__drift_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4343,6 +4484,62 @@ export interface paths {
         patch: operations["update_inventory_item_api_v1_inventory_items__item_id__patch"];
         trace?: never;
     };
+    "/api/v1/inventory-snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Inventory Snapshots */
+        get: operations["list_inventory_snapshots_api_v1_inventory_snapshots_get"];
+        put?: never;
+        /** Upsert Inventory Snapshot */
+        post: operations["upsert_inventory_snapshot_api_v1_inventory_snapshots_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory-snapshots/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Inventory Snapshot Coverage
+         * @description Aggregate snapshot counts separating positive, real zero, negative, and
+         *     explicit missing observations alongside total expected_in and expected_out.
+         */
+        get: operations["get_inventory_snapshot_coverage_api_v1_inventory_snapshots_coverage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory-snapshots/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Inventory Snapshots */
+        post: operations["import_inventory_snapshots_api_v1_inventory_snapshots_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invoice-items": {
         parameters: {
             query?: never;
@@ -5774,6 +5971,41 @@ export interface paths {
         patch: operations["update_product_category_api_v1_product_categories__category_id__patch"];
         trace?: never;
     };
+    "/api/v1/product-classifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Product Classifications */
+        get: operations["list_product_classifications_api_v1_product_classifications_get"];
+        put?: never;
+        /** Create Product Classification */
+        post: operations["create_product_classification_api_v1_product_classifications_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/product-classifications/{classification_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Product Classification */
+        delete: operations["delete_product_classification_api_v1_product_classifications__classification_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/product-images": {
         parameters: {
             query?: never;
@@ -5859,6 +6091,27 @@ export interface paths {
         put?: never;
         /** Create Product Price */
         post: operations["create_product_price_api_v1_product_prices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/product-prices/effective": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Effective Product Prices
+         * @description Return active product prices effective on `as_of` under the half-open
+         *     `[effective_from, effective_to)` window (nulls open-ended).
+         */
+        get: operations["get_effective_product_prices_api_v1_product_prices_effective_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8184,6 +8437,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/store-daily-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Store Daily Reports */
+        get: operations["list_store_daily_reports_api_v1_store_daily_reports_get"];
+        put?: never;
+        /** Upsert Store Daily Report */
+        post: operations["upsert_store_daily_report_api_v1_store_daily_reports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store-daily-reports/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Store Daily Reports */
+        post: operations["import_store_daily_reports_api_v1_store_daily_reports_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store-daily-reports/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Store Daily Reports Summary */
+        get: operations["get_store_daily_reports_summary_api_v1_store_daily_reports_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/store-facilities": {
         parameters: {
             query?: never;
@@ -8218,6 +8523,41 @@ export interface paths {
         head?: never;
         /** Update Store Facility */
         patch: operations["update_store_facility_api_v1_store_facilities__link_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/store-group-members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Store Group Members */
+        get: operations["list_store_group_members_api_v1_store_group_members_get"];
+        put?: never;
+        /** Create Store Group Member */
+        post: operations["create_store_group_member_api_v1_store_group_members_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store-group-members/{member_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Store Group Member */
+        delete: operations["delete_store_group_member_api_v1_store_group_members__member_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/stores": {
@@ -9893,12 +10233,20 @@ export interface components {
             owner_employee_id?: string | null;
             /** Parent Line Id */
             parent_line_id?: string | null;
+            /** Period End */
+            period_end?: string | null;
+            /** Period Start */
+            period_start?: string | null;
             /** Product Category Id */
             product_category_id?: string | null;
+            /** Sales Channel Id */
+            sales_channel_id?: string | null;
             /** Sort Order */
             sort_order?: number | null;
             /** Status */
             status: string;
+            /** Store Id */
+            store_id?: string | null;
             /** Territory Id */
             territory_id?: string | null;
             /**
@@ -9980,6 +10328,16 @@ export interface components {
             object_type: string;
             /** Path */
             path: string;
+        };
+        /** BulkCustomerIdentityImportRequest */
+        BulkCustomerIdentityImportRequest: {
+            /**
+             * Dry Run
+             * @default false
+             */
+            dry_run: boolean;
+            /** Rows */
+            rows: components["schemas"]["CustomerIdentityInput"][];
         };
         /** BulkCustomerRow */
         BulkCustomerRow: {
@@ -10209,6 +10567,16 @@ export interface components {
             /** Unit Cost */
             unit_cost?: number | null;
         };
+        /** BulkInventorySnapshotImportRequest */
+        BulkInventorySnapshotImportRequest: {
+            /**
+             * Dry Run
+             * @default false
+             */
+            dry_run: boolean;
+            /** Rows */
+            rows: components["schemas"]["InventorySnapshotRowInput"][];
+        };
         /** BulkInventoryUpsertRequest */
         BulkInventoryUpsertRequest: {
             /**
@@ -10356,6 +10724,32 @@ export interface components {
             vendor_id?: string | null;
         };
         /**
+         * BulkOrderItemAttributionRow
+         * @description One staff attribution share on a bulk-imported sales order line.
+         */
+        BulkOrderItemAttributionRow: {
+            /** Attribution Status */
+            attribution_status?: ("attributed" | "unattributed") | null;
+            /** Eligible For Ranking */
+            eligible_for_ranking?: boolean | null;
+            /** Employee Code */
+            employee_code?: string | null;
+            /** Employee Id */
+            employee_id?: string | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Notes */
+            notes?: string | null;
+            /** Role */
+            role?: string | null;
+            /** Share Amount */
+            share_amount?: number | null;
+            /** Share Ratio */
+            share_ratio: number;
+        };
+        /**
          * BulkOrderLineRow
          * @description One line of a historical sales or purchase order. Unlike quotations,
          *     order lines accept signed non-zero quantities and signed amounts so mixed
@@ -10364,6 +10758,8 @@ export interface components {
         BulkOrderLineRow: {
             /** Amount */
             amount?: number | null;
+            /** Attributions */
+            attributions?: components["schemas"]["BulkOrderItemAttributionRow"][];
             /** Custom Fields */
             custom_fields?: {
                 [key: string]: unknown;
@@ -10381,6 +10777,11 @@ export interface components {
             list_price_snapshot?: number | null;
             /** Notes */
             notes?: string | null;
+            /**
+             * Preserve Amount Variance
+             * @default false
+             */
+            preserve_amount_variance: boolean;
             /** Product Code */
             product_code?: string | null;
             /** Product Name Snapshot */
@@ -10510,6 +10911,8 @@ export interface components {
         };
         /** BulkProductRow */
         BulkProductRow: {
+            /** Brand */
+            brand?: string | null;
             /** Category Code */
             category_code?: string | null;
             /** Category Id */
@@ -10537,6 +10940,10 @@ export interface components {
              * @enum {string}
              */
             product_type: "finished_good" | "raw_material" | "semi_finished" | "service";
+            /** Season */
+            season?: string | null;
+            /** Series */
+            series?: string | null;
             /** Spec */
             spec?: string | null;
             /**
@@ -10815,6 +11222,16 @@ export interface components {
             total_amount?: number | null;
             /** Valid Until */
             valid_until?: string | null;
+        };
+        /** BulkStoreDailyReportImportRequest */
+        BulkStoreDailyReportImportRequest: {
+            /**
+             * Dry Run
+             * @default false
+             */
+            dry_run: boolean;
+            /** Rows */
+            rows: components["schemas"]["StoreDailyReportInput"][];
         };
         /**
          * BulkSupplierRow
@@ -12055,8 +12472,14 @@ export interface components {
             owner_employee_id?: string | null;
             /** Parent Line Id */
             parent_line_id?: string | null;
+            /** Period End */
+            period_end?: string | null;
+            /** Period Start */
+            period_start?: string | null;
             /** Product Category Id */
             product_category_id?: string | null;
+            /** Sales Channel Id */
+            sales_channel_id?: string | null;
             /** Sort Order */
             sort_order?: number | null;
             /**
@@ -12065,6 +12488,8 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "closed";
+            /** Store Id */
+            store_id?: string | null;
             /** Territory Id */
             territory_id?: string | null;
         };
@@ -12510,6 +12935,36 @@ export interface components {
             title?: string | null;
             /** Wechat */
             wechat?: string | null;
+        };
+        /** CreateCustomerIdentityLinkRequest */
+        CreateCustomerIdentityLinkRequest: {
+            /** Asserted By */
+            asserted_by?: string | null;
+            /** Confidence */
+            confidence?: number | null;
+            /** Effective From */
+            effective_from?: string | null;
+            /** Effective To */
+            effective_to?: string | null;
+            /** Evidence */
+            evidence?: {
+                [key: string]: unknown;
+            };
+            /** Evidence Type */
+            evidence_type: string;
+            /** Left Identity Id */
+            left_identity_id: string;
+            /**
+             * Link Type
+             * @default same_person
+             */
+            link_type: string;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Right Identity Id */
+            right_identity_id: string;
         };
         /** CreateCustomerProductRequest */
         CreateCustomerProductRequest: {
@@ -13659,12 +14114,29 @@ export interface components {
              */
             status: "active" | "archived";
         };
+        /** CreateProductClassificationRequest */
+        CreateProductClassificationRequest: {
+            /** Axis */
+            axis: string;
+            /** Category Id */
+            category_id?: string | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Product Id */
+            product_id: string;
+            /** Value */
+            value: string;
+        };
         /** CreateProductImageRequest */
         CreateProductImageRequest: {
             /** Attachment Id */
             attachment_id: string;
             /** Caption */
             caption?: string | null;
+            /** Color Code */
+            color_code?: string | null;
             /**
              * Image Type
              * @default other
@@ -13681,6 +14153,8 @@ export interface components {
             };
             /** Product Id */
             product_id: string;
+            /** Sku Id */
+            sku_id?: string | null;
             /** Sort Order */
             sort_order?: number | null;
         };
@@ -13691,6 +14165,10 @@ export interface components {
              * @default CNY
              */
             currency: string;
+            /** Effective From */
+            effective_from?: string | null;
+            /** Effective To */
+            effective_to?: string | null;
             /** Metadata */
             metadata?: {
                 [key: string]: unknown;
@@ -13719,6 +14197,8 @@ export interface components {
         };
         /** CreateProductRequest */
         CreateProductRequest: {
+            /** Brand */
+            brand?: string | null;
             /** Category Id */
             category_id?: string | null;
             /**
@@ -13742,6 +14222,10 @@ export interface components {
              * @enum {string}
              */
             product_type: "finished_good" | "raw_material" | "semi_finished" | "service";
+            /** Season */
+            season?: string | null;
+            /** Series */
+            series?: string | null;
             /** Spec */
             spec?: string | null;
             /**
@@ -14269,6 +14753,13 @@ export interface components {
             notes?: string | null;
             /** Order Id */
             order_id: string;
+            /** Original Order Item Id */
+            original_order_item_id?: string | null;
+            /**
+             * Preserve Amount Variance
+             * @default false
+             */
+            preserve_amount_variance: boolean;
             /** Product Id */
             product_id?: string | null;
             /** Product Name Snapshot */
@@ -14313,6 +14804,8 @@ export interface components {
             };
             /** Customer Id */
             customer_id?: string | null;
+            /** Customer Identity Id */
+            customer_identity_id?: string | null;
             /** Customer Name Snapshot */
             customer_name_snapshot?: string | null;
             /** Delivery Terms */
@@ -14625,6 +15118,22 @@ export interface components {
             /** Store Id */
             store_id: string;
         };
+        /** CreateStoreGroupMemberRequest */
+        CreateStoreGroupMemberRequest: {
+            /**
+             * Group Axis
+             * @default channel_group
+             */
+            group_axis: string;
+            /** Group Name */
+            group_name: string;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Store Id */
+            store_id: string;
+        };
         /** CreateStoreRequest */
         CreateStoreRequest: {
             /** Address */
@@ -14634,6 +15143,8 @@ export interface components {
              * @enum {string}
              */
             channel: "offline" | "online";
+            /** Channel Group */
+            channel_group?: string | null;
             /** Metadata */
             metadata?: {
                 [key: string]: unknown;
@@ -14654,6 +15165,10 @@ export interface components {
             status: "active" | "archived";
             /** Store Code */
             store_code?: string | null;
+            /** Store Tier */
+            store_tier?: string | null;
+            /** Territory Id */
+            territory_id?: string | null;
         };
         /** CreateSupplierProductRequest */
         CreateSupplierProductRequest: {
@@ -15027,6 +15542,136 @@ export interface components {
             relations?: components["schemas"]["CustomerRelationSideRead"][];
             territory?: components["schemas"]["TerritoryRead"] | null;
         };
+        /** CustomerIdentityImportResult */
+        CustomerIdentityImportResult: {
+            /** Applied */
+            applied: boolean;
+            /** Created */
+            created: number;
+            /** Dry Run */
+            dry_run: boolean;
+            /** Total */
+            total: number;
+            /** Updated */
+            updated: number;
+        };
+        /** CustomerIdentityInput */
+        CustomerIdentityInput: {
+            /** Card No */
+            card_no?: string | null;
+            /** Customer Id */
+            customer_id?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** External Id */
+            external_id: string;
+            /** Identity Kind */
+            identity_kind?: string | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Phone */
+            phone?: string | null;
+            /** Registered At */
+            registered_at?: string | null;
+            /** Source */
+            source: string;
+            /**
+             * Status
+             * @default active
+             * @enum {string}
+             */
+            status: "active" | "archived";
+            /** Union Id */
+            union_id?: string | null;
+        };
+        /** CustomerIdentityLinkRead */
+        CustomerIdentityLinkRead: {
+            /** Asserted By */
+            asserted_by?: string | null;
+            /** Confidence */
+            confidence?: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Effective From */
+            effective_from?: string | null;
+            /** Effective To */
+            effective_to?: string | null;
+            /** Evidence */
+            evidence?: {
+                [key: string]: unknown;
+            };
+            /** Evidence Type */
+            evidence_type: string;
+            /** Id */
+            id: string;
+            /** Left Identity Id */
+            left_identity_id: string;
+            /** Link Type */
+            link_type: string;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Revoke Reason */
+            revoke_reason?: string | null;
+            /** Revoked At */
+            revoked_at?: string | null;
+            /** Revoked By */
+            revoked_by?: string | null;
+            /** Right Identity Id */
+            right_identity_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "revoked" | "expired";
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** CustomerIdentityRead */
+        CustomerIdentityRead: {
+            /** Card No */
+            card_no?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Customer Id */
+            customer_id?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** External Id */
+            external_id: string;
+            /** Id */
+            id: string;
+            /** Identity Kind */
+            identity_kind?: string | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Phone */
+            phone?: string | null;
+            /** Registered At */
+            registered_at?: string | null;
+            /** Source */
+            source: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "archived";
+            /** Union Id */
+            union_id?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
         /** CustomerProductRead */
         CustomerProductRead: {
             /** Agreed Price */
@@ -15248,8 +15893,15 @@ export interface components {
             generated_at?: string | null;
             /** Generated By */
             generated_by?: string | null;
+            /** Has Drift */
+            has_drift?: boolean | null;
             /** Id */
             id: string;
+            /**
+             * Includes Orders
+             * @default false
+             */
+            includes_orders: boolean;
             /** Items */
             items?: components["schemas"]["CustomerStatementItemRead"][] | null;
             /** Opening Balance */
@@ -15838,6 +16490,21 @@ export interface components {
             data: components["schemas"]["CustomerDetailRead"];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
+        /** Envelope[CustomerIdentityImportResult] */
+        Envelope_CustomerIdentityImportResult_: {
+            data: components["schemas"]["CustomerIdentityImportResult"];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** Envelope[CustomerIdentityLinkRead] */
+        Envelope_CustomerIdentityLinkRead_: {
+            data: components["schemas"]["CustomerIdentityLinkRead"];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** Envelope[CustomerIdentityRead] */
+        Envelope_CustomerIdentityRead_: {
+            data: components["schemas"]["CustomerIdentityRead"];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
         /** Envelope[CustomerProductRead] */
         Envelope_CustomerProductRead_: {
             data: components["schemas"]["CustomerProductRead"];
@@ -15946,6 +16613,21 @@ export interface components {
         /** Envelope[InventoryItemRead] */
         Envelope_InventoryItemRead_: {
             data: components["schemas"]["InventoryItemRead"];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** Envelope[InventorySnapshotCoverageRead] */
+        Envelope_InventorySnapshotCoverageRead_: {
+            data: components["schemas"]["InventorySnapshotCoverageRead"];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** Envelope[InventorySnapshotImportResult] */
+        Envelope_InventorySnapshotImportResult_: {
+            data: components["schemas"]["InventorySnapshotImportResult"];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** Envelope[InventorySnapshotRead] */
+        Envelope_InventorySnapshotRead_: {
+            data: components["schemas"]["InventorySnapshotRead"];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
         /** Envelope[InvitationUserRead] */
@@ -16093,6 +16775,11 @@ export interface components {
             data: components["schemas"]["ProductCategoryRead"];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
+        /** Envelope[ProductClassificationRead] */
+        Envelope_ProductClassificationRead_: {
+            data: components["schemas"]["ProductClassificationRead"];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
         /** Envelope[ProductImageRead] */
         Envelope_ProductImageRead_: {
             data: components["schemas"]["ProductImageRead"];
@@ -16191,6 +16878,11 @@ export interface components {
         /** Envelope[RegistrationVerificationResponse] */
         Envelope_RegistrationVerificationResponse_: {
             data: components["schemas"]["RegistrationVerificationResponse"];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** Envelope[ResolvedCustomerIdentityGraph] */
+        Envelope_ResolvedCustomerIdentityGraph_: {
+            data: components["schemas"]["ResolvedCustomerIdentityGraph"];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
         /** Envelope[ResourceRead] */
@@ -16293,9 +16985,29 @@ export interface components {
             data: components["schemas"]["StockTransferRead"];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
+        /** Envelope[StoreDailyReportImportResult] */
+        Envelope_StoreDailyReportImportResult_: {
+            data: components["schemas"]["StoreDailyReportImportResult"];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** Envelope[StoreDailyReportRead] */
+        Envelope_StoreDailyReportRead_: {
+            data: components["schemas"]["StoreDailyReportRead"];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** Envelope[StoreDailyReportSummaryRead] */
+        Envelope_StoreDailyReportSummaryRead_: {
+            data: components["schemas"]["StoreDailyReportSummaryRead"];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
         /** Envelope[StoreFacilityRead] */
         Envelope_StoreFacilityRead_: {
             data: components["schemas"]["StoreFacilityRead"];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** Envelope[StoreGroupMemberRead] */
+        Envelope_StoreGroupMemberRead_: {
+            data: components["schemas"]["StoreGroupMemberRead"];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
         /** Envelope[StoreRead] */
@@ -17031,6 +17743,12 @@ export interface components {
             /** Customer Id */
             customer_id: string;
             /**
+             * Include Orders
+             * @description also state sales orders and returns settled directly, without an invoice, as charges and credits (aging's orders=true) — whether they are claims on the customer is the workspace's call
+             * @default false
+             */
+            include_orders: boolean;
+            /**
              * Period End
              * Format: date
              */
@@ -17275,6 +17993,184 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** InventorySnapshotCoverageRead */
+        InventorySnapshotCoverageRead: {
+            /** Date From */
+            date_from?: string | null;
+            /** Date Thru */
+            date_thru?: string | null;
+            /** Explicit Missing */
+            explicit_missing: number;
+            /** Observed Negative */
+            observed_negative: number;
+            /** Observed Positive */
+            observed_positive: number;
+            /** Observed Zero */
+            observed_zero: number;
+            /**
+             * Snapshot Type
+             * @enum {string}
+             */
+            snapshot_type: "daily" | "month_end";
+            /** Total Expected In */
+            total_expected_in: number;
+            /** Total Expected Out */
+            total_expected_out: number;
+            /** Total Quantity On Hand */
+            total_quantity_on_hand: number;
+            /** Total Rows */
+            total_rows: number;
+        };
+        /** InventorySnapshotImportResult */
+        InventorySnapshotImportResult: {
+            /** Applied */
+            applied: boolean;
+            /** Created */
+            created: number;
+            /** Dry Run */
+            dry_run: boolean;
+            /** Total */
+            total: number;
+            /** Updated */
+            updated: number;
+        };
+        /** InventorySnapshotRead */
+        InventorySnapshotRead: {
+            /** Available To Promise */
+            available_to_promise?: number | null;
+            /** Collected At */
+            collected_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Expected In */
+            expected_in?: number | null;
+            /** Expected Out */
+            expected_out?: number | null;
+            /** Facility */
+            facility: string;
+            /** Facility Id */
+            facility_id?: string | null;
+            /**
+             * Granularity
+             * @enum {string}
+             */
+            granularity: "product" | "sku";
+            /** Id */
+            id: string;
+            /** Lot Id */
+            lot_id: string;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Observation Status
+             * @enum {string}
+             */
+            observation_status: "observed" | "missing";
+            /** Period Key */
+            period_key?: string | null;
+            /** Product Id */
+            product_id: string;
+            /** Quantity On Hand */
+            quantity_on_hand?: number | null;
+            /** Remarks */
+            remarks?: string | null;
+            /** Sku Id */
+            sku_id?: string | null;
+            /**
+             * Snapshot Date
+             * Format: date
+             */
+            snapshot_date: string;
+            /**
+             * Snapshot Type
+             * @enum {string}
+             */
+            snapshot_type: "daily" | "month_end";
+            /** Source */
+            source?: string | null;
+            /**
+             * Stock State
+             * @enum {string}
+             */
+            stock_state: "positive" | "zero" | "negative" | "missing";
+            /** Stock Value */
+            stock_value?: number | null;
+            /** Unit Cost */
+            unit_cost?: number | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** InventorySnapshotRowInput */
+        InventorySnapshotRowInput: {
+            /** Available To Promise */
+            available_to_promise?: number | null;
+            /** Collected At */
+            collected_at?: string | null;
+            /**
+             * Currency
+             * @default CNY
+             */
+            currency: string;
+            /** Expected In */
+            expected_in?: number | null;
+            /** Expected Out */
+            expected_out?: number | null;
+            /**
+             * Facility
+             * @default
+             */
+            facility: string;
+            /** Facility Id */
+            facility_id?: string | null;
+            /**
+             * Lot Id
+             * @default
+             */
+            lot_id: string;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Observation Status */
+            observation_status?: ("observed" | "missing") | null;
+            /** Period Key */
+            period_key?: string | null;
+            /** Product Code */
+            product_code?: string | null;
+            /** Product Id */
+            product_id?: string | null;
+            /** Quantity On Hand */
+            quantity_on_hand?: number | null;
+            /** Remarks */
+            remarks?: string | null;
+            /** Sku Code */
+            sku_code?: string | null;
+            /** Sku Id */
+            sku_id?: string | null;
+            /**
+             * Snapshot Date
+             * Format: date
+             */
+            snapshot_date: string;
+            /**
+             * Snapshot Type
+             * @enum {string}
+             */
+            snapshot_type: "daily" | "month_end";
+            /** Source */
+            source?: string | null;
+            /** Stock Value */
+            stock_value?: number | null;
+            /** Unit Cost */
+            unit_cost?: number | null;
         };
         /** InvitationUserRead */
         InvitationUserRead: {
@@ -18253,6 +19149,18 @@ export interface components {
             data: components["schemas"]["CustomerContactRead"][];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
+        /** ListEnvelope[CustomerIdentityLinkRead] */
+        ListEnvelope_CustomerIdentityLinkRead_: {
+            /** Data */
+            data: components["schemas"]["CustomerIdentityLinkRead"][];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** ListEnvelope[CustomerIdentityRead] */
+        ListEnvelope_CustomerIdentityRead_: {
+            /** Data */
+            data: components["schemas"]["CustomerIdentityRead"][];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
         /** ListEnvelope[CustomerProductRead] */
         ListEnvelope_CustomerProductRead_: {
             /** Data */
@@ -18397,6 +19305,12 @@ export interface components {
             data: components["schemas"]["InventoryItemRead"][];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
+        /** ListEnvelope[InventorySnapshotRead] */
+        ListEnvelope_InventorySnapshotRead_: {
+            /** Data */
+            data: components["schemas"]["InventorySnapshotRead"][];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
         /** ListEnvelope[InvoiceItemRead] */
         ListEnvelope_InvoiceItemRead_: {
             /** Data */
@@ -18509,6 +19423,12 @@ export interface components {
         ListEnvelope_ProductCategoryRead_: {
             /** Data */
             data: components["schemas"]["ProductCategoryRead"][];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** ListEnvelope[ProductClassificationRead] */
+        ListEnvelope_ProductClassificationRead_: {
+            /** Data */
+            data: components["schemas"]["ProductClassificationRead"][];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
         /** ListEnvelope[ProductImageRead] */
@@ -18691,10 +19611,22 @@ export interface components {
             data: components["schemas"]["StockTransferRead"][];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
+        /** ListEnvelope[StoreDailyReportRead] */
+        ListEnvelope_StoreDailyReportRead_: {
+            /** Data */
+            data: components["schemas"]["StoreDailyReportRead"][];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
         /** ListEnvelope[StoreFacilityRead] */
         ListEnvelope_StoreFacilityRead_: {
             /** Data */
             data: components["schemas"]["StoreFacilityRead"][];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** ListEnvelope[StoreGroupMemberRead] */
+        ListEnvelope_StoreGroupMemberRead_: {
+            /** Data */
+            data: components["schemas"]["StoreGroupMemberRead"][];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
         /** ListEnvelope[StoreRead] */
@@ -19624,12 +20556,38 @@ export interface components {
              */
             updated_at: string;
         };
+        /** ProductClassificationRead */
+        ProductClassificationRead: {
+            /** Axis */
+            axis: string;
+            /** Category Id */
+            category_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Product Id */
+            product_id: string;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Value */
+            value: string;
+        };
         /** ProductImageRead */
         ProductImageRead: {
             /** Attachment Id */
             attachment_id: string;
             /** Caption */
             caption?: string | null;
+            /** Color Code */
+            color_code?: string | null;
             /** Content Type */
             content_type?: string | null;
             /**
@@ -19653,6 +20611,8 @@ export interface components {
             product_id: string;
             /** Size Bytes */
             size_bytes?: number | null;
+            /** Sku Id */
+            sku_id?: string | null;
             /** Sort Order */
             sort_order?: number | null;
             /**
@@ -19670,6 +20630,10 @@ export interface components {
             created_at: string;
             /** Currency */
             currency: string;
+            /** Effective From */
+            effective_from?: string | null;
+            /** Effective To */
+            effective_to?: string | null;
             /** Id */
             id: string;
             /** Metadata */
@@ -19701,6 +20665,8 @@ export interface components {
         };
         /** ProductRead */
         ProductRead: {
+            /** Brand */
+            brand?: string | null;
             /** Category Id */
             category_id?: string | null;
             /** Category Name */
@@ -19736,6 +20702,10 @@ export interface components {
              * @enum {string}
              */
             product_type: "finished_good" | "raw_material" | "semi_finished" | "service";
+            /** Season */
+            season?: string | null;
+            /** Series */
+            series?: string | null;
             /**
              * Sku Count
              * @default 0
@@ -21002,6 +21972,34 @@ export interface components {
              */
             with_candidates: boolean;
         };
+        /** ResolvedCustomerIdentityGraph */
+        ResolvedCustomerIdentityGraph: {
+            /** Active Links */
+            active_links: components["schemas"]["CustomerIdentityLinkRead"][];
+            /** As Of */
+            as_of?: string | null;
+            /** Identities */
+            identities: components["schemas"]["CustomerIdentityRead"][];
+            /** Orders */
+            orders: components["schemas"]["ResolvedIdentityOrderSummary"][];
+            /** Root Identity Id */
+            root_identity_id: string;
+        };
+        /** ResolvedIdentityOrderSummary */
+        ResolvedIdentityOrderSummary: {
+            /** Customer Identity Id */
+            customer_identity_id: string;
+            /** Order Id */
+            order_id: string;
+            /** Order Kind */
+            order_kind: string;
+            /** Order No */
+            order_no: string;
+            /** Status */
+            status: string;
+            /** Total Amount */
+            total_amount?: number | null;
+        };
         /** ResourceBookingRead */
         ResourceBookingRead: {
             /** Booked By Employee Id */
@@ -21189,6 +22187,11 @@ export interface components {
             revised_by?: string | null;
             /** Source */
             source?: ("web" | "api" | "ai" | "system") | null;
+        };
+        /** RevokeCustomerIdentityLinkRequest */
+        RevokeCustomerIdentityLinkRequest: {
+            /** Revoke Reason */
+            revoke_reason: string;
         };
         /** RevokeLedgerWaiverRequest */
         RevokeLedgerWaiverRequest: {
@@ -21403,6 +22406,13 @@ export interface components {
             notes?: string | null;
             /** Order Id */
             order_id?: string | null;
+            /** Original Order Item Id */
+            original_order_item_id?: string | null;
+            /**
+             * Preserve Amount Variance
+             * @default false
+             */
+            preserve_amount_variance: boolean;
             /** Product Id */
             product_id?: string | null;
             /** Product Name Snapshot */
@@ -21456,6 +22466,8 @@ export interface components {
             order_id: string;
             /** Order No */
             order_no?: string | null;
+            /** Original Order Item Id */
+            original_order_item_id?: string | null;
             product?: components["schemas"]["QuotationProductReferenceRead"] | null;
             /** Product Id */
             product_id?: string | null;
@@ -21515,6 +22527,8 @@ export interface components {
             order_id: string;
             /** Order No */
             order_no?: string | null;
+            /** Original Order Item Id */
+            original_order_item_id?: string | null;
             /** Product Id */
             product_id?: string | null;
             /** Product Name Snapshot */
@@ -21566,6 +22580,8 @@ export interface components {
             };
             /** Customer Id */
             customer_id?: string | null;
+            /** Customer Identity Id */
+            customer_identity_id?: string | null;
             /** Customer Name Snapshot */
             customer_name_snapshot?: string | null;
             /** Delivery Terms */
@@ -22323,6 +23339,13 @@ export interface components {
             notes?: string | null;
             /** Order Id */
             order_id?: string | null;
+            /** Original Order Item Id */
+            original_order_item_id?: string | null;
+            /**
+             * Preserve Amount Variance
+             * @default false
+             */
+            preserve_amount_variance: boolean;
             /** Product Id */
             product_id?: string | null;
             /** Product Name Snapshot */
@@ -23063,6 +24086,197 @@ export interface components {
             /** Updated At */
             updated_at?: string | null;
         };
+        /** StoreDailyReportImportResult */
+        StoreDailyReportImportResult: {
+            /** Applied */
+            applied: boolean;
+            /** Created */
+            created: number;
+            /** Dry Run */
+            dry_run: boolean;
+            /** Total */
+            total: number;
+            /** Updated */
+            updated: number;
+        };
+        /** StoreDailyReportInput */
+        StoreDailyReportInput: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Collected At */
+            collected_at?: string | null;
+            /** Collected Date */
+            collected_date?: string | null;
+            /**
+             * Create Revision
+             * @default false
+             */
+            create_revision: boolean;
+            /**
+             * Currency
+             * @default CNY
+             */
+            currency: string;
+            /** Customer Profile */
+            customer_profile?: {
+                [key: string]: unknown;
+            };
+            /** Daily Target Amount */
+            daily_target_amount?: number | null;
+            /** Employee Code */
+            employee_code?: string | null;
+            /** Employee Id */
+            employee_id?: string | null;
+            /** Entering Traffic */
+            entering_traffic?: number | null;
+            /** Foot Traffic */
+            foot_traffic?: number | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Monthly Target Amount */
+            monthly_target_amount?: number | null;
+            /** Mtd Target Amount */
+            mtd_target_amount?: number | null;
+            /** Remarks */
+            remarks?: string | null;
+            /** Reported Return Amount */
+            reported_return_amount?: number | null;
+            /** Reported Sales Amount */
+            reported_sales_amount?: number | null;
+            /** Reported Units Sold */
+            reported_units_sold?: number | null;
+            /** Source */
+            source?: string | null;
+            /** Source Ref */
+            source_ref?: string | null;
+            /** Store Code */
+            store_code?: string | null;
+            /** Store Id */
+            store_id?: string | null;
+            /** Store Name Snapshot */
+            store_name_snapshot?: string | null;
+            /** Temp Max C */
+            temp_max_c?: number | null;
+            /** Temp Min C */
+            temp_min_c?: number | null;
+            /** Transaction Count */
+            transaction_count?: number | null;
+            /** Weather Condition */
+            weather_condition?: string | null;
+            /** Weather Notes */
+            weather_notes?: string | null;
+        };
+        /** StoreDailyReportRead */
+        StoreDailyReportRead: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Collected At */
+            collected_at?: string | null;
+            /** Collected Date */
+            collected_date?: string | null;
+            /** Conversion Rate */
+            conversion_rate?: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Customer Profile */
+            customer_profile?: {
+                [key: string]: unknown;
+            };
+            /** Daily Target Achievement */
+            daily_target_achievement?: number | null;
+            /** Daily Target Amount */
+            daily_target_amount?: number | null;
+            /** Employee Id */
+            employee_id?: string | null;
+            /** Entering Traffic */
+            entering_traffic?: number | null;
+            /** Foot Traffic */
+            foot_traffic?: number | null;
+            /** Id */
+            id: string;
+            /**
+             * Is Latest
+             * @default true
+             */
+            is_latest: boolean;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Monthly Target Amount */
+            monthly_target_amount?: number | null;
+            /** Mtd Target Amount */
+            mtd_target_amount?: number | null;
+            /** Remarks */
+            remarks?: string | null;
+            /** Reported Return Amount */
+            reported_return_amount?: number | null;
+            /** Reported Sales Amount */
+            reported_sales_amount?: number | null;
+            /** Reported Units Sold */
+            reported_units_sold?: number | null;
+            /**
+             * Revision No
+             * @default 1
+             */
+            revision_no: number;
+            /** Source */
+            source?: string | null;
+            /** Source Ref */
+            source_ref?: string | null;
+            /** Store Id */
+            store_id?: string | null;
+            /** Store Name */
+            store_name?: string | null;
+            /** Store Name Snapshot */
+            store_name_snapshot?: string | null;
+            /** Temp Max C */
+            temp_max_c?: number | null;
+            /** Temp Min C */
+            temp_min_c?: number | null;
+            /** Transaction Count */
+            transaction_count?: number | null;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Weather Condition */
+            weather_condition?: string | null;
+            /** Weather Notes */
+            weather_notes?: string | null;
+        };
+        /** StoreDailyReportSummaryRead */
+        StoreDailyReportSummaryRead: {
+            /** Overall Conversion Rate */
+            overall_conversion_rate?: number | null;
+            /** Overall Target Achievement */
+            overall_target_achievement?: number | null;
+            /** Report Count */
+            report_count: number;
+            /** Total Daily Target Amount */
+            total_daily_target_amount: number;
+            /** Total Foot Traffic */
+            total_foot_traffic: number;
+            /** Total Reported Sales Amount */
+            total_reported_sales_amount: number;
+            /** Total Transaction Count */
+            total_transaction_count: number;
+            /** Weather Days */
+            weather_days: {
+                [key: string]: number;
+            };
+        };
         /** StoreFacilityRead */
         StoreFacilityRead: {
             /**
@@ -23096,6 +24310,28 @@ export interface components {
              */
             updated_at: string;
         };
+        /** StoreGroupMemberRead */
+        StoreGroupMemberRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Group Axis */
+            group_axis: string;
+            /** Group Name */
+            group_name: string;
+            /** Id */
+            id: string;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Store Id */
+            store_id: string;
+            /** Updated At */
+            updated_at?: string | null;
+        };
         /** StoreRead */
         StoreRead: {
             /** Address */
@@ -23105,6 +24341,8 @@ export interface components {
              * @enum {string}
              */
             channel: "offline" | "online";
+            /** Channel Group */
+            channel_group?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -23132,6 +24370,10 @@ export interface components {
             status: string;
             /** Store Code */
             store_code?: string | null;
+            /** Store Tier */
+            store_tier?: string | null;
+            /** Territory Id */
+            territory_id?: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -23929,6 +25171,10 @@ export interface components {
             name?: string | null;
             /** Owner Employee Id */
             owner_employee_id?: string | null;
+            /** Period End */
+            period_end?: string | null;
+            /** Period Start */
+            period_start?: string | null;
             /** Sort Order */
             sort_order?: number | null;
             /** Status */
@@ -24229,6 +25475,29 @@ export interface components {
             title?: string | null;
             /** Wechat */
             wechat?: string | null;
+        };
+        /** UpdateCustomerIdentityRequest */
+        UpdateCustomerIdentityRequest: {
+            /** Card No */
+            card_no?: string | null;
+            /** Customer Id */
+            customer_id?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Identity Kind */
+            identity_kind?: string | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            } | null;
+            /** Phone */
+            phone?: string | null;
+            /** Registered At */
+            registered_at?: string | null;
+            /** Status */
+            status?: ("active" | "archived") | null;
+            /** Union Id */
+            union_id?: string | null;
         };
         /** UpdateCustomerProductRequest */
         UpdateCustomerProductRequest: {
@@ -24981,6 +26250,8 @@ export interface components {
         UpdateProductImageRequest: {
             /** Caption */
             caption?: string | null;
+            /** Color Code */
+            color_code?: string | null;
             /** Image Type */
             image_type?: string | null;
             /** Is Primary */
@@ -24989,11 +26260,17 @@ export interface components {
             metadata?: {
                 [key: string]: unknown;
             } | null;
+            /** Sku Id */
+            sku_id?: string | null;
             /** Sort Order */
             sort_order?: number | null;
         };
         /** UpdateProductPriceRequest */
         UpdateProductPriceRequest: {
+            /** Effective From */
+            effective_from?: string | null;
+            /** Effective To */
+            effective_to?: string | null;
             /** Metadata */
             metadata?: {
                 [key: string]: unknown;
@@ -25009,6 +26286,8 @@ export interface components {
         };
         /** UpdateProductRequest */
         UpdateProductRequest: {
+            /** Brand */
+            brand?: string | null;
             /** Category Id */
             category_id?: string | null;
             /**
@@ -25032,6 +26311,10 @@ export interface components {
              * @enum {string}
              */
             product_type: "finished_good" | "raw_material" | "semi_finished" | "service";
+            /** Season */
+            season?: string | null;
+            /** Series */
+            series?: string | null;
             /** Spec */
             spec?: string | null;
             /**
@@ -25438,6 +26721,10 @@ export interface components {
             list_price_snapshot?: number | null;
             /** Notes */
             notes?: string | null;
+            /** Original Order Item Id */
+            original_order_item_id?: string | null;
+            /** Preserve Amount Variance */
+            preserve_amount_variance?: boolean | null;
             /** Product Id */
             product_id?: string | null;
             /** Product Name Snapshot */
@@ -25477,6 +26764,8 @@ export interface components {
             } | null;
             /** Customer Id */
             customer_id?: string | null;
+            /** Customer Identity Id */
+            customer_identity_id?: string | null;
             /** Customer Name Snapshot */
             customer_name_snapshot?: string | null;
             /** Delivery Terms */
@@ -25706,6 +26995,8 @@ export interface components {
             address?: string | null;
             /** Channel */
             channel?: ("offline" | "online") | null;
+            /** Channel Group */
+            channel_group?: string | null;
             /** Metadata */
             metadata?: {
                 [key: string]: unknown;
@@ -25722,6 +27013,10 @@ export interface components {
             status?: ("active" | "archived") | null;
             /** Store Code */
             store_code?: string | null;
+            /** Store Tier */
+            store_tier?: string | null;
+            /** Territory Id */
+            territory_id?: string | null;
         };
         /** UpdateSupplierProductRequest */
         UpdateSupplierProductRequest: {
@@ -27438,6 +28733,8 @@ export interface operations {
                 detail?: boolean;
                 /** @description comma-separated document states to leave out, such as written_off — the workspace's call */
                 exclude_status?: string | null;
+                /** @description receivable side: also count sales orders and returns settled directly, without an invoice — whether they are claims on the customer is the workspace's call */
+                orders?: boolean;
             };
             header?: {
                 "X-API-Key"?: string | null;
@@ -34150,6 +35447,385 @@ export interface operations {
             };
         };
     };
+    list_customer_identities_api_v1_customer_identities_get: {
+        parameters: {
+            query?: {
+                source?: string | null;
+                external_id?: string | null;
+                customer_id?: string | null;
+                phone?: string | null;
+                union_id?: string | null;
+                card_no?: string | null;
+                status?: ("active" | "archived") | null;
+                limit?: number;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope_CustomerIdentityRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upsert_customer_identity_api_v1_customer_identities_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerIdentityInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CustomerIdentityRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_customer_identities_api_v1_customer_identities_import_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkCustomerIdentityImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CustomerIdentityImportResult_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_customer_identity_api_v1_customer_identities__identity_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                identity_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CustomerIdentityRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_customer_identity_api_v1_customer_identities__identity_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                identity_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCustomerIdentityRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CustomerIdentityRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_customer_identity_graph_api_v1_customer_identities__identity_id__resolved_get: {
+        parameters: {
+            query?: {
+                link_type?: string;
+                as_of?: string | null;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                identity_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_ResolvedCustomerIdentityGraph_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_customer_identity_links_api_v1_customer_identity_links_get: {
+        parameters: {
+            query?: {
+                identity_id?: string | null;
+                status?: ("active" | "revoked" | "expired") | null;
+                link_type?: string | null;
+                evidence_type?: string | null;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope_CustomerIdentityLinkRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_customer_identity_link_api_v1_customer_identity_links_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCustomerIdentityLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CustomerIdentityLinkRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_customer_identity_link_api_v1_customer_identity_links__link_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                link_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeCustomerIdentityLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CustomerIdentityLinkRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_customer_products_api_v1_customer_products_get: {
         parameters: {
             query?: {
@@ -34550,6 +36226,8 @@ export interface operations {
                 customer_id?: string | null;
                 status?: ("draft" | "sent" | "confirmed" | "disputed" | "superseded") | null;
                 currency?: string | null;
+                /** @description add has_drift to each: has the book changed since it was frozen */
+                with_drift?: boolean;
             };
             header?: {
                 "X-API-Key"?: string | null;
@@ -34733,6 +36411,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_CustomerStatementRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_customer_statement_drift_api_v1_customer_statements__statement_id__drift_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                statement_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -39583,6 +41299,183 @@ export interface operations {
             };
         };
     };
+    list_inventory_snapshots_api_v1_inventory_snapshots_get: {
+        parameters: {
+            query?: {
+                snapshot_type?: ("daily" | "month_end") | null;
+                snapshot_date?: string | null;
+                date_from?: string | null;
+                date_thru?: string | null;
+                period_key?: string | null;
+                facility?: string | null;
+                facility_id?: string | null;
+                product_id?: string | null;
+                sku_id?: string | null;
+                granularity?: ("product" | "sku") | null;
+                observation_status?: ("observed" | "missing") | null;
+                stock_state?: ("positive" | "zero" | "negative" | "missing") | null;
+                limit?: number;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope_InventorySnapshotRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upsert_inventory_snapshot_api_v1_inventory_snapshots_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InventorySnapshotRowInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_InventorySnapshotRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_inventory_snapshot_coverage_api_v1_inventory_snapshots_coverage_get: {
+        parameters: {
+            query?: {
+                snapshot_type?: "daily" | "month_end";
+                date_from?: string | null;
+                date_thru?: string | null;
+                facility?: string | null;
+                product_id?: string | null;
+                granularity?: ("product" | "sku") | null;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_InventorySnapshotCoverageRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_inventory_snapshots_api_v1_inventory_snapshots_import_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkInventorySnapshotImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_InventorySnapshotImportResult_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_invoice_items_api_v1_invoice_items_get: {
         parameters: {
             query?: {
@@ -44120,10 +46013,132 @@ export interface operations {
             };
         };
     };
+    list_product_classifications_api_v1_product_classifications_get: {
+        parameters: {
+            query?: {
+                product_id?: string | null;
+                axis?: string | null;
+                value?: string | null;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope_ProductClassificationRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_product_classification_api_v1_product_classifications_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProductClassificationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_ProductClassificationRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_product_classification_api_v1_product_classifications__classification_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                classification_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_product_images_api_v1_product_images_get: {
         parameters: {
             query?: {
                 product_id?: string | null;
+                sku_id?: string | null;
+                color_code?: string | null;
                 image_type?: string | null;
                 page?: number | null;
                 /** @description Rows per page, 1–200; larger values are clamped to 200 (meta.page_size says what was used). Sending page or size turns paging on: the response carries meta.total, meta.page, meta.page_size. Omit both for the complete list. To count, send page=1&size=1 and read meta.total. */
@@ -44412,6 +46427,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_ProductPriceRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_effective_product_prices_api_v1_product_prices_effective_get: {
+        parameters: {
+            query: {
+                as_of: string;
+                product_id?: string | null;
+                sku_id?: string | null;
+                price_type?: string | null;
+                currency?: string | null;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope_ProductPriceRead_"];
                 };
             };
             /** @description Validation Error */
@@ -52832,6 +54889,177 @@ export interface operations {
             };
         };
     };
+    list_store_daily_reports_api_v1_store_daily_reports_get: {
+        parameters: {
+            query?: {
+                store_id?: string | null;
+                business_date?: string | null;
+                date_from?: string | null;
+                date_thru?: string | null;
+                collected_date?: string | null;
+                weather_condition?: string | null;
+                source?: string | null;
+                latest_only?: boolean;
+                limit?: number;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope_StoreDailyReportRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upsert_store_daily_report_api_v1_store_daily_reports_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreDailyReportInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_StoreDailyReportRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_store_daily_reports_api_v1_store_daily_reports_import_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkStoreDailyReportImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_StoreDailyReportImportResult_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_store_daily_reports_summary_api_v1_store_daily_reports_summary_get: {
+        parameters: {
+            query?: {
+                store_id?: string | null;
+                date_from?: string | null;
+                date_thru?: string | null;
+                latest_only?: boolean;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_StoreDailyReportSummaryRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_store_facilities_api_v1_store_facilities_get: {
         parameters: {
             query?: {
@@ -52993,6 +55221,126 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Envelope_StoreFacilityRead_"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_store_group_members_api_v1_store_group_members_get: {
+        parameters: {
+            query?: {
+                store_id?: string | null;
+                group_axis?: string | null;
+                group_name?: string | null;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope_StoreGroupMemberRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_store_group_member_api_v1_store_group_members_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStoreGroupMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_StoreGroupMemberRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_store_group_member_api_v1_store_group_members__member_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                member_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -93,7 +93,7 @@ ITEM_FAMILIES: dict[type, ItemFamily] = {
     ),
     SalesOrderItem: ItemFamily(
         SalesOrder, "order_id", "order.submit_own", True, SalesOrderItemRead,
-        ("line_no", "tax_rate", "is_gift", "promised_date"), capture_list_price=True,
+        ("line_no", "tax_rate", "is_gift", "promised_date", "original_order_item_id"), capture_list_price=True,
         list_order=lambda m: (m.line_no.asc().nulls_last(), m.created_at.desc()),
         parent_number="order_no",
     ),
@@ -400,6 +400,13 @@ def build_item(db: Session, actor: Actor, model, payload, *, parent=None):
             detail="an item needs a product_id (or sku_id) or a free-text product_name_snapshot",
         )
     values = {field: getattr(payload, field) for field in family.extra_fields}
+    if model is SalesOrderItem and values.get("original_order_item_id"):
+        orig_item = get_scoped_or_404(db, SalesOrderItem, tenant_id, values["original_order_item_id"])
+        if orig_item.deleted_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="original_order_item_id not found",
+            )
     if family.link_field:
         values[family.link_field] = link_id
     if family.capture_list_price:
@@ -414,6 +421,7 @@ def build_item(db: Session, actor: Actor, model, payload, *, parent=None):
     derived_amount = derive_line_amount(
         payload.quantity, payload.unit_price, payload.amount,
         is_gift=bool(values.get("is_gift")),
+        preserve_amount_variance=bool(getattr(payload, "preserve_amount_variance", False)),
     )
     validate_order_item_sign(parent, payload.quantity, derived_amount)
     item = model(
@@ -567,7 +575,12 @@ def apply_item_updates(db: Session, actor: Actor, model, item, updates: dict) ->
         updates.pop("unit", None)
     if "custom_fields" in updates:
         item.custom_fields_jsonb = updates.pop("custom_fields")
+    preserve_variance = bool(updates.pop("preserve_amount_variance", False))
     pending_attributions = updates.pop("attributions", None) if model is SalesOrderItem else None
+    if model is SalesOrderItem and updates.get("original_order_item_id"):
+        orig_item = get_scoped_or_404(db, SalesOrderItem, tenant_id, updates["original_order_item_id"])
+        if orig_item.deleted_at is not None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="original_order_item_id not found")
     # F-28: a stored amount is an override, and an override written for the
     # OLD price is stale the moment the price or quantity changes. Unless this
     # write sets amount itself, drop it so the line reads as price × quantity
@@ -579,7 +592,10 @@ def apply_item_updates(db: Session, actor: Actor, model, item, updates: dict) ->
         # the amount follows the price: a stated one must agree, an unstated
         # one is recomputed (a gift line is 0)
         item.amount = derive_line_amount(
-            item.quantity, item.unit_price, updates.get("amount"), is_gift=bool(getattr(item, "is_gift", False)))
+            item.quantity, item.unit_price, updates.get("amount"),
+            is_gift=bool(getattr(item, "is_gift", False)),
+            preserve_amount_variance=preserve_variance,
+        )
         parent = db.get(family.parent_model, getattr(item, family.parent_field))
         validate_order_item_sign(parent, item.quantity, item.amount)
     if pending_attributions is not None:

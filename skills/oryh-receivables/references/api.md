@@ -122,6 +122,7 @@ POST /invoice-items
 | `currency` | one currency |
 | `detail` | `false` leaves out each party's `documents` |
 | `exclude_status` | comma-separated document states to leave out (`written_off`) — the workspace's call |
+| `orders` | `true`: also count sales orders and returns settled directly, without an invoice — the workspace's call; needs `order.read_all` |
 
 Counted: sales invoices and notes, and receipts not fully applied, from the day their workflow reached issue (approval, for a
 claim) and not void or deleted; settlements by their payment's date (never
@@ -146,7 +147,15 @@ overdue. Unapplied money and open credit notes in the party's favour →
 ```
 
 Document `type`: `invoice`, `credit_note`, `debit_note`, `payment`
-(unapplied money). Parties are ordered by `net`, largest first. `omitted`
+(unapplied money), and with `orders=true` `sales_order` and `sales_return`.
+An order counts from confirmation on, a return from approval on, when it
+names a customer, is not deleted and no live invoice names it (an invoiced
+order counts through its invoice). It bills its agreed total, else its live
+lines and adjustments (a return is negative), is dated by `order_date`, has
+no due date (`no_due_date`, or `credits` for a return), carries
+`billing_account_id`, and is settled by receipts (+) and refunds (−) applied
+to it directly, anonymous ones included. The response echoes `orders`; asked
+for without `order.read_all`, orders are left out and named in `omitted`. Parties are ordered by `net`, largest first. `omitted`
 names what this key may not read (the receivable side needs `invoice.read:sales`); `credits_omitted` is true
 without `payment.read`. Payslips never appear.
 
@@ -154,32 +163,46 @@ without `payment.read`. Payslips never appear.
 
 | Call | Purpose |
 |---|---|
-| `POST /customer-statements` | generate a frozen draft: `{customer_id, currency, period_start, period_end}` |
-| `GET /customer-statements?customer_id=&status=&currency=` | statements, newest period first, without lines |
+| `POST /customer-statements` | generate a frozen draft: `{customer_id, currency, period_start, period_end, include_orders?}` |
+| `GET /customer-statements?customer_id=&status=&currency=&with_drift=` | statements, newest period first, without lines; `with_drift=true` adds `has_drift` to each |
 | `GET /customer-statements/{id}` | header, `items[]`, `basis` |
+| `GET /customer-statements/{id}/drift` | what the book says now for the statement's customer, currency and period, against what was frozen |
 | `POST /customer-statements/{id}/send` | record it went: `{sent_via, sent_at?}` — draft → sent |
 | `POST /customer-statements/{id}/answer` | `{outcome: confirmed\|disputed, answered_by, answer?, answered_at?, evidence_attachment_id?}` — sent → confirmed / disputed |
 | `POST /customer-statements/{id}/supersede` | `{period_start?, period_end?}` — a new draft from today's facts; this one → superseded |
 | `DELETE /customer-statements/{id}` | a draft only |
 
-Header: `statement_no` (`CS-…`), `opening_balance` (aging's net for the day
+Header: `statement_no` (`CS-…`), `includes_orders` (orders settled directly were
+stated, as aging's `orders=true`; kept by supersede and drift), `opening_balance` (aging's net for the day
 before `period_start`), `charged_total`, `credited_total`, `closing_balance`
 (aging's net on `period_end`; opening + charged − credited, a database
 fact), `status`, `sent_*`, `answered_*`, `answer`, `supersedes_id`,
 `superseded_by_id`.
 
 Each item: `line_no`, `occurred_on`, `entity_type` (`invoice`, `payment`,
-`payment_application`, `invoice_offset`), `entity_id`, `reference`,
+`payment_application`, `invoice_offset`, and `sales_order` on a statement
+that includes orders: a charge, or a credit for a return), `entity_id`, `reference`,
 `description`, `due_date`, `charge` or `credit` (one positive), and
 `balance_after`. A settlement between two documents on the statement moves
 nothing and is not a line; one carrying money across currencies, into a
 deposit account or onto an order settled directly is.
 
+Drift: `frozen` and `now` (`opening_balance`, `closing_balance`),
+`difference` (`opening`, `closing`), `added[]` (lines the book now has in the
+period that the statement does not, each with `recorded_at` and
+`recorded_after_generation`), `removed[]` (stated lines no longer in the
+period, with `state_now`: `exists`, `status`, `deleted`, and for an order
+`invoiced_by`), `changed[]`
+(stated lines whose amount or day moved: `was` and `now`), `has_drift` and
+`basis`. It changes nothing; what to do about it is the reader's.
+
 Refusals: 409 for a period overlapping a live statement of the same customer
 and currency (the message names it), a step from the wrong status, deleting
 anything but a draft; 422 when there is nothing to state, or a dispute
 without `answer`. Writes need `invoice.manage:sales`; reads
-`invoice.read:sales` and `payment.read`.
+`invoice.read:sales` and `payment.read`. On a statement that includes
+orders, drift and supersede also need `order.read_all` (403 otherwise), and
+`with_drift` gives `has_drift: null` to a reader without it.
 
 ## Payments in
 

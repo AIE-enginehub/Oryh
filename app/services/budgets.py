@@ -66,6 +66,8 @@ from app.models import (
     ProductCategory,
     SalesOrder,
     SalesOrderItem,
+    SalesOrderItemAttribution,
+    Store,
     Territory,
 )
 from app.services.cost_centers import centres_under
@@ -93,6 +95,8 @@ DIMENSION_FACETS = {
     "territory_id": "territory",
     "customer_id": "customer",
     "product_category_id": "product_category",
+    "store_id": "store",
+    "sales_channel_id": "sales_channel",
 }
 
 ZERO = Decimal("0")
@@ -252,7 +256,7 @@ class _Applications:
     def __init__(self, db: Session, tenant_id: str):
         paid = counted_states(db, tenant_id, "payment")
         rows = db.execute(
-            select(PaymentApplication, Invoice.invoice_kind)
+            select(PaymentApplication, Invoice.invoice_kind, Payment.direction)
             .join(Payment, Payment.id == PaymentApplication.payment_id)
             .outerjoin(Invoice, Invoice.id == PaymentApplication.invoice_id)
             .where(PaymentApplication.tenant_id == tenant_id, _live(Payment), Payment.status.in_(paid))
@@ -260,7 +264,10 @@ class _Applications:
         self.by_item: dict[str, Decimal] = defaultdict(lambda: ZERO)
         self.by_invoice: dict[str, Decimal] = defaultdict(lambda: ZERO)
         self.by_claim: dict[str, Decimal] = defaultdict(lambda: ZERO)
-        for row, kind in rows:
+        # settled directly on a sales order or return (phase 4, §14): a
+        # receipt adds, a refund takes away
+        self.by_order: dict[str, Decimal] = defaultdict(lambda: ZERO)
+        for row, kind, direction in rows:
             # what it settled on the document, in the document's currency
             amount = money(row.target_amount if row.target_amount is not None else row.amount_applied)
             if kind == "credit_note":
@@ -273,6 +280,8 @@ class _Applications:
                 self.by_invoice[row.invoice_id] += amount
             elif row.expense_claim_id:
                 self.by_claim[row.expense_claim_id] += amount
+            elif row.sales_order_id:
+                self.by_order[row.sales_order_id] += amount if direction == "inbound" else -amount
 
     def spread(self, whole: Decimal, parts: list[tuple[str, Decimal]]) -> dict[str, Decimal]:
         """A whole-document application over its lines, in proportion to
@@ -467,18 +476,69 @@ class _SalesFacets:
             select(Customer.id, Customer.territory_id, Customer.owner_employee_id).where(Customer.tenant_id == tenant_id))}
         self.categories = dict(db.execute(
             select(Product.id, Product.category_id).where(Product.tenant_id == tenant_id)).all())
-        self.order_owners: dict[str, str] = {}
+        self.store_channels = dict(db.execute(
+            select(Store.id, Store.sales_channel_id).where(Store.tenant_id == tenant_id)).all())
+        self.order_owners: dict[str, str | None] = {}
+        self.order_stores: dict[str, str | None] = {}
+        # order line -> its live staff attributions (phase 4, §14)
+        self.attributions: dict[str, list[SalesOrderItemAttribution]] = defaultdict(list)
+        for row in db.scalars(select(SalesOrderItemAttribution).where(
+                SalesOrderItemAttribution.tenant_id == tenant_id, _live(SalesOrderItemAttribution))):
+            self.attributions[row.order_item_id].append(row)
+        self.line_amounts: dict[str, Decimal] = {}
+
+    def shares(self, order_item_id: str | None) -> list[tuple[str | None, Decimal]] | None:
+        """Who sold an order line, as fractions of it that sum to one: each
+        attributed person's share (its explicit amount, else the line's
+        amount times its ratio), and what no one is credited with under
+        None. None when the line carries no attributions."""
+        rows = self.attributions.get(order_item_id) if order_item_id else None
+        if not rows:
+            return None
+        if order_item_id not in self.line_amounts:
+            self.line_amounts[order_item_id] = money(self.db.scalar(
+                select(SalesOrderItem.amount).where(SalesOrderItem.id == order_item_id)))
+        whole = self.line_amounts[order_item_id]
+        weights: list[tuple[str | None, Decimal]] = []
+        for row in rows:
+            if row.attribution_status == "unattributed" or row.employee_id is None:
+                weight = money(row.share_amount) if row.share_amount is not None else whole * money(row.share_ratio)
+                weights.append((None, weight))
+            else:
+                weight = money(row.share_amount) if row.share_amount is not None else whole * money(row.share_ratio)
+                weights.append((row.employee_id, weight))
+        total = sum((weight for _, weight in weights), ZERO)
+        left = whole - total
+        if whole and left and (left > 0) == (whole > 0):
+            weights.append((None, left))     # a ratio short of one: credited to no one
+            total = whole
+        if not total:
+            return None
+        return [(person, weight / total) for person, weight in weights]
 
     def of(self, *, customer_id: str | None, product_id: str | None = None,
-           salesperson: str | None = None, sales_order_id: str | None = None) -> dict:
+           salesperson: str | None = None, sales_order_id: str | None = None,
+           store_id: str | None = None) -> dict:
         territory, account_owner = self.customers.get(customer_id, (None, None)) if customer_id else (None, None)
-        if salesperson is None and sales_order_id:
+        if sales_order_id and (salesperson is None or store_id is None):
             if sales_order_id not in self.order_owners:
-                self.order_owners[sales_order_id] = self.db.scalar(
-                    select(SalesOrder.employee_id).where(SalesOrder.id == sales_order_id))
-            salesperson = self.order_owners[sales_order_id]
-        return {"salesperson": salesperson or account_owner, "territory": territory, "customer": customer_id,
-                "product_category": self.categories.get(product_id) if product_id else None}
+                row = self.db.execute(
+                    select(SalesOrder.employee_id, SalesOrder.store_id).where(SalesOrder.id == sales_order_id)
+                ).first()
+                self.order_owners[sales_order_id] = row[0] if row else None
+                self.order_stores[sales_order_id] = row[1] if row else None
+            if salesperson is None:
+                salesperson = self.order_owners[sales_order_id]
+            if store_id is None:
+                store_id = self.order_stores[sales_order_id]
+        return {
+            "salesperson": salesperson or account_owner,
+            "territory": territory,
+            "customer": customer_id,
+            "product_category": self.categories.get(product_id) if product_id else None,
+            "store": store_id,
+            "sales_channel": self.store_channels.get(store_id) if store_id else None,
+        }
 
 
 def _income(db: Session, scope: Scope, cash: _Applications) -> list[Contribution]:
@@ -488,10 +548,22 @@ def _income(db: Session, scope: Scope, cash: _Applications) -> list[Contribution
     out: list[Contribution] = []
     facets = _SalesFacets(db, tenant_id) if scope.children else None
 
-    def add(stage, day, amount, source, entity_type, entity_id, number, found=None):
-        if amount:
+    def add(stage, day, amount, source, entity_type, entity_id, number, found=None, order_item_id=None):
+        if not amount:
+            return
+        shares = facets.shares(order_item_id) if facets and found else None
+        if not shares:
             out.append(Contribution(sales_line, stage, month_of(day), amount, source, entity_type, entity_id, number,
                                     facets=found))
+            return
+        # one part per person credited with the line, the parts summing to
+        # it exactly, so the parent line counts it once (§14)
+        given = ZERO
+        for index, (person, fraction) in enumerate(shares):
+            part = amount - given if index == len(shares) - 1 else amount * fraction
+            given += part
+            out.append(Contribution(sales_line, stage, month_of(day), part, source, entity_type, entity_id, number,
+                                    facets={**found, "salesperson": person}))
 
     invoiced_by_so_item: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for invoice, lines, day in _invoices(db, scope, "sales"):
@@ -508,27 +580,43 @@ def _income(db: Session, scope: Scope, cash: _Applications) -> list[Contribution
             received = cash.by_item.get(item.id, ZERO) + spread.get(item.id, ZERO)
             found = facets.of(customer_id=invoice.customer_id, product_id=item.product_id,
                               sales_order_id=invoice.sales_order_id) if facets else None
-            add("invoiced", day, amount, "sales_invoice", "invoice", invoice.id, invoice.invoice_no, found)
+            add("invoiced", day, amount, "sales_invoice", "invoice", invoice.id, invoice.invoice_no, found,
+                item.sales_order_item_id)
             add("received", day, min(received, amount) if amount > 0 else received, "sales_invoice", "invoice",
-                invoice.id, invoice.invoice_no, found)
+                invoice.id, invoice.invoice_no, found, item.sales_order_item_id)
 
+    # orders from confirmation on, and customer returns from approval on, each
+    # on its own date (§14): a return's lines are negative and lower `ordered`
     so_states = counted_states(db, tenant_id, "sales_order")
+    return_states = counted_states(db, tenant_id, "sales_return")
     orders = {o.id: o for o in db.scalars(select(SalesOrder).where(
-        SalesOrder.tenant_id == tenant_id, _live(SalesOrder), SalesOrder.status.in_(so_states),
-        SalesOrder.currency == budget.currency, SalesOrder.order_kind == "order",
+        SalesOrder.tenant_id == tenant_id, _live(SalesOrder), SalesOrder.currency == budget.currency,
+        or_((SalesOrder.order_kind == "return") & SalesOrder.status.in_(return_states),
+            (SalesOrder.order_kind != "return") & SalesOrder.status.in_(so_states)),
     ))}
     if orders:
+        items_of: dict[str, list[SalesOrderItem]] = defaultdict(list)
         for item in db.scalars(select(SalesOrderItem).where(
             SalesOrderItem.tenant_id == tenant_id, SalesOrderItem.order_id.in_(list(orders)), _live(SalesOrderItem),
         )):
-            order = orders[item.order_id]
+            items_of[item.order_id].append(item)
+        for order_id, items in items_of.items():
+            order = orders[order_id]
             day = order.order_date or _document_day(order.created_at)
             if not scope.in_period(day):
                 continue
-            remaining = max(ZERO, money(item.amount) - invoiced_by_so_item.get(item.id, ZERO))
-            found = facets.of(customer_id=order.customer_id, product_id=item.product_id,
-                              salesperson=order.employee_id) if facets else None
-            add("ordered", day, remaining, "sales_order", "sales_order", order.id, order.order_no, found)
+            # cash applied to the order directly, over its lines by amount
+            spread = cash.spread(cash.by_order.get(order.id, ZERO), [(i.id, money(i.amount)) for i in items])
+            for item in items:
+                amount = money(item.amount)
+                billed = invoiced_by_so_item.get(item.id, ZERO)
+                # what no invoice line has billed yet, toward zero from either side
+                remaining = max(ZERO, amount - billed) if amount >= 0 else min(ZERO, amount - billed)
+                found = facets.of(customer_id=order.customer_id, product_id=item.product_id,
+                                  salesperson=order.employee_id, store_id=order.store_id) if facets else None
+                add("ordered", day, remaining, "sales_order", "sales_order", order.id, order.order_no, found, item.id)
+                add("received", day, _paid_against(spread.get(item.id, ZERO), amount), "sales_order", "sales_order",
+                    order.id, order.order_no, found, item.id)
 
     machine = get_builtin_machine(db, tenant_id, "opportunity")
     closed = {state for state in machine["states"] if is_terminal_state(machine, state)}
@@ -657,6 +745,10 @@ def dimension_of(line: BudgetLine) -> tuple[str, str] | None:
 
 def _matches(line: BudgetLine, item: Contribution, trees: _Trees) -> bool:
     if item.line_id != line.parent_line_id or not item.facets:
+        return False
+    if line.period_start is not None and item.month < month_of(line.period_start):
+        return False
+    if line.period_end is not None and item.month > month_of(line.period_end):
         return False
     column, wanted = dimension_of(line)
     facet = DIMENSION_FACETS[column]
