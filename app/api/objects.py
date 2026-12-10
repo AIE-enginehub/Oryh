@@ -55,7 +55,7 @@ from app.api.common import (
     retire_open_work_if_finished,
     visible_payroll_filter,
 )
-from app.api.registry import KEYWORD, ORDER_BY, PAGE, SIZE, Filter, GetResource, ListResource, register
+from app.api.registry import KEYWORD, ORDER_BY, PAGE, SIZE, GetResource, ListResource, register
 from app.api.business_rules import published_rules_of
 from app.api.deps import Actor, attributed, enforce_member_employee, get_actor, has_permission, require_permission
 from app.core.entity_types import (

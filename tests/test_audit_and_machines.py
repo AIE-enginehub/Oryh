@@ -152,7 +152,7 @@ def test_builtin_machine_requires_anchors(client: TestClient) -> None:
     assert "submitted" in response.json()["detail"]
 
     # …and the taught fix works: same machine, roles declared, fully renamed
-    body["state_machine"]["roles"] = {"submitted": "filed"}
+    body["state_machine"]["roles"] = {"submitted": "filed", "approved": "done"}
     accepted = client.post("/api/v1/object-type-definitions", json=body, headers=HEADERS)
     assert accepted.status_code == 201, accepted.text
 

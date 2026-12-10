@@ -5,8 +5,7 @@ Part of app/api/common — see its __init__ for the whole shared core.
 
 from __future__ import annotations
 
-
-
+from decimal import Decimal
 
 from fastapi import (
     HTTPException,
@@ -21,11 +20,13 @@ from app.api.deps import (
     enforce_member_employee,
     require_permission,
 )
+from app.core.business_date import business_today
 from app.core.line_math import derive_line_amount
 from app.models import (
     ApprovalRecord,
     Attachment,
     Employee,
+    PriceRule,
     PurchaseOrder,
     PurchaseOrderItem,
     PurchaseRequest,
@@ -44,11 +45,9 @@ from app.schemas import (
     SalesOrderItemRead,
     SalesQuotationItemRead,
 )
+from app.services import price_rules as price_rule_matching
 from app.services.audit import (
     record_audit,
-)
-from dataclasses import (
-    field,
 )
 from datetime import (
     datetime,
@@ -88,12 +87,13 @@ from app.api.common.documents import (
 ITEM_FAMILIES: dict[type, ItemFamily] = {
     SalesQuotationItem: ItemFamily(
         SalesQuotation, "quotation_id", "quotation.submit_own", True, SalesQuotationItemRead,
-        ("line_no", "tax_rate", "is_gift", "lead_time"), capture_list_price=True,
+        ("line_no", "tax_rate", "is_gift", "lead_time", "price_rule_id"), capture_list_price=True,
         list_order=lambda m: (m.line_no.asc().nulls_last(), m.created_at.desc()),
     ),
     SalesOrderItem: ItemFamily(
         SalesOrder, "order_id", "order.submit_own", True, SalesOrderItemRead,
-        ("line_no", "tax_rate", "is_gift", "promised_date", "original_order_item_id"), capture_list_price=True,
+        ("line_no", "tax_rate", "is_gift", "promised_date", "original_order_item_id", "price_rule_id"),
+        capture_list_price=True,
         list_order=lambda m: (m.line_no.asc().nulls_last(), m.created_at.desc()),
         parent_number="order_no",
     ),
@@ -243,6 +243,29 @@ def dry_run_readback(db: Session, document, read_model, rows, row_model, key: st
     return {"data": data, "meta": {"validate_only": True, "written": False}}
 
 
+def require_share_amounts_fit(line_amount, amounts) -> None:
+    """Explicit share amounts are parts of the line: each runs the line's way,
+    and together they are no more than the line (FIN-06). Two shares of 80 on
+    a 100 line say more than happened; the server refuses rather than scale
+    them to fit."""
+    if not amounts:
+        return
+    line = Decimal(str(line_amount or 0))
+    parts = [Decimal(str(a)) for a in amounts]
+    if any(part and line and (part > 0) != (line > 0) for part in parts):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"an attribution share_amount runs the other way from the line's amount ({line})",
+        )
+    total = sum(parts, Decimal(0))
+    if abs(total) > abs(line) + Decimal("0.005"):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=(f"attribution share_amount total ({total}) is more than the line's amount ({line}) — "
+                    "the shares credit more than was sold; restate them"),
+        )
+
+
 def replace_sales_order_item_attributions(
     db: Session,
     tenant_id: str,
@@ -251,7 +274,8 @@ def replace_sales_order_item_attributions(
 ) -> list[SalesOrderItemAttribution]:
     """Atomically validate and replace all live staff attributions on a sales
     order item. Enforces employee existence, status/employee pairing,
-    per-employee and unattributed uniqueness, and total share_ratio <= 1."""
+    per-employee and unattributed uniqueness, total share_ratio <= 1, and
+    explicit share amounts that fit the line."""
     seen_employees: set[str] = set()
     seen_unattributed = False
     ratio_sum = 0.0
@@ -301,6 +325,9 @@ def replace_sales_order_item_attributions(
             "notes": row.notes,
             "metadata_jsonb": row.metadata,
         })
+
+    require_share_amounts_fit(item.amount, [entry["share_amount"] for entry in prepared
+                                            if entry["share_amount"] is not None])
 
     now = datetime.now(timezone.utc)
     existing = db.scalars(
@@ -359,6 +386,25 @@ def validate_order_item_sign(parent, quantity: float | None, amount: float | Non
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="return items must have a non-positive amount",
             )
+
+
+def require_rule_applied(db: Session, tenant_id: str, rule_id: str, document, *, product_id: str | None,
+                         sku_id: str | None, quantity, newly_named: bool) -> None:
+    """A line's `price_rule_id` names a rule that applied to it on its
+    document's day: scope, window, quantity break and currency. A rule newly
+    named must also be active; one archived since a line used it stays on
+    that line. The price on the line is the agent's and is not checked."""
+    rule = get_scoped_or_404(db, PriceRule, tenant_id, rule_id)
+    reasons = price_rule_matching.line_mismatches(
+        db, tenant_id, rule, document, product_id=product_id, sku_id=sku_id,
+        quantity=float(quantity) if quantity is not None else None, today=business_today())
+    if newly_named and rule.status != "active":
+        reasons.insert(0, "the rule is archived")
+    if reasons:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"price rule {rule.name!r} did not apply to this line: " + "; ".join(reasons),
+        )
 
 
 def build_item(db: Session, actor: Actor, model, payload, *, parent=None):
@@ -424,6 +470,9 @@ def build_item(db: Session, actor: Actor, model, payload, *, parent=None):
         preserve_amount_variance=bool(getattr(payload, "preserve_amount_variance", False)),
     )
     validate_order_item_sign(parent, payload.quantity, derived_amount)
+    if values.get("price_rule_id"):
+        require_rule_applied(db, tenant_id, values["price_rule_id"], parent, product_id=product_id, sku_id=sku_id,
+                             quantity=payload.quantity, newly_named=True)
     item = model(
         tenant_id=tenant_id,
         **{family.parent_field: parent_id},
@@ -598,8 +647,21 @@ def apply_item_updates(db: Session, actor: Actor, model, item, updates: dict) ->
         )
         parent = db.get(family.parent_model, getattr(item, family.parent_field))
         validate_order_item_sign(parent, item.quantity, item.amount)
+    if getattr(item, "price_rule_id", None) and \
+            {"price_rule_id", "product_id", "sku_id", "quantity"} & set(asked):
+        # the line changed under its rule, or a rule was named: it must still apply
+        require_rule_applied(
+            db, tenant_id, item.price_rule_id, db.get(family.parent_model, getattr(item, family.parent_field)),
+            product_id=item.product_id, sku_id=item.sku_id, quantity=item.quantity,
+            newly_named="price_rule_id" in asked)
     if pending_attributions is not None:
         replace_sales_order_item_attributions(db, tenant_id, item, pending_attributions)
+    elif isinstance(item, SalesOrderItem) and {"quantity", "unit_price", "amount"} & set(asked):
+        # the line's amount moved under shares stated in money: they must still fit
+        require_share_amounts_fit(item.amount, db.scalars(select(SalesOrderItemAttribution.share_amount).where(
+            SalesOrderItemAttribution.tenant_id == tenant_id, SalesOrderItemAttribution.order_item_id == item.id,
+            SalesOrderItemAttribution.deleted_at.is_(None),
+            SalesOrderItemAttribution.share_amount.is_not(None))).all())
     record_line_audit(
         db, actor, family.parent_model, getattr(item, family.parent_field),
         item.id, "line_changed",

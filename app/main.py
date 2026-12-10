@@ -29,6 +29,7 @@ from app.api.ledger import router as ledger_router
 from app.api.exchange_rates import router as exchange_rates_router
 from app.api.aging import router as aging_router
 from app.api.customer_statements import router as customer_statements_router
+from app.api.price_rules import router as price_rules_router
 from app.api.invoice_offsets import router as invoice_offsets_router
 from app.api.project_work import router as project_work_router
 from app.api.geo import router as geo_router
@@ -36,7 +37,6 @@ from app.api.points import router as points_router
 from app.api.parties import router as parties_router
 from app.api.crm import router as crm_router
 from app.api.customer_identities import router as customer_identities_router
-from app.api.inventory_snapshots import router as inventory_snapshots_router
 from app.api.retail_dimensions import router as retail_dimensions_router
 from app.api.shipments import router as shipments_router
 from app.api.store_daily_reports import router as store_daily_reports_router
@@ -140,13 +140,13 @@ app.include_router(ledger_router, prefix=API_PREFIX)
 app.include_router(exchange_rates_router, prefix=API_PREFIX)
 app.include_router(aging_router, prefix=API_PREFIX)
 app.include_router(customer_statements_router, prefix=API_PREFIX)
+app.include_router(price_rules_router, prefix=API_PREFIX)
 app.include_router(invoice_offsets_router, prefix=API_PREFIX)
 app.include_router(project_work_router, prefix=API_PREFIX)
 app.include_router(geo_router, prefix=API_PREFIX)
 app.include_router(points_router, prefix=API_PREFIX)
 app.include_router(parties_router, prefix=API_PREFIX)
 app.include_router(customer_identities_router, prefix=API_PREFIX)
-app.include_router(inventory_snapshots_router, prefix=API_PREFIX)
 app.include_router(shipments_router, prefix=API_PREFIX)
 app.include_router(store_daily_reports_router, prefix=API_PREFIX)
 app.include_router(transfers_router, prefix=API_PREFIX)
@@ -232,7 +232,7 @@ def readiness(response: Response) -> dict:
     """
     from sqlalchemy import text
 
-    from app.db.session import SessionLocal, get_db
+    from app.db.session import SessionLocal
 
     # the runtime engine and pool, the same path a request takes: an owner
     # connection that answers proves nothing about the role and pool that

@@ -25,13 +25,12 @@ someone is the workspace's rule, so the agent raises the todo.
 
 from __future__ import annotations
 
-from collections import defaultdict
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import String, cast, func, select
+from sqlalchemy import String, cast, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -42,7 +41,6 @@ from app.api.common import (
     allocate_number,
     list_filters,
     apply_status_change,
-    commit_or_conflict,
     ensure_document_editable,
     envelope,
     get_active_document_or_404,

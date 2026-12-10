@@ -109,15 +109,20 @@ def test_a_sales_target_splits_by_salesperson_territory_and_product_beside_the_t
     assert sales["totals"]["invoiced"] == 15000.0
     assert execution["totals"]["planned"] == 50000.0, "a sub-target's plan is a breakdown, never added to the total"
     figures = {sub["line_code"]: sub["totals"] for sub in sales["sub_targets"]}
-    assert figures["ANA"]["invoiced"] == 10000.0, "the account owner sold North's invoice"
-    assert (figures["BEN"]["invoiced"], figures["BEN"]["pipeline"]) == (5000.0, 4000.0)
+    # owning an account is recorded; it credits no sale (FIN-07) — a deal's owner carries its pipeline
+    assert figures["ANA"]["invoiced"] == 0.0, "no attribution credits Ana with North's invoice"
+    assert (figures["BEN"]["invoiced"], figures["BEN"]["pipeline"]) == (0.0, 4000.0)
     assert figures["EAST"]["invoiced"] == 10000.0, "Zhejiang lies under East"
     assert figures["TOOLS"]["invoiced"] == 8000.0, "a drill is on a shelf under Tools; tax and cups are not"
     assert _sub(sales, "EAST")["dimension"] == "territory" and _sub(sales, "EAST")["collects"] is False
 
     splits = sales["splits"]
     assert splits["salesperson"] == {"planned": 50000.0, "line_planned": 50000.0, "unplanned": 0.0,
-                                     "outside_invoiced": 0.0}
+                                     "outside_invoiced": 15000.0}
+    # what no one is credited with, by its recorded owner, for the agent to attribute by policy
+    uncredited = {row["owner_employee_id"]: row["invoiced"] for row in execution["attribution"]["uncredited"]}
+    assert uncredited == {ana: 10000.0, ben: 5000.0}
+    assert execution["attribution"]["inconsistent_lines"] == []
     assert (splits["territory"]["unplanned"], splits["territory"]["outside_invoiced"]) == (25000.0, 5000.0)
 
     documents = ok(s["get"](f"budget-lines/{east_target['id']}/documents", stage="invoiced"), 200)
@@ -236,7 +241,7 @@ def test_the_cash_budget_nets_receipts_against_payments_month_by_month(shop) -> 
             "invoice_date": "2026-03-10", "status": "issued",
             "items": [{"invoice_item_type": kind, "product_name_snapshot": kind, "amount": amount}]}))
         payment = ok(post("payments", {"direction": "outbound", "employee_id": s["owner"], "vendor_id": vendor,
-                                       "amount": paid, "status": "paid"}))
+                                       "amount": paid, "status": "paid", "payment_date": "2026-03-25"}))
         ok(post(f"payments/{payment['id']}/apply", {"lines": [
             {"applied_to_type": "invoice", "applied_to_id": bill["id"], "amount_applied": paid}]}), 200)
 

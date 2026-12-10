@@ -86,7 +86,9 @@ def store():
                     {"invoice_item_type": "goods", "product_name_snapshot": "Oolong tin", "amount": amount,
                      "sales_order_item_id": order["items"][0]["id"]}]}))
 
-        yield dict(ann=ann, ben=ben, order=order, settle=settle, invoice=invoice, execution=execution)
+        yield dict(ann=ann, ben=ben, order=order, settle=settle, invoice=invoice, execution=execution,
+                   post=post, ok=ok, owner=owner, regular=regular, shop_id=shop_id, c=c, admin=admin,
+                   budget=budget)
 
 
 def _sub(row: dict, code: str) -> dict:
@@ -100,7 +102,7 @@ def test_returns_till_cash_and_staff_attributions_reach_the_target(store) -> Non
                                                  {"employee_id": s["ben"], "share_ratio": 0.4,
                                                   "eligible_for_ranking": False}])])
     s["settle"](split["id"], "inbound", 600, "2026-03-05")
-    # 500 with no attributions: the order's owner
+    # 500 with no attributions: its owner is recorded and credited with nothing (FIN-07)
     s["order"]("2026-03-06", [(1, 500, None)])
     # 200, half Ann's and half credited to no one
     s["order"]("2026-03-07", [(1, 200, [{"employee_id": s["ann"], "share_ratio": 0.5},
@@ -123,9 +125,10 @@ def test_returns_till_cash_and_staff_attributions_reach_the_target(store) -> Non
     ann, ben, own = (_sub(sales, code)["totals"] for code in ("ANN", "BEN", "OWN"))
     assert (ann["ordered"], ann["received"]) == (700.0, 360.0)
     assert (ben["ordered"], ben["received"]) == (400.0, 240.0)    # a target is not a ranking
-    assert (own["ordered"], own["received"]) == (500.0, -300.0)
-    # the unattributed 100 is credited to no one: the splits fall short of the line by it
-    assert ann["ordered"] + ben["ordered"] + own["ordered"] == sales["totals"]["ordered"] - 100.0
+    assert (own["ordered"], own["received"]) == (0.0, 0.0)
+    # what no attribution credits — the owner's orders, the return, and the unattributed 100 — is
+    # credited to no one: the splits fall short of the line by it, and the read names its owner
+    assert ann["ordered"] + ben["ordered"] + own["ordered"] == sales["totals"]["ordered"] - 600.0
 
 
 def test_an_invoice_line_follows_the_attributions_of_the_order_line_it_bills(store) -> None:
@@ -139,3 +142,76 @@ def test_an_invoice_line_follows_the_attributions_of_the_order_line_it_bills(sto
     assert _sub(sales, "OWN")["totals"]["invoiced"] == 0.0
     for code in ("STORE", "CHANNEL"):
         assert _sub(sales, code)["totals"]["invoiced"] == 1000.0
+
+
+def _month(row: dict, month: str) -> dict:
+    return next(m for m in row["by_month"] if m["month"] == month)
+
+
+def test_cash_counts_in_the_month_it_moved_and_a_header_only_order_counts(store) -> None:
+    """FIN-02 and FIN-03 (review 2026-12-08): an order stays on its own date,
+    its receipts and refunds on theirs — even when the order is in the
+    previous budget period — and an order with no lines keeps its total and
+    its cash."""
+    s = store
+    # December's order, paid in January: no 2026 order, January's cash
+    december = s["order"]("2025-12-20", [(1, 250, None)])
+    s["settle"](december["id"], "inbound", 250, "2026-01-10")
+    # March's order, paid in April and part refunded in May
+    march = s["order"]("2026-03-10", [(1, 300, None)])
+    s["settle"](march["id"], "inbound", 300, "2026-04-02")
+    s["settle"](march["id"], "outbound", 50, "2026-05-03")
+    # a header-only order: an agreed total and nothing else
+    header = s["ok"](s["post"]("sales-orders", {
+        "employee_id": s["owner"], "customer_id": s["regular"], "title": "agreed total", "status": "confirmed",
+        "order_date": "2026-06-01", "store_id": s["shop_id"], "total_amount": 100}))
+    s["settle"](header["id"], "inbound", 100, "2026-06-01")
+
+    row = s["execution"]()
+    assert (_month(row, "2026-01-01")["ordered"], _month(row, "2026-01-01")["received"]) == (0.0, 250.0)
+    assert (_month(row, "2026-03-01")["ordered"], _month(row, "2026-03-01")["received"]) == (300.0, 0.0)
+    assert _month(row, "2026-04-01")["received"] == 300.0
+    assert _month(row, "2026-05-01")["received"] == -50.0
+    assert (_month(row, "2026-06-01")["ordered"], _month(row, "2026-06-01")["received"]) == (100.0, 100.0)
+    assert (row["totals"]["ordered"], row["totals"]["received"]) == (400.0, 600.0)
+    # the store's sub-target sees the header-only order once, like the parent
+    assert _month(_sub(row, "STORE"), "2026-06-01")["ordered"] == 100.0
+
+
+def test_shares_that_credit_more_than_the_line_are_refused_and_never_scaled(store) -> None:
+    """FIN-06 (review 2026-12-08): two shares of 80 on a 100 line say more
+    than was sold. A write is refused; a stored pair (from before the check)
+    is reported and credited to no one, never restated as 50 each."""
+    s = store
+    sold = s["order"]("2026-03-05", [(1, 100, [{"employee_id": s["ann"], "share_ratio": 0.5, "share_amount": 50},
+                                               {"employee_id": s["ben"], "share_ratio": 0.5, "share_amount": 50}])])
+    item = sold["items"][0]["id"]
+    over = [{"employee_id": s["ann"], "share_ratio": 0.5, "share_amount": 80},
+            {"employee_id": s["ben"], "share_ratio": 0.5, "share_amount": 80}]
+    refused = s["c"].put(f"/api/v1/sales-order-items/{item}/attributions", headers=s["admin"],
+                         json={"attributions": over})
+    assert refused.status_code == 422 and "more than the line's amount" in refused.text
+    against = s["c"].put(f"/api/v1/sales-order-items/{item}/attributions", headers=s["admin"],
+                         json={"attributions": [{"employee_id": s["ann"], "share_ratio": 0.5, "share_amount": -20}]})
+    assert against.status_code == 422 and "other way" in against.text
+    # the line's amount cannot shrink under shares stated in money either
+    draft = s["order"]("2026-03-06", [(1, 100, [{"employee_id": s["ann"], "share_ratio": 0.9, "share_amount": 90}])],
+                       status="draft")
+    shrink = s["c"].patch(f"/api/v1/sales-order-items/{draft['items'][0]['id']}", headers=s["admin"],
+                          json={"unit_price": 60})
+    assert shrink.status_code == 422 and "more than the line's amount" in shrink.text
+
+    # a pair stored before the check existed
+    with s["c"].session_factory() as db:
+        from sqlalchemy import update
+
+        from app.models import SalesOrderItemAttribution
+        db.execute(update(SalesOrderItemAttribution).where(SalesOrderItemAttribution.order_item_id == item)
+                   .values(share_amount=80))
+        db.commit()
+    read = s["ok"](s["c"].get(f"/api/v1/budgets/{s['budget']['id']}/execution", headers=s["admin"]), 200)
+    sales = next(row for row in read["lines"] if row["line_code"] == "SAL")
+    assert (_sub(sales, "ANN")["totals"]["ordered"], _sub(sales, "BEN")["totals"]["ordered"]) == (0.0, 0.0)
+    [conflict] = read["attribution"]["inconsistent_lines"]
+    assert (conflict["order_item_id"], conflict["line_amount"], conflict["credited"]) == (item, 100.0, 160.0)
+    assert sorted(share["share_amount"] for share in conflict["shares"]) == [80.0, 80.0]

@@ -171,7 +171,7 @@ CAPABILITY_COLLECTIONS: dict[str, tuple[str, ...]] = {
     "booking.own": ("resources", "resource-bookings"),
     "master_data.manage": (
         "customers", "customer-contacts", "customer-products", "vendors", "supplier-products",
-        "products", "product-skus", "product-categories", "product-prices", "product-images",
+        "products", "product-skus", "product-categories", "product-prices", "price-rules", "product-images",
         "bills-of-materials", "bom-items", "facilities", "projects", "sales-channels", "stores",
         "store-facilities", "external-product-maps", "geos", "territories", "type-options",
     ),

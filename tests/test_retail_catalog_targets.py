@@ -278,11 +278,11 @@ def test_product_price_overlap_rejected_and_retail_tables_have_rls(brand) -> Non
     ).json()["data"]
     assert eff[0]["sku_id"] == sku and eff[0]["price"] == 1050.0
 
-    # Verify all 11 retail tables have RLS enabled in sql/schema.sql
+    # All remaining retail tables must enforce tenant isolation.
     from pathlib import Path
     schema_sql = (Path(__file__).resolve().parents[1] / "sql" / "schema.sql").read_text(encoding="utf-8")
     for table in (
-        "customer_identities", "customer_identity_links", "inventory_snapshots",
+        "customer_identities", "customer_identity_links",
         "product_classifications", "sales_order_item_attributions",
         "stock_transfers", "stock_transfer_items", "store_daily_reports",
         "store_group_members", "transfer_requests", "transfer_request_items",

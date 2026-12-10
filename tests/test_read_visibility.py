@@ -44,8 +44,7 @@ def office():
         customer = client.post("/api/v1/customers", json={"name": "Shared Customer"}, headers=admin).json()["data"]["id"]
         product = client.post("/api/v1/products", json={"name": "Shared Product", "product_code": "SP-1"},
                               headers=admin).json()["data"]["id"]
-        project = client.post("/api/v1/projects", json={"name": "Shared Project"}, headers=admin)
-        project_id = project.json()["data"]["id"] if project.status_code == 201 else None
+        client.post("/api/v1/projects", json={"name": "Shared Project"}, headers=admin)
 
         def filed(who: dict, emp: str, mark: str) -> dict[str, str]:
             """One document per family, filed by the person as themselves."""

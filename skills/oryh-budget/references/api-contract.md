@@ -31,6 +31,14 @@ Delete Business Rule
 | `rule_id` | path | string | yes |  |
 | `reason` | query | string (≤500 chars) | no |  |
 
+## DELETE /sales-order-items/{item_id}
+
+Delete Sales Order Item
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `item_id` | path | string | yes |  |
+
 ## DELETE /type-options/{type_option_id}
 
 Archive Type Option
@@ -260,6 +268,40 @@ Get Employee
 |---|---|---|---|---|
 | `employee_id` | path | string | yes |  |
 
+## GET /sales-order-items
+
+List Sales Order Items
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `order_id` | query | string | no |  |
+| `product_id` | query | string | no |  |
+| `sku_id` | query | string | no |  |
+| `page` | query | integer (≥1) | no |  |
+| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
+| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
+| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
+| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
+| `promised_date_from` | query | date | no | rows whose promised_date is on or after this |
+| `promised_date_thru` | query | date | no | rows whose promised_date is on or before this |
+| `attachment_id` | query | string | no |  |
+
+## GET /sales-order-items/{item_id}
+
+Get Sales Order Item
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `item_id` | path | string | yes |  |
+
+## GET /sales-order-items/{item_id}/attributions
+
+List Sales Order Item Attributions For Item
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `item_id` | path | string | yes |  |
+
 ## GET /todos
 
 List Todos
@@ -387,6 +429,39 @@ Body:
 | `summary` | string (≤2000 chars) | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 | `visibility` | `internal` | `restricted` | `public` | optional |  |
+
+## PATCH /sales-order-items/{item_id}
+
+Update Sales Order Item
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `item_id` | path | string | yes |  |
+
+Body:
+
+| field | type | | notes |
+|---|---|---|---|
+| `amount` | number (≥-9999999.99, ≤9999999.99) | optional |  |
+| `attachment_id` | string | optional |  |
+| `attributions` | array of objects (fields below) | optional |  |
+| `custom_fields` | object | optional |  |
+| `is_gift` | boolean | optional |  |
+| `line_no` | integer (≥1.0) | optional |  |
+| `list_price_snapshot` | number (≥0.0, ≤9999999.99) | optional |  |
+| `notes` | string (≤2000 chars) | optional |  |
+| `original_order_item_id` | string | optional |  |
+| `preserve_amount_variance` | boolean | optional |  |
+| `price_rule_id` | string | optional |  |
+| `product_id` | string | optional |  |
+| `product_name_snapshot` | string (≤200 chars) | optional |  |
+| `promised_date` | date | optional |  |
+| `quantity` | number (≥-9999999.99, ≤9999999.99) | optional |  |
+| `sku_id` | string | optional |  |
+| `spec` | string (≤200 chars) | optional |  |
+| `tax_rate` | number (≥0.0, ≤100.0) | optional |  |
+| `unit` | string (≤50 chars) | optional |  |
+| `unit_price` | number (≥0.0, ≤9999999.99) | optional |  |
 
 ## PATCH /todos/{todo_id}
 
@@ -683,6 +758,45 @@ Body:
 | `note` | string (≤2000 chars) | optional |  |
 | `required_capability` | string (≤100 chars) | optional |  |
 
+## POST /sales-order-items
+
+Create Sales Order Item
+
+Body:
+
+| field | type | | notes |
+|---|---|---|---|
+| `order_id` | string | required |  |
+| `quantity` | number (≥-9999999.99, ≤9999999.99) | required |  |
+| `amount` | number (≥-9999999.99, ≤9999999.99) | optional |  |
+| `attachment_id` | string | optional |  |
+| `attributions` | array of objects (fields below) | optional |  |
+| ↳ each `attributions[]` item: | | | |
+  | `share_ratio` | number (≤1.0) | required |  |
+  | `attribution_status` | `attributed` | `unattributed` | optional |  |
+  | `eligible_for_ranking` | boolean | optional |  |
+  | `employee_id` | string | optional |  |
+  | `metadata` | object | optional |  |
+  | `notes` | string (≤2000 chars) | optional |  |
+  | `role` | string (≤50 chars) | optional |  |
+  | `share_amount` | number (≥-9999999.99, ≤9999999.99) | optional |  |
+| `custom_fields` | object | optional |  |
+| `is_gift` | boolean | optional |  |
+| `line_no` | integer (≥1.0) | optional |  |
+| `list_price_snapshot` | number (≥0.0, ≤9999999.99) | optional |  |
+| `notes` | string (≤2000 chars) | optional |  |
+| `original_order_item_id` | string | optional |  |
+| `preserve_amount_variance` | boolean | optional |  |
+| `price_rule_id` | string | optional |  |
+| `product_id` | string | optional |  |
+| `product_name_snapshot` | string (≤200 chars) | optional |  |
+| `promised_date` | date | optional |  |
+| `sku_id` | string | optional |  |
+| `spec` | string (≤200 chars) | optional |  |
+| `tax_rate` | number (≥0.0, ≤100.0) | optional |  |
+| `unit` | string (≤50 chars) | optional |  |
+| `unit_price` | number (≥0.0, ≤9999999.99) | optional |  |
+
 ## POST /todos
 
 Create Todo
@@ -736,3 +850,26 @@ Body:
 | `name` | string (pattern `^[a-z][a-z0-9_]{0,49}$`) | required |  |
 | `description` | string (≤2000 chars) | optional |  |
 | `title` | string (≤200 chars) | optional |  |
+
+## PUT /sales-order-items/{item_id}/attributions
+
+Put Sales Order Item Attributions
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `item_id` | path | string | yes |  |
+
+Body:
+
+| field | type | | notes |
+|---|---|---|---|
+| `attributions` | array of objects (fields below) | optional |  |
+| ↳ each `attributions[]` item: | | | |
+  | `share_ratio` | number (≤1.0) | required |  |
+  | `attribution_status` | `attributed` | `unattributed` | optional |  |
+  | `eligible_for_ranking` | boolean | optional |  |
+  | `employee_id` | string | optional |  |
+  | `metadata` | object | optional |  |
+  | `notes` | string (≤2000 chars) | optional |  |
+  | `role` | string (≤50 chars) | optional |  |
+  | `share_amount` | number (≥-9999999.99, ≤9999999.99) | optional |  |

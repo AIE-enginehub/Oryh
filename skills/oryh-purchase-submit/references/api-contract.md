@@ -1409,6 +1409,7 @@ Body:
   | `order_id` | string | optional |  |
   | `original_order_item_id` | string | optional |  |
   | `preserve_amount_variance` | boolean | optional |  |
+  | `price_rule_id` | string | optional |  |
   | `product_id` | string | optional |  |
   | `product_name_snapshot` | string (≤200 chars) | optional |  |
   | `promised_date` | date | optional |  |
@@ -1463,6 +1464,7 @@ Body:
   | `custom_fields` | object | optional |  |
   | `customer_code` | string (≤64 chars) | optional |  |
   | `customer_id` | string | optional |  |
+  | `customer_identity_id` | string | optional |  |
   | `customer_name_snapshot` | string (≤200 chars) | optional |  |
   | `delivery_terms` | string (≤2000 chars) | optional |  |
   | `employee_code` | string (≤64 chars) | optional |  |
@@ -1498,6 +1500,8 @@ Body:
     | `unit` | string (≤50 chars) | optional |  |
     | `unit_price` | number (≥0.0, ≤9999999.99) | optional |  |
   | `order_date` | date | optional |  |
+  | `order_kind` | `order` | `return` | optional |  |
+  | `original_order_id` | string | optional |  |
   | `payment_terms` | string (≤2000 chars) | optional |  |
   | `project_code` | string (≤64 chars) | optional |  |
   | `promised_date` | date | optional |  |
@@ -1505,10 +1509,12 @@ Body:
   | `ship_to_address` | string (≤500 chars) | optional |  |
   | `source_quote_number` | string (≤64 chars) | optional |  |
   | `status` | string (≤30 chars) | optional |  |
+  | `store_id` | string | optional |  |
   | `title` | string (≤200 chars) | optional |  |
   | `total_amount` | number (≥-9999999999.99, ≤9999999999.99) | optional |  |
 | `dry_run` | boolean | optional |  |
 | `on_error` | `abort` | `skip` | optional |  |
+| `on_existing` | `update` | `skip` | optional |  |
 | `on_missing_reference` | `error` | `snapshot` | optional |  |
 
 ## POST /sales-orders/{order_id}/redeem-points
@@ -1647,6 +1653,7 @@ Body:
   | `order_id` | string | optional |  |
   | `original_order_item_id` | string | optional |  |
   | `preserve_amount_variance` | boolean | optional |  |
+  | `price_rule_id` | string | optional |  |
   | `product_id` | string | optional |  |
   | `product_name_snapshot` | string (≤200 chars) | optional |  |
   | `promised_date` | date | optional |  |

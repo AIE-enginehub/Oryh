@@ -2813,6 +2813,14 @@
           ]
         },
         {
+          "resource": "price-rules",
+          "param": "product_id",
+          "label": [
+            "Price rules",
+            "Price rules"
+          ]
+        },
+        {
           "resource": "inventory-items",
           "param": "product_id",
           "label": [
@@ -4943,6 +4951,10 @@
           "type": "string"
         },
         {
+          "name": "price_rule_id",
+          "type": "string"
+        },
+        {
           "name": "created_at",
           "type": "string",
           "format": "date-time"
@@ -5044,6 +5056,11 @@
           "name": "notes",
           "required": false,
           "type": "string"
+        },
+        {
+          "name": "price_rule_id",
+          "required": false,
+          "type": "string"
         }
       ],
       "update": [
@@ -5130,6 +5147,11 @@
         },
         {
           "name": "notes",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "price_rule_id",
           "required": false,
           "type": "string"
         }
@@ -5392,6 +5414,10 @@
           "type": "string"
         },
         {
+          "name": "price_rule_id",
+          "type": "string"
+        },
+        {
           "name": "created_at",
           "type": "string",
           "format": "date-time"
@@ -5482,6 +5508,11 @@
           "name": "notes",
           "required": false,
           "type": "string"
+        },
+        {
+          "name": "price_rule_id",
+          "required": false,
+          "type": "string"
         }
       ],
       "update": [
@@ -5557,6 +5588,11 @@
         },
         {
           "name": "notes",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "price_rule_id",
           "required": false,
           "type": "string"
         }

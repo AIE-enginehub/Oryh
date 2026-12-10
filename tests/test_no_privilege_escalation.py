@@ -79,7 +79,7 @@ def test_a_users_manage_holder_cannot_narrow_a_role_wider_than_itself(shop) -> N
 
 def test_moving_a_person_into_admin_is_the_same_grant(shop) -> None:
     c, desk, admin = shop["client"], shop["desk"], shop["admin"]
-    colleague = _invite(c, admin, "stock_desk", "colleague@ladder.example").json()["data"]
+    _invite(c, admin, "stock_desk", "colleague@ladder.example")
     users = c.get("/api/v1/auth/users", headers=admin, params={"role": "stock_desk"}).json()["data"]
     target = next(u for u in users if u["email"] == "colleague@ladder.example")
     moved = c.patch(f"/api/v1/auth/users/{target['id']}", headers=desk, json={"role": "admin"})

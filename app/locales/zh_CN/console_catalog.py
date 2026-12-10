@@ -24,6 +24,7 @@ RESOURCES: dict[str, tuple[str, str, str]] = {
     "/product-skus": ("master", "产品 SKU", "Product SKUs"),
     "/product-categories": ("master", "产品分类", "Product categories"),
     "/product-prices": ("master", "价格表", "Price book"),
+    "/price-rules": ("master", "价格规则", "Price rules"),
     "/product-images": ("master", "产品图片", "Product images"),
     "/bills-of-materials": ("master", "物料清单", "Bills of materials"),
     "/projects": ("master", "项目", "Projects"),
@@ -183,6 +184,7 @@ RELATED: dict[str, list[tuple[str, str, str, str]]] = {
     "/products": [
         ("/product-skus", "product_id", "SKU", "SKUs"),
         ("/product-prices", "product_id", "价格", "Prices"),
+        ("/price-rules", "product_id", "价格规则", "Price rules"),
         ("/inventory-items", "product_id", "库存", "Stock"),
         ("/external-product-maps", "product_id", "外部映射", "External maps"),
         ("/supplier-products", "product_id", "供应商", "Suppliers"),

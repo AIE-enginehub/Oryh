@@ -235,7 +235,7 @@ def test_a_desk_may_calibrate_one_skill_without_the_registry() -> None:
     rule — a calibration write, not skill management. `skills.calibrate`,
     scoped to the skill, writes calibration and reads that skill; files,
     audience and status, and every other skill, stay behind skills.manage."""
-    from conftest import invite_member, make_client, provision_tenant
+    from conftest import make_client, provision_tenant
 
     with make_client([]) as client:
         t = provision_tenant(client, company_name="Cal Co", email="admin@cal.example")

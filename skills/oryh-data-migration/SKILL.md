@@ -105,6 +105,19 @@ unresolvable reference."
    keep a running summary, and collect every problem document into one
    list instead of drowning the person in per-chunk output.
 <!-- /only -->
+   For retail sales and returns pass `store_id` (including archived stores),
+   `order_kind`, and the recorded `customer_identity_id`. Import originals first;
+   capture their IDs from the applied batch receipts for `original_order_id`
+   or downstream channel links. Use the source document's own number as
+   `order_no` or `payment_no`; separate receipts and refunds need distinct
+   payment numbers. For a resumable insert-only migration send
+   `on_existing: "skip"` to either bulk endpoint. A reused ID means the
+   number exists, not that every source field matches. Compare returned
+   payment direction, date, status, currency and amount to the source.
+   The helper supports `--kind payments` and `--results-file receipts.jsonl`
+   for local reconciliation. Use only applied receipts for links. Do not
+   issue one lookup per document; fetch individual detail only for exceptions
+   or a spot-check. Importing a payment does not allocate it to an order.
 6. **Report the problem documents** at the end: their numbers, grouped by
    cause (unknown customer / unknown product / missing salesperson). That
    list is the person's work item, not a failure of the import.

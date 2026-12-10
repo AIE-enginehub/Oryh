@@ -1216,10 +1216,8 @@ def create_bill_of_materials(
         if payload.status == "active":
             _demote_others(db, BillOfMaterials, tenant_id, {"product_id": payload.product_id},
                           (BillOfMaterials.status, "active", "archived"), keep_id=bom.id)
-        items = [
+        for index, line in enumerate(payload.items, start=1):
             build_bom_line(db, tenant_id, bom, line, index=index, recipes=recipes, checked=True)
-            for index, line in enumerate(payload.items, start=1)
-        ]
         if validate_only:
             db.flush()
             data = _bom_read(db, tenant_id, bom, with_items=True)

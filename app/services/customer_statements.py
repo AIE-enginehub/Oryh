@@ -56,7 +56,9 @@ BASIS = (
     "nothing and is not a line; one that carries money across currencies, into a deposit account or "
     "onto an order settled directly is. Sales orders settled directly without an invoice are charges "
     "(a return a credit) only when includes_orders is true, as aging counts them only with orders=true; "
-    "then a settlement between such an order and a receipt on this statement is not a line either. "
+    "then a settlement between such an order and a receipt on this statement is not a line either, and an "
+    "order invoiced later is its own charge until the invoice counts: on the invoice's day an "
+    "order_invoiced line takes off what was still open on the order, and the invoice charges. "
     "Frozen when generated."
 )
 
@@ -99,7 +101,13 @@ def facts(db: Session, tenant_id: str, customer_id: str, currency: str, through:
     on_invoices = {inv.id: inv for inv in invoices}
     on_payments = {p.id: p for p in payments}
     on_orders = {order.id: order for order in (aging_service.counted_orders(
-        db, tenant_id, customer_id=customer_id, currency=currency, through=through) if orders else [])}
+        db, tenant_id, customer_id=customer_id, currency=currency, through=through,
+        keep_invoiced=True) if orders else [])}
+    # the day an order passed to its invoice, where that is by `through`:
+    # from then on the invoice is the claim, and the order's open part leaves
+    handed = {oid: day for oid, day in aging_service.order_billed_days(db, tenant_id).items()
+              if oid in on_orders and day <= through}
+    settled_before: dict[str, Decimal] = {oid: ZERO for oid in handed}
     found: list[_Fact] = []
 
     order_totals = aging_service.order_totals(db, on_orders.values())
@@ -156,7 +164,11 @@ def facts(db: Session, tenant_id: str, customer_id: str, currency: str, through:
                 moved = _dec(app_row.target_amount if app_row.target_amount is not None else app_row.amount_applied)
                 change += moved if invoice.invoice_kind == "credit_note" else -moved
             if app_row.sales_order_id in on_orders:
-                change -= aging_service.order_settled(app_row, payer)
+                cut = handed.get(app_row.sales_order_id)
+                if cut is None or day < cut:
+                    change -= aging_service.order_settled(app_row, payer)
+                    if cut is not None:
+                        settled_before[app_row.sales_order_id] += aging_service.order_settled(app_row, payer)
             if change == ZERO:
                 continue
             found.append(_Fact(day, change, "payment_application", app_row.id,
@@ -177,8 +189,21 @@ def facts(db: Session, tenant_id: str, customer_id: str, currency: str, through:
             if day is None or day > through:
                 continue
             found.append(_Fact(day, change, "invoice_offset", offset.id, None, "credit note set against an invoice"))
+    # an order invoiced since: what was still open on it moves to the invoice
+    # on the invoice's day, so the order and its invoice never both count
+    for oid, day in handed.items():
+        order_row = on_orders[oid]
+        left = (order_totals[oid] - settled_before[oid]).quantize(CENT)
+        if left == ZERO:
+            continue
+        by = db.scalars(select(Invoice.invoice_no).where(
+            Invoice.tenant_id == tenant_id, Invoice.sales_order_id == oid, Invoice.deleted_at.is_(None),
+            Invoice.status.in_(sorted(invoice_states))).order_by(Invoice.invoice_no)).all()
+        found.append(_Fact(day, -left, "order_invoiced", oid, order_row.order_no,
+                           f"order {order_row.order_no} now billed by {', '.join(by)}"))
     # a day reads documents, then the money, then what moved it on
-    order = {"invoice": 0, "sales_order": 0, "payment": 1, "payment_application": 2, "invoice_offset": 3}
+    order = {"invoice": 0, "sales_order": 0, "order_invoiced": 0, "payment": 1, "payment_application": 2,
+             "invoice_offset": 3}
     found.sort(key=lambda f: (f.day, order[f.entity_type], f.reference or "", f.entity_id))
     return found
 
@@ -316,19 +341,20 @@ DRIFT_BASIS = (
 
 def _recorded_at(db: Session, entity_type: str, entity_id: str):
     model = {"invoice": Invoice, "payment": Payment, "payment_application": PaymentApplication,
-             "invoice_offset": InvoiceOffset, "sales_order": SalesOrder}[entity_type]
+             "invoice_offset": InvoiceOffset, "sales_order": SalesOrder, "order_invoiced": SalesOrder}[entity_type]
     row = db.get(model, entity_id)
     return getattr(row, "created_at", None) if row is not None else None
 
 
 def _state_now(db: Session, entity_type: str, entity_id: str) -> dict:
     """The entity's own state now — for a line that no longer counts."""
-    if entity_type in ("invoice", "payment", "sales_order"):
-        row = db.get({"invoice": Invoice, "payment": Payment, "sales_order": SalesOrder}[entity_type], entity_id)
+    if entity_type in ("invoice", "payment", "sales_order", "order_invoiced"):
+        row = db.get({"invoice": Invoice, "payment": Payment, "sales_order": SalesOrder,
+                      "order_invoiced": SalesOrder}[entity_type], entity_id)
         if row is None:
             return {"exists": False}
         state = {"exists": True, "status": row.status, "deleted": row.deleted_at is not None}
-        if entity_type == "sales_order":
+        if entity_type in ("sales_order", "order_invoiced"):
             # an order invoiced since is counted through its invoice now
             state["invoiced_by"] = list(db.scalars(select(Invoice.invoice_no).where(
                 Invoice.tenant_id == row.tenant_id, Invoice.sales_order_id == row.id,

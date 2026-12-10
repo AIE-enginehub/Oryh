@@ -206,3 +206,29 @@ def test_a_long_path_is_kept_cut_rather_than_failing_the_claim(shop) -> None:
     assert answer.status_code == 404
     with c.session_factory() as db:
         assert len(db.scalar(select(IdempotencyRecord)).path) == 500
+
+
+def test_the_bookkeeping_never_blocks_the_event_loop(shop, monkeypatch) -> None:
+    """Review 2026-11-12, finding 7: the authentication check and the claim
+    (which also purges expired keys) are blocking database work done before
+    the request runs. Each runs on a worker thread, where no event loop is
+    running."""
+    import asyncio
+
+    on_loop: list[str] = []
+    for name in ("_regate", "_claim_in_session"):
+        real = getattr(idempotency.IdempotencyMiddleware, name)
+
+        def watched(self, *args, _real=real, _name=name):
+            try:
+                asyncio.get_running_loop()
+                on_loop.append(_name)
+            except RuntimeError:
+                pass
+            return _real(self, *args)
+
+        monkeypatch.setattr(idempotency.IdempotencyMiddleware, name, watched)
+    c, admin = shop["client"], shop["admin"]
+    made = c.post("/api/v1/sales-orders", json=shop["order"], headers={**admin, "Idempotency-Key": str(uuid.uuid4())})
+    assert made.status_code == 201, made.text
+    assert on_loop == [], f"ran on the event loop: {on_loop}"

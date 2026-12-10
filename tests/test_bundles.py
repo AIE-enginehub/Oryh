@@ -824,7 +824,7 @@ def test_the_flow_skills_are_the_runners_and_stay_out_of_the_admins_bundle(
 def test_browser_session_still_cannot_mint_a_bundle(client: TestClient) -> None:
     """The boundary that does hold: a session must not produce a long-lived
     credential file."""
-    ctx = provision_tenant(client)
+    provision_tenant(client)
     response = client.get("/api/v1/my/skill-bundle", headers={"Authorization": "Bearer nonsense"})
     assert response.status_code in (401, 403)
 

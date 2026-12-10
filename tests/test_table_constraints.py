@@ -33,7 +33,6 @@ SNAPSHOT = pathlib.Path(__file__).resolve().parents[1] / "sql" / "schema.sql"
 
 _CREATE = re.compile(r"CREATE TABLE (?:\w+\.)?(\w+) \((.*?)^\);", re.S | re.M)
 _CHECK = re.compile(r"CONSTRAINT (\w+) CHECK \((.*)\)$")
-_CHECK_NAME = re.compile(r"^\s*CONSTRAINT (\w+) CHECK \(", re.M)
 # A pure vocabulary: `col = ANY (ARRAY[...])` and nothing else. The five
 # conditional CHECKs that merely mention literals — "a restricted policy must
 # name a capability" — are logic, and flattening them into a value list would
@@ -44,18 +43,45 @@ _PURE = re.compile(
 _VALUE = re.compile(r"'([^']*)'::(?:text|character varying)")
 
 
+def _items(body: str) -> list[str]:
+    """A table body's columns and constraints, one per item. pg_dump breaks a
+    long CHECK across lines (a `CASE` sum puts `WHEN` on its own line, indented
+    like a column), so items are split at commas outside parentheses and
+    quotes, not at line ends."""
+    items, current, depth, quoted = [], [], 0, False
+    for char in body:
+        if char == "'":
+            quoted = not quoted
+        elif not quoted and char == "(":
+            depth += 1
+        elif not quoted and char == ")":
+            depth -= 1
+        elif not quoted and depth == 0 and char == ",":
+            items.append("".join(current))
+            current = []
+            continue
+        current.append(char)
+    items.append("".join(current))
+    return [" ".join(item.split()) for item in items if item.strip()]
+
+
+def _checks():
+    """(table, name, expression) for every CHECK in the snapshot."""
+    for table, body in _CREATE.findall(SNAPSHOT.read_text(encoding="utf-8")):
+        for item in _items(body):
+            match = _CHECK.search(item)
+            if match:
+                yield table, match.group(1), match.group(2)
+
+
 def _shipped() -> dict[tuple[str, str], tuple[str, ...]]:
     found: dict[tuple[str, str], tuple[str, ...]] = {}
-    for table, body in _CREATE.findall(SNAPSHOT.read_text(encoding="utf-8")):
-        for line in body.splitlines():
-            match = _CHECK.search(line.strip().rstrip(","))
-            if not match:
-                continue
-            pure = _PURE.match(match.group(2))
-            if pure:
-                found[(table, pure.group(1))] = tuple(
-                    sorted(set(_VALUE.findall(pure.group(2))))
-                )
+    for table, _name, expression in _checks():
+        pure = _PURE.match(expression)
+        if pure:
+            found[(table, pure.group(1))] = tuple(
+                sorted(set(_VALUE.findall(pure.group(2))))
+            )
     return found
 
 
@@ -97,12 +123,7 @@ def test_the_registered_values_match_the_shipped_ones(key) -> None:
 
 
 def _shipped_names() -> set[str]:
-    # pg_dump can spread a CHECK expression over several lines.
-    return {
-        name
-        for _table, body in _CREATE.findall(SNAPSHOT.read_text(encoding="utf-8"))
-        for name in _CHECK_NAME.findall(body)
-    }
+    return {name for _table, name, _expression in _checks()}
 
 
 def test_every_shipped_check_is_declared_somewhere() -> None:

@@ -30,6 +30,10 @@ Take one before every upgrade. Test a restore before you need one.
 
 ## Upgrade
 
+Before upgrading an existing database, check whether it still contains
+inventory snapshots. The retirement migration refuses to drop the table
+while it contains rows. [Inventory snapshot retirement guide](../development/retire-inventory-snapshots.md).
+
 ```bash
 git pull
 docker compose up -d --build

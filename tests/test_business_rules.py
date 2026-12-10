@@ -19,7 +19,6 @@ _ZH_TEXT = _load_locale_json((_LocalePath(__file__).resolve().parent / 'locales/
 
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app.core.business_date import business_today
 from conftest import create, invite_member, make_client, provision_tenant
@@ -126,7 +125,7 @@ def test_publishing_hands_over_in_one_transaction_for_every_kind(office) -> None
 
 
 def test_drafts_are_the_authors_and_the_published_rule_is_everyones(office) -> None:
-    c, admin, member, flows = office["client"], office["admin"], office["member"], office["flows"]
+    c, member, flows = office["client"], office["member"], office["flows"]
     draft = c.post("/api/v1/business-rules", headers=flows, json={
         "kind": "data_rule", "object_type": "timesheet_header", "body": _ZH_TEXT['TEXT_0353328D93B26784']}).json()["data"]
     assert c.get(f"/api/v1/business-rules/{draft['id']}", headers=member).status_code == 404

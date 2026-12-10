@@ -1121,6 +1121,10 @@ class BulkSalesQuotationRow(BulkDocumentRowBase):
 
 class BulkSalesOrderRow(BulkDocumentRowBase):
     order_no: str = Field(min_length=1, max_length=64)
+    store_id: str | None = None
+    order_kind: Literal["order", "return"] = "order"
+    customer_identity_id: str | None = None
+    original_order_id: str | None = None
     # links the order to its won quotation by that quotation's number
     source_quote_number: str | None = Field(default=None, max_length=64)
     ship_to_address: str | None = Field(default=None, max_length=500)
@@ -1270,6 +1274,7 @@ class BulkSalesQuotationImportRequest(BulkDocumentImportRequest):
 
 
 class BulkSalesOrderImportRequest(BulkDocumentImportRequest):
+    on_existing: Literal["update", "skip"] = "update"
     rows: list[BulkSalesOrderRow] = Field(min_length=1, max_length=BULK_MAX_ROWS)
 
 
@@ -1282,6 +1287,7 @@ class BulkInvoiceImportRequest(BulkDocumentImportRequest):
 
 
 class BulkPaymentImportRequest(BulkDocumentImportRequest):
+    on_existing: Literal["update", "skip"] = "update"
     rows: list[BulkPaymentRow] = Field(min_length=1, max_length=BULK_MAX_ROWS)
 
 
@@ -1317,6 +1323,14 @@ class BulkUpsertResult(APIModel):
 BulkUpsertEnvelope = Envelope[BulkUpsertResult]
 
 
+class ImportedPaymentFacts(APIModel):
+    direction: PaymentDirection
+    amount: float
+    currency: str
+    status: str
+    payment_date: date | None
+
+
 class BulkDocumentRowResult(APIModel):
     """Same shape as a master-data row result, keyed by the document's own
     number instead of a master-data code — that number is what the person
@@ -1324,6 +1338,8 @@ class BulkDocumentRowResult(APIModel):
 
     index: int
     number: str | None = None
+    payment: ImportedPaymentFacts | None = None
+    existing: bool | None = None
     outcome: Literal["created", "updated", "unchanged", "error"]
     id: str | None = None
     changed: list[str] = Field(default_factory=list)
@@ -6327,6 +6343,9 @@ class SalesQuotationItemBase(RequestModel):
     attachment_id: str | None = None
     notes: str | None = Field(default=None, max_length=2000)
     custom_fields: dict[str, Any] = Field(default_factory=dict)
+    # the price rule this line's price came from; refused (422, with the
+    # reasons) unless it applied to the line on the document's day
+    price_rule_id: str | None = None
 
 
 class CreateSalesQuotationItemRequest(SalesQuotationItemBase):
@@ -6355,6 +6374,7 @@ class SalesQuotationItemRead(APIModel):
     lead_time: str | None = None
     attachment_id: str | None = None
     notes: str | None = None
+    price_rule_id: str | None = None
     custom_fields_jsonb: dict[str, Any] = Field(
         validation_alias=AliasChoices("custom_fields_jsonb", "custom_fields"),
         serialization_alias="custom_fields",
@@ -7985,6 +8005,9 @@ class SalesOrderItemBase(RequestModel):
     notes: str | None = Field(default=None, max_length=2000)
     custom_fields: dict[str, Any] = Field(default_factory=dict)
     attributions: list[SalesOrderItemAttributionRow] = Field(default_factory=list, max_length=50)
+    # the price rule this line's price came from; refused (422, with the
+    # reasons) unless it applied to the line on the order's day
+    price_rule_id: str | None = None
 
     @field_validator("quantity")
     @classmethod
@@ -8023,6 +8046,7 @@ class SalesOrderItemRead(APIModel):
     promised_date: date | None = None
     attachment_id: str | None = None
     notes: str | None = None
+    price_rule_id: str | None = None
     custom_fields_jsonb: dict[str, Any] = Field(
         validation_alias=AliasChoices("custom_fields_jsonb", "custom_fields"),
         serialization_alias="custom_fields",

@@ -70,6 +70,7 @@ from app.models import (
     Store,
     Territory,
 )
+from app.services.aging import application_days, order_totals
 from app.services.cost_centers import centres_under
 from app.services.state_machines import counted_states, get_builtin_machine, is_terminal_state, state_for_role
 
@@ -249,25 +250,36 @@ def _document_day(*candidates) -> date | None:
     return None
 
 
+Dated = list[tuple[date, Decimal]]
+
+
 class _Applications:
     """Cash applied by paid payments: by invoice line, by whole invoice, by
-    expense claim — read once per derivation."""
+    expense claim, by sales order — read once per derivation. Each part is
+    kept on the day it counts, as aging dates it: its payment's date (the day
+    applied when the payment has none), never before the document it
+    settles. Cash belongs to the month it moved, not the month of the
+    document it settled (FIN-02)."""
 
     def __init__(self, db: Session, tenant_id: str):
         paid = counted_states(db, tenant_id, "payment")
         rows = db.execute(
-            select(PaymentApplication, Invoice.invoice_kind, Payment.direction)
+            select(PaymentApplication, Payment, Invoice.invoice_kind)
             .join(Payment, Payment.id == PaymentApplication.payment_id)
             .outerjoin(Invoice, Invoice.id == PaymentApplication.invoice_id)
             .where(PaymentApplication.tenant_id == tenant_id, _live(Payment), Payment.status.in_(paid))
         ).all()
-        self.by_item: dict[str, Decimal] = defaultdict(lambda: ZERO)
-        self.by_invoice: dict[str, Decimal] = defaultdict(lambda: ZERO)
-        self.by_claim: dict[str, Decimal] = defaultdict(lambda: ZERO)
+        days = application_days(db, tenant_id, [(row, payer) for row, payer, _kind in rows])
+        self.by_item: dict[str, Dated] = defaultdict(list)
+        self.by_invoice: dict[str, Dated] = defaultdict(list)
+        self.by_claim: dict[str, Dated] = defaultdict(list)
         # settled directly on a sales order or return (phase 4, §14): a
         # receipt adds, a refund takes away
-        self.by_order: dict[str, Decimal] = defaultdict(lambda: ZERO)
-        for row, kind, direction in rows:
+        self.by_order: dict[str, Dated] = defaultdict(list)
+        for row, payer, kind in rows:
+            day = days.get(row.id)
+            if day is None:
+                continue
             # what it settled on the document, in the document's currency
             amount = money(row.target_amount if row.target_amount is not None else row.amount_applied)
             if kind == "credit_note":
@@ -275,21 +287,37 @@ class _Applications:
                 # as its (negative) lines do
                 amount = -amount
             if row.invoice_item_id:
-                self.by_item[row.invoice_item_id] += amount
+                self.by_item[row.invoice_item_id].append((day, amount))
             elif row.invoice_id:
-                self.by_invoice[row.invoice_id] += amount
+                self.by_invoice[row.invoice_id].append((day, amount))
             elif row.expense_claim_id:
-                self.by_claim[row.expense_claim_id] += amount
+                self.by_claim[row.expense_claim_id].append((day, amount))
             elif row.sales_order_id:
-                self.by_order[row.sales_order_id] += amount if direction == "inbound" else -amount
+                self.by_order[row.sales_order_id].append((day, amount if payer.direction == "inbound" else -amount))
 
-    def spread(self, whole: Decimal, parts: list[tuple[str, Decimal]]) -> dict[str, Decimal]:
-        """A whole-document application over its lines, in proportion to
-        their amounts."""
+    @staticmethod
+    def spread(whole: Dated, parts: list[tuple[str, Decimal]]) -> dict[str, Dated]:
+        """Whole-document applications over its lines, each in proportion
+        to their amounts and on its own day."""
         total = sum((amount for _, amount in parts), ZERO)
         if not whole or not total:
             return {}
-        return {key: whole * amount / total for key, amount in parts}
+        return {key: [(day, moved * amount / total) for day, moved in whole] for key, amount in parts}
+
+
+def _over_days(dated: Dated, cap) -> Dated:
+    """Cash against one line, on the days it moved, capped as a running
+    total by `cap` — so the parts sum to `cap(everything)` and a later
+    receipt past the line's amount adds nothing."""
+    out: Dated = []
+    running = given = ZERO
+    for day, amount in sorted(dated, key=lambda part: part[0]):
+        running += amount
+        now = cap(running)
+        if now != given:
+            out.append((day, now - given))
+            given = now
+    return out
 
 
 def _counted(model, states, counting: tuple[type, str, bool] | None = None):
@@ -338,26 +366,35 @@ def _spend(db: Session, scope: Scope, cash: _Applications, counting: tuple[type,
             out.append(Contribution(line_id, stage, month_of(day), amount, source, entity_type,
                                     entity_id, number, labour or (line_id in scope.labour_line_ids)))
 
+    def add_cash(line_id, parts: Dated, source, entity_type, entity_id, number, labour=False):
+        # cash on the day it moved, whichever period its document is in
+        for day, amount in parts:
+            if scope.in_period(day):
+                add(line_id, "paid", day, amount, source, entity_type, entity_id, number, labour)
+
     # purchase invoices: actual, and paid against it
     invoiced_by_po_item: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for invoice, lines, day in _invoices(db, scope, "purchase", counting):
         for item in lines:
             if item.purchase_order_item_id:
                 invoiced_by_po_item[item.purchase_order_item_id] += money(item.amount)
-        if not scope.in_period(day) or not scope.covers(invoice.cost_center_id):
+        if not scope.covers(invoice.cost_center_id):
             continue
-        spread = cash.spread(cash.by_invoice.get(invoice.id, ZERO),
+        documented = scope.in_period(day)
+        spread = cash.spread(cash.by_invoice.get(invoice.id, []),
                              [(item.id, money(item.amount)) for item in lines if item.invoice_item_type != TAX_LINE])
         for item in lines:
             kind = item.invoice_item_type
             if kind == TAX_LINE:
                 continue
-            paid = cash.by_item.get(item.id, ZERO) + spread.get(item.id, ZERO)
+            paid = _over_days(cash.by_item.get(item.id, []) + spread.get(item.id, []),
+                              lambda running, amount=money(item.amount): _paid_against(running, amount))
+            if not documented and not paid:
+                continue
             if kind == WITHHELD_REMITTANCE:
                 # counted nowhere as cost (it is inside gross pay), but the
                 # cash that carries it out is labour's cash
-                add(labour_line, "paid", day, _paid_against(paid, money(item.amount)), "payroll", "invoice", invoice.id,
-                    invoice.invoice_no, labour=True)
+                add_cash(labour_line, paid, "payroll", "invoice", invoice.id, invoice.invoice_no, labour=True)
                 continue
             category = "labour" if kind in EMPLOYER_CONTRIBUTIONS else ("marketing" if kind == "marketing" else None)
             line_id, skip = _target(scope, item.budget_line_id, category)
@@ -365,29 +402,33 @@ def _spend(db: Session, scope: Scope, cash: _Applications, counting: tuple[type,
                 continue
             labour = kind in EMPLOYER_CONTRIBUTIONS
             source = "payroll" if labour and line_id is None else "purchase_invoice"
-            add(line_id, "actual", day, money(item.amount), source, "invoice", invoice.id, invoice.invoice_no, labour)
-            add(line_id, "paid", day, _paid_against(paid, money(item.amount)), source, "invoice", invoice.id,
-                invoice.invoice_no, labour)
+            if documented:
+                add(line_id, "actual", day, money(item.amount), source, "invoice", invoice.id, invoice.invoice_no,
+                    labour)
+            add_cash(line_id, paid, source, "invoice", invoice.id, invoice.invoice_no, labour)
 
     # payslips: gross pay is actual; what was paid out against them is paid
     for invoice, lines, day in _invoices(db, scope, "payroll"):
-        if not scope.in_period(day) or not scope.covers(invoice.cost_center_id):
+        if not scope.covers(invoice.cost_center_id):
             continue
         gross = sum((money(item.amount) for item in lines
                      if not is_withholding(item.invoice_item_type) and item.invoice_item_type != TAX_LINE), ZERO)
         source = "payroll"
-        add(labour_line, "actual", day, gross, source, "invoice", invoice.id, invoice.invoice_no, labour=True)
-        paid = cash.by_invoice.get(invoice.id, ZERO) + sum((cash.by_item.get(i.id, ZERO) for i in lines), ZERO)
-        add(labour_line, "paid", day, paid, source, "invoice", invoice.id, invoice.invoice_no, labour=True)
+        if scope.in_period(day):
+            add(labour_line, "actual", day, gross, source, "invoice", invoice.id, invoice.invoice_no, labour=True)
+        paid = list(cash.by_invoice.get(invoice.id, []))
+        for item in lines:
+            paid += cash.by_item.get(item.id, [])
+        add_cash(labour_line, paid, source, "invoice", invoice.id, invoice.invoice_no, labour=True)
 
     # Reimbursement invoices mirror expenses, so only their cash is carried
     # back through the line links. The claim still supplies the cost and date.
-    reimbursed: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    reimbursed: dict[str, Dated] = defaultdict(list)
     for invoice, lines, _ in _invoices(db, scope, "reimbursement"):
-        spread = cash.spread(cash.by_invoice.get(invoice.id, ZERO), [(i.id, money(i.amount)) for i in lines])
+        spread = cash.spread(cash.by_invoice.get(invoice.id, []), [(i.id, money(i.amount)) for i in lines])
         for item in lines:
             if item.expense_item_id:
-                reimbursed[item.expense_item_id] += cash.by_item.get(item.id, ZERO) + spread.get(item.id, ZERO)
+                reimbursed[item.expense_item_id] += cash.by_item.get(item.id, []) + spread.get(item.id, [])
 
     # expenses: actual from approval on; paid directly or through reimbursement
     states = counted_states(db, tenant_id, "expense_claim")
@@ -403,20 +444,22 @@ def _spend(db: Session, scope: Scope, cash: _Applications, counting: tuple[type,
             by_claim[item.claim_id].append(item)
         for claim_id, items in by_claim.items():
             claim = claims[claim_id]
-            spread = cash.spread(cash.by_claim.get(claim_id, ZERO), [(i.id, money(i.amount)) for i in items])
+            spread = cash.spread(cash.by_claim.get(claim_id, []), [(i.id, money(i.amount)) for i in items])
             if not scope.covers(claim.cost_center_id):
                 continue
             for item in items:
-                if not scope.in_period(item.expense_date):
+                documented = scope.in_period(item.expense_date)
+                paid = _over_days(spread.get(item.id, []) + reimbursed.get(item.id, []),
+                                  lambda running, amount=money(item.amount): _paid_against(running, amount))
+                if not documented and not paid:
                     continue
                 line_id, skip = _target(scope, item.budget_line_id, "marketing" if item.category == "marketing" else None)
                 if skip:
                     continue
-                add(line_id, "actual", item.expense_date, money(item.amount), "expense", "expense_claim",
-                    claim.id, claim.title)
-                paid = spread.get(item.id, ZERO) + reimbursed.get(item.id, ZERO)
-                add(line_id, "paid", item.expense_date, _paid_against(paid, money(item.amount)),
-                    "expense", "expense_claim", claim.id, claim.title)
+                if documented:
+                    add(line_id, "actual", item.expense_date, money(item.amount), "expense", "expense_claim",
+                        claim.id, claim.title)
+                add_cash(line_id, paid, "expense", "expense_claim", claim.id, claim.title)
 
     # purchase orders: committed until invoiced
     po_states = counted_states(db, tenant_id, "purchase_order")
@@ -467,8 +510,12 @@ def _spend(db: Session, scope: Scope, cash: _Applications, counting: tuple[type,
 
 class _SalesFacets:
     """Who sold it, where, to whom and what: the facets a sales amount is
-    matched to sub-targets by. A salesperson is the sales order's owner, else
-    the customer's account owner; a territory is the customer's."""
+    matched to sub-targets by. A salesperson is only who the line's staff
+    attributions credit (a deal's owner for the pipeline); the order's owner,
+    else the customer's account owner, is given beside it as `owner` and
+    credits no one (FIN-07): ownership is recorded, entitlement to the credit
+    is the workspace's policy, which the agent records as attributions. A
+    territory is the customer's."""
 
     def __init__(self, db: Session, tenant_id: str):
         self.db, self.tenant_id = db, tenant_id
@@ -487,52 +534,61 @@ class _SalesFacets:
             self.attributions[row.order_item_id].append(row)
         self.line_amounts: dict[str, Decimal] = {}
 
-    def shares(self, order_item_id: str | None) -> list[tuple[str | None, Decimal]] | None:
-        """Who sold an order line, as fractions of it that sum to one: each
-        attributed person's share (its explicit amount, else the line's
-        amount times its ratio), and what no one is credited with under
-        None. None when the line carries no attributions."""
+    def shares(self, order_item_id: str | None) -> tuple[list[tuple[str | None, Decimal]] | None, dict | None]:
+        """Who sold an order line, as fractions of it: each attributed
+        person's share (its explicit amount, else the line's amount times its
+        ratio), and what no one is credited with under None. (None, None)
+        when the line carries no attributions. Shares that do not fit the
+        line — more than it, or against its sign — are never scaled to fit
+        (FIN-06): the line is credited to no one and the recorded shares come
+        back as the second value, for the read to report."""
         rows = self.attributions.get(order_item_id) if order_item_id else None
         if not rows:
-            return None
+            return None, None
         if order_item_id not in self.line_amounts:
             self.line_amounts[order_item_id] = money(self.db.scalar(
                 select(SalesOrderItem.amount).where(SalesOrderItem.id == order_item_id)))
         whole = self.line_amounts[order_item_id]
+        if not whole:
+            return None, None
         weights: list[tuple[str | None, Decimal]] = []
         for row in rows:
-            if row.attribution_status == "unattributed" or row.employee_id is None:
-                weight = money(row.share_amount) if row.share_amount is not None else whole * money(row.share_ratio)
-                weights.append((None, weight))
-            else:
-                weight = money(row.share_amount) if row.share_amount is not None else whole * money(row.share_ratio)
-                weights.append((row.employee_id, weight))
+            weight = money(row.share_amount) if row.share_amount is not None else whole * money(row.share_ratio)
+            person = None if row.attribution_status == "unattributed" or row.employee_id is None else row.employee_id
+            weights.append((person, weight))
         total = sum((weight for _, weight in weights), ZERO)
+        against = any(weight and (weight > 0) != (whole > 0) for _, weight in weights)
+        if against or abs(total) > abs(whole) + CENT / 2:
+            return [(None, Decimal(1))], {
+                "order_item_id": order_item_id, "line_amount": cents(whole),
+                "credited": cents(total),
+                "shares": [{"employee_id": row.employee_id, "attribution_status": row.attribution_status,
+                            "share_amount": cents(money(row.share_amount)) if row.share_amount is not None else None,
+                            "share_ratio": float(row.share_ratio)} for row in rows],
+            }
         left = whole - total
-        if whole and left and (left > 0) == (whole > 0):
+        if left:
             weights.append((None, left))     # a ratio short of one: credited to no one
-            total = whole
-        if not total:
-            return None
-        return [(person, weight / total) for person, weight in weights]
+        return [(person, weight / whole) for person, weight in weights], None
 
     def of(self, *, customer_id: str | None, product_id: str | None = None,
-           salesperson: str | None = None, sales_order_id: str | None = None,
+           salesperson: str | None = None, owner: str | None = None, sales_order_id: str | None = None,
            store_id: str | None = None) -> dict:
         territory, account_owner = self.customers.get(customer_id, (None, None)) if customer_id else (None, None)
-        if sales_order_id and (salesperson is None or store_id is None):
+        if sales_order_id and (owner is None or store_id is None):
             if sales_order_id not in self.order_owners:
                 row = self.db.execute(
                     select(SalesOrder.employee_id, SalesOrder.store_id).where(SalesOrder.id == sales_order_id)
                 ).first()
                 self.order_owners[sales_order_id] = row[0] if row else None
                 self.order_stores[sales_order_id] = row[1] if row else None
-            if salesperson is None:
-                salesperson = self.order_owners[sales_order_id]
+            if owner is None:
+                owner = self.order_owners[sales_order_id]
             if store_id is None:
                 store_id = self.order_stores[sales_order_id]
         return {
-            "salesperson": salesperson or account_owner,
+            "salesperson": salesperson,
+            "owner": owner or account_owner,
             "territory": territory,
             "customer": customer_id,
             "product_category": self.categories.get(product_id) if product_id else None,
@@ -551,7 +607,9 @@ def _income(db: Session, scope: Scope, cash: _Applications) -> list[Contribution
     def add(stage, day, amount, source, entity_type, entity_id, number, found=None, order_item_id=None):
         if not amount:
             return
-        shares = facets.shares(order_item_id) if facets and found else None
+        shares, conflict = facets.shares(order_item_id) if facets and found else (None, None)
+        if conflict:
+            found = {**found, "attribution_conflict": conflict}
         if not shares:
             out.append(Contribution(sales_line, stage, month_of(day), amount, source, entity_type, entity_id, number,
                                     facets=found))
@@ -565,25 +623,34 @@ def _income(db: Session, scope: Scope, cash: _Applications) -> list[Contribution
             out.append(Contribution(sales_line, stage, month_of(day), part, source, entity_type, entity_id, number,
                                     facets={**found, "salesperson": person}))
 
+    def add_cash(parts: Dated, source, entity_type, entity_id, number, found=None, order_item_id=None):
+        # cash on the day it moved, whichever period its document is in
+        for day, amount in parts:
+            if scope.in_period(day):
+                add("received", day, amount, source, entity_type, entity_id, number, found, order_item_id)
+
     invoiced_by_so_item: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for invoice, lines, day in _invoices(db, scope, "sales"):
         priced = [item for item in lines if item.invoice_item_type != TAX_LINE]
         for item in priced:
             if item.sales_order_item_id:
                 invoiced_by_so_item[item.sales_order_item_id] += money(item.amount)
-        if not scope.in_period(day):
-            continue
-        spread = cash.spread(cash.by_invoice.get(invoice.id, ZERO), [(i.id, money(i.amount)) for i in priced])
+        documented = scope.in_period(day)
+        spread = cash.spread(cash.by_invoice.get(invoice.id, []), [(i.id, money(i.amount)) for i in priced])
         # line by line, so each amount carries its product's category
         for item in priced:
             amount = money(item.amount)
-            received = cash.by_item.get(item.id, ZERO) + spread.get(item.id, ZERO)
+            received = _over_days(cash.by_item.get(item.id, []) + spread.get(item.id, []),
+                                  lambda running, amount=amount: min(running, amount) if amount > 0 else running)
+            if not documented and not received:
+                continue
             found = facets.of(customer_id=invoice.customer_id, product_id=item.product_id,
                               sales_order_id=invoice.sales_order_id) if facets else None
-            add("invoiced", day, amount, "sales_invoice", "invoice", invoice.id, invoice.invoice_no, found,
-                item.sales_order_item_id)
-            add("received", day, min(received, amount) if amount > 0 else received, "sales_invoice", "invoice",
-                invoice.id, invoice.invoice_no, found, item.sales_order_item_id)
+            if documented:
+                add("invoiced", day, amount, "sales_invoice", "invoice", invoice.id, invoice.invoice_no, found,
+                    item.sales_order_item_id)
+            add_cash(received, "sales_invoice", "invoice", invoice.id, invoice.invoice_no, found,
+                     item.sales_order_item_id)
 
     # orders from confirmation on, and customer returns from approval on, each
     # on its own date (§14): a return's lines are negative and lower `ordered`
@@ -600,23 +667,40 @@ def _income(db: Session, scope: Scope, cash: _Applications) -> list[Contribution
             SalesOrderItem.tenant_id == tenant_id, SalesOrderItem.order_id.in_(list(orders)), _live(SalesOrderItem),
         )):
             items_of[item.order_id].append(item)
-        for order_id, items in items_of.items():
-            order = orders[order_id]
+        header_only = [order for order_id, order in orders.items() if order_id not in items_of]
+        totals = order_totals(db, header_only)
+        for order in orders.values():
+            items = items_of.get(order.id, [])
             day = order.order_date or _document_day(order.created_at)
-            if not scope.in_period(day):
+            documented = scope.in_period(day)
+            whole = cash.by_order.get(order.id, [])
+            if not documented and not whole:
+                continue
+            if not items:
+                # an order with no lines still has its agreed total and its
+                # cash (FIN-03): counted once, allocated to no product
+                amount = totals[order.id]
+                found = facets.of(customer_id=order.customer_id, owner=order.employee_id,
+                                  store_id=order.store_id) if facets else None
+                if documented:
+                    add("ordered", day, amount, "sales_order", "sales_order", order.id, order.order_no, found)
+                add_cash(_over_days(whole, lambda running, amount=amount: _paid_against(running, amount)),
+                         "sales_order", "sales_order", order.id, order.order_no, found)
                 continue
             # cash applied to the order directly, over its lines by amount
-            spread = cash.spread(cash.by_order.get(order.id, ZERO), [(i.id, money(i.amount)) for i in items])
+            spread = cash.spread(whole, [(i.id, money(i.amount)) for i in items])
             for item in items:
                 amount = money(item.amount)
                 billed = invoiced_by_so_item.get(item.id, ZERO)
                 # what no invoice line has billed yet, toward zero from either side
                 remaining = max(ZERO, amount - billed) if amount >= 0 else min(ZERO, amount - billed)
                 found = facets.of(customer_id=order.customer_id, product_id=item.product_id,
-                                  salesperson=order.employee_id, store_id=order.store_id) if facets else None
-                add("ordered", day, remaining, "sales_order", "sales_order", order.id, order.order_no, found, item.id)
-                add("received", day, _paid_against(spread.get(item.id, ZERO), amount), "sales_order", "sales_order",
-                    order.id, order.order_no, found, item.id)
+                                  owner=order.employee_id, store_id=order.store_id) if facets else None
+                if documented:
+                    add("ordered", day, remaining, "sales_order", "sales_order", order.id, order.order_no, found,
+                        item.id)
+                add_cash(_over_days(spread.get(item.id, []), lambda running, amount=amount: _paid_against(running, amount)),
+                         "sales_order", "sales_order", order.id, order.order_no, found, item.id)
 
     machine = get_builtin_machine(db, tenant_id, "opportunity")
     closed = {state for state in machine["states"] if is_terminal_state(machine, state)}
@@ -882,6 +966,7 @@ def execution(db: Session, budget: Budget, *, may_read_payroll: bool, by_month: 
             continue
         all_stages[item.stage] += item.amount
     totals = _figures(budget.direction, all_plan, all_stages)
+    result_attribution = _attribution(found) if budget.direction == "income" else None
     return {
         "budget_id": budget.id, "budget_no": budget.budget_no, "direction": budget.direction,
         "currency": budget.currency, "period_start": budget.period_start.isoformat(),
@@ -892,6 +977,42 @@ def execution(db: Session, budget: Budget, *, may_read_payroll: bool, by_month: 
         # the totals leave out labour's figures when the reader may not see pay
         "totals_exclude_labour": hidden,
         "unbudgeted": unbudgeted,
+        "attribution": result_attribution,
+    }
+
+
+ATTRIBUTION_BASIS = (
+    "A salesperson is credited only where a line's staff attributions credit them; a deal's owner carries the "
+    "pipeline. uncredited: sales no attribution credits to anyone (none recorded, an unattributed share, or a "
+    "ratio short of one), by the order's owner, else the customer's account owner — recorded owners, credited "
+    "with nothing. Whether an owner earns that credit is the workspace's policy; to apply it, record the "
+    "attributions. inconsistent_lines: lines whose recorded shares credit more than the line or run against "
+    "its sign; they are credited to no one, never scaled to fit."
+)
+
+
+def _attribution(found: list[Contribution]) -> dict | None:
+    """Sales no one is credited with, by recorded owner, and lines whose
+    shares do not fit (FIN-06, FIN-07). None when the budget has no
+    sub-targets, so no salesperson was read."""
+    read = [item for item in found if item.facets is not None and item.stage in ("ordered", "invoiced", "received")]
+    if not read:
+        return None
+    uncredited: dict[str | None, dict[str, Decimal]] = defaultdict(lambda: defaultdict(lambda: ZERO))
+    conflicts: dict[str, dict] = {}
+    for item in read:
+        conflict = item.facets.get("attribution_conflict")
+        if conflict:
+            conflicts.setdefault(conflict["order_item_id"], {
+                **conflict, "entity_type": item.entity_type, "entity_id": item.entity_id, "number": item.number})
+        if item.facets.get("salesperson") is None:
+            uncredited[item.facets.get("owner")][item.stage] += item.amount
+    return {
+        "uncredited": [{"owner_employee_id": owner,
+                        **{stage: cents(amounts.get(stage, ZERO)) for stage in ("ordered", "invoiced", "received")}}
+                       for owner, amounts in sorted(uncredited.items(), key=lambda pair: pair[0] or "")],
+        "inconsistent_lines": sorted(conflicts.values(), key=lambda row: (row["number"] or "", row["order_item_id"])),
+        "basis": ATTRIBUTION_BASIS,
     }
 
 

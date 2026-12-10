@@ -252,7 +252,15 @@ due, `over_90`, `no_due_date`, `credits` and `net`, with each open document
   owed). They come as `sales_order` (owed) and `sales_return` (owed back,
   under `credits`), never overdue: their payment terms are words, not a due
   date. Read the terms and say what they mean, rather than calling an order
-  late. An invoiced order is counted through its invoice, never twice.
+  late. An invoiced order is its own claim until its invoice is issued, and
+  is counted through the invoice from the invoice's day on: never twice, and
+  never missing on the days in between. A draft invoice hands nothing over.
+- **Billed twice.** `order_overlaps` (and `order_overlap` on the invoice)
+  names an order paid in part directly and then invoiced for more than was
+  still open on it. The figures keep the invoice as issued. Say it: the
+  invoice may be right if it shows the payment as a deduction, or the
+  customer is being asked twice — a credit note, or moving the payment onto
+  the invoice, corrects it. Ask before doing either.
 
 For a work queue of single invoices — assigning chase-ups to people — the
 invoice list still serves:

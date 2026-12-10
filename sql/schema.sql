@@ -7,7 +7,7 @@
 -- those migrations land, dumped from a database migrated to head. The "why"
 -- behind any table lives in its migration's docstring, not here.
 --
--- Alembic revision: 20261207_0131
+-- Alembic revision: 20261209_0135
 --
 
 --
@@ -924,7 +924,7 @@ CREATE TABLE oryh.customer_statement_items (
     credit numeric(14,2) DEFAULT 0 NOT NULL,
     balance_after numeric(14,2) NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT customer_statement_items_entity_type_chk CHECK (((entity_type)::text = ANY ((ARRAY['invoice'::character varying, 'invoice_offset'::character varying, 'payment'::character varying, 'payment_application'::character varying, 'sales_order'::character varying])::text[]))),
+    CONSTRAINT customer_statement_items_entity_type_chk CHECK (((entity_type)::text = ANY ((ARRAY['invoice'::character varying, 'invoice_offset'::character varying, 'payment'::character varying, 'payment_application'::character varying, 'sales_order'::character varying, 'order_invoiced'::character varying])::text[]))),
     CONSTRAINT customer_statement_items_side_chk CHECK ((((charge > (0)::numeric) AND (credit = (0)::numeric)) OR ((credit > (0)::numeric) AND (charge = (0)::numeric))))
 );
 
@@ -1495,43 +1495,6 @@ CREATE TABLE oryh.inventory_items (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     facility_id uuid
-);
-
-
---
--- Name: inventory_snapshots; Type: TABLE; Schema: oryh; Owner: -
---
-
-CREATE TABLE oryh.inventory_snapshots (
-    id uuid NOT NULL,
-    tenant_id uuid NOT NULL,
-    snapshot_type character varying(20) NOT NULL,
-    snapshot_date date NOT NULL,
-    period_key character varying(16),
-    product_id uuid NOT NULL,
-    sku_id uuid,
-    facility character varying(100) DEFAULT ''::character varying NOT NULL,
-    facility_id uuid,
-    lot_id character varying(64) DEFAULT ''::character varying NOT NULL,
-    observation_status character varying(20) DEFAULT 'observed'::character varying NOT NULL,
-    quantity_on_hand numeric(14,4),
-    available_to_promise numeric(14,4),
-    expected_in numeric(14,4),
-    expected_out numeric(14,4),
-    unit_cost numeric(12,2),
-    stock_value numeric(14,2),
-    currency character varying(3) DEFAULT 'CNY'::character varying NOT NULL,
-    source character varying(50),
-    collected_at timestamp with time zone,
-    remarks text,
-    metadata_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT inventory_snapshots_expected_in_chk CHECK (((expected_in IS NULL) OR (expected_in >= (0)::numeric))),
-    CONSTRAINT inventory_snapshots_expected_out_chk CHECK (((expected_out IS NULL) OR (expected_out >= (0)::numeric))),
-    CONSTRAINT inventory_snapshots_observation_chk CHECK (((((observation_status)::text = 'observed'::text) AND (quantity_on_hand IS NOT NULL)) OR (((observation_status)::text = 'missing'::text) AND (quantity_on_hand IS NULL)))),
-    CONSTRAINT inventory_snapshots_observation_status_chk CHECK (((observation_status)::text = ANY ((ARRAY['missing'::character varying, 'observed'::character varying])::text[]))),
-    CONSTRAINT inventory_snapshots_snapshot_type_chk CHECK (((snapshot_type)::text = ANY ((ARRAY['daily'::character varying, 'month_end'::character varying])::text[])))
 );
 
 
@@ -2150,6 +2113,43 @@ CREATE TABLE oryh.platform_settings (
 
 
 --
+-- Name: price_rules; Type: TABLE; Schema: oryh; Owner: -
+--
+
+CREATE TABLE oryh.price_rules (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    name character varying(200) NOT NULL,
+    rule_type character varying(20) NOT NULL,
+    value numeric(12,2) NOT NULL,
+    currency character varying(3),
+    base_price_type character varying(50),
+    product_id uuid,
+    sku_id uuid,
+    product_category_id uuid,
+    customer_id uuid,
+    customer_type character varying(50),
+    sales_channel_id uuid,
+    store_id uuid,
+    min_quantity numeric(14,4),
+    effective_from date,
+    effective_to date,
+    status character varying(20) DEFAULT 'active'::character varying NOT NULL,
+    note text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT price_rules_base_chk CHECK (((((rule_type)::text = 'fixed_price'::text) AND (base_price_type IS NULL)) OR (((rule_type)::text <> 'fixed_price'::text) AND (base_price_type IS NOT NULL)))),
+    CONSTRAINT price_rules_currency_chk CHECK ((((rule_type)::text = 'percent_off'::text) OR (currency IS NOT NULL))),
+    CONSTRAINT price_rules_goods_chk CHECK (((product_id IS NOT NULL) OR (sku_id IS NOT NULL) OR (product_category_id IS NOT NULL))),
+    CONSTRAINT price_rules_quantity_chk CHECK (((min_quantity IS NULL) OR (min_quantity > (0)::numeric))),
+    CONSTRAINT price_rules_rule_type_chk CHECK (((rule_type)::text = ANY ((ARRAY['amount_off'::character varying, 'fixed_price'::character varying, 'percent_off'::character varying])::text[]))),
+    CONSTRAINT price_rules_status_chk CHECK (((status)::text = ANY ((ARRAY['active'::character varying, 'archived'::character varying])::text[]))),
+    CONSTRAINT price_rules_value_chk CHECK (((((rule_type)::text = 'fixed_price'::text) AND (value >= (0)::numeric)) OR (((rule_type)::text = 'percent_off'::text) AND (value > (0)::numeric) AND (value <= (100)::numeric)) OR (((rule_type)::text = 'amount_off'::text) AND (value > (0)::numeric)))),
+    CONSTRAINT price_rules_window_chk CHECK (((effective_from IS NULL) OR (effective_to IS NULL) OR (effective_to > effective_from)))
+);
+
+
+--
 -- Name: product_categories; Type: TABLE; Schema: oryh; Owner: -
 --
 
@@ -2762,6 +2762,7 @@ CREATE TABLE oryh.sales_order_items (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
     original_order_item_id uuid,
+    price_rule_id uuid,
     CONSTRAINT sales_order_items_list_price_chk CHECK (((list_price_snapshot IS NULL) OR (list_price_snapshot >= (0)::numeric))),
     CONSTRAINT sales_order_items_quantity_chk CHECK ((quantity <> (0)::numeric)),
     CONSTRAINT sales_order_items_tax_rate_chk CHECK (((tax_rate IS NULL) OR ((tax_rate >= (0)::numeric) AND (tax_rate <= (100)::numeric)))),
@@ -2871,6 +2872,7 @@ CREATE TABLE oryh.sales_quotation_items (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
+    price_rule_id uuid,
     CONSTRAINT sales_quotation_items_amount_chk CHECK (((amount IS NULL) OR (amount >= (0)::numeric))),
     CONSTRAINT sales_quotation_items_list_price_chk CHECK (((list_price_snapshot IS NULL) OR (list_price_snapshot >= (0)::numeric))),
     CONSTRAINT sales_quotation_items_quantity_chk CHECK ((quantity > (0)::numeric)),
@@ -4219,14 +4221,6 @@ ALTER TABLE ONLY oryh.inventory_items
 
 
 --
--- Name: inventory_snapshots inventory_snapshots_pkey; Type: CONSTRAINT; Schema: oryh; Owner: -
---
-
-ALTER TABLE ONLY oryh.inventory_snapshots
-    ADD CONSTRAINT inventory_snapshots_pkey PRIMARY KEY (id);
-
-
---
 -- Name: invoice_items invoice_items_pkey; Type: CONSTRAINT; Schema: oryh; Owner: -
 --
 
@@ -4528,6 +4522,14 @@ ALTER TABLE ONLY oryh.business_rules
 
 ALTER TABLE ONLY oryh.business_rules
     ADD CONSTRAINT policies_version_uk UNIQUE (tenant_id, code, version);
+
+
+--
+-- Name: price_rules price_rules_pkey; Type: CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.price_rules
+    ADD CONSTRAINT price_rules_pkey PRIMARY KEY (id);
 
 
 --
@@ -6629,27 +6631,6 @@ CREATE INDEX inventory_items_tenant_idx ON oryh.inventory_items USING btree (ten
 
 
 --
--- Name: inventory_snapshots_product_uk; Type: INDEX; Schema: oryh; Owner: -
---
-
-CREATE UNIQUE INDEX inventory_snapshots_product_uk ON oryh.inventory_snapshots USING btree (tenant_id, snapshot_type, snapshot_date, facility, lot_id, COALESCE(source, ''::character varying), product_id) WHERE (sku_id IS NULL);
-
-
---
--- Name: inventory_snapshots_sku_uk; Type: INDEX; Schema: oryh; Owner: -
---
-
-CREATE UNIQUE INDEX inventory_snapshots_sku_uk ON oryh.inventory_snapshots USING btree (tenant_id, snapshot_type, snapshot_date, facility, lot_id, COALESCE(source, ''::character varying), sku_id) WHERE (sku_id IS NOT NULL);
-
-
---
--- Name: inventory_snapshots_tenant_type_date_idx; Type: INDEX; Schema: oryh; Owner: -
---
-
-CREATE INDEX inventory_snapshots_tenant_type_date_idx ON oryh.inventory_snapshots USING btree (tenant_id, snapshot_type, snapshot_date);
-
-
---
 -- Name: invoice_items_billing_account_entry_id_idx; Type: INDEX; Schema: oryh; Owner: -
 --
 
@@ -6937,10 +6918,24 @@ CREATE INDEX ix_purchase_orders_billing_account_id ON oryh.purchase_orders USING
 
 
 --
+-- Name: ix_sales_order_items_price_rule_id; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX ix_sales_order_items_price_rule_id ON oryh.sales_order_items USING btree (price_rule_id);
+
+
+--
 -- Name: ix_sales_orders_billing_account_id; Type: INDEX; Schema: oryh; Owner: -
 --
 
 CREATE INDEX ix_sales_orders_billing_account_id ON oryh.sales_orders USING btree (billing_account_id);
+
+
+--
+-- Name: ix_sales_quotation_items_price_rule_id; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX ix_sales_quotation_items_price_rule_id ON oryh.sales_quotation_items USING btree (price_rule_id);
 
 
 --
@@ -7522,6 +7517,55 @@ CREATE INDEX policies_supersedes_idx ON oryh.business_rules USING btree (superse
 --
 
 CREATE INDEX policies_tenant_idx ON oryh.business_rules USING btree (tenant_id);
+
+
+--
+-- Name: price_rules_customer_id_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX price_rules_customer_id_idx ON oryh.price_rules USING btree (customer_id);
+
+
+--
+-- Name: price_rules_product_category_id_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX price_rules_product_category_id_idx ON oryh.price_rules USING btree (product_category_id);
+
+
+--
+-- Name: price_rules_product_id_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX price_rules_product_id_idx ON oryh.price_rules USING btree (product_id);
+
+
+--
+-- Name: price_rules_sales_channel_id_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX price_rules_sales_channel_id_idx ON oryh.price_rules USING btree (sales_channel_id);
+
+
+--
+-- Name: price_rules_sku_id_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX price_rules_sku_id_idx ON oryh.price_rules USING btree (sku_id);
+
+
+--
+-- Name: price_rules_store_id_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX price_rules_store_id_idx ON oryh.price_rules USING btree (store_id);
+
+
+--
+-- Name: price_rules_tenant_id_idx; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE INDEX price_rules_tenant_id_idx ON oryh.price_rules USING btree (tenant_id);
 
 
 --
@@ -9614,38 +9658,6 @@ ALTER TABLE ONLY oryh.inventory_items
 
 
 --
--- Name: inventory_snapshots inventory_snapshots_facility_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
---
-
-ALTER TABLE ONLY oryh.inventory_snapshots
-    ADD CONSTRAINT inventory_snapshots_facility_id_fkey FOREIGN KEY (facility_id) REFERENCES oryh.facilities(id);
-
-
---
--- Name: inventory_snapshots inventory_snapshots_product_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
---
-
-ALTER TABLE ONLY oryh.inventory_snapshots
-    ADD CONSTRAINT inventory_snapshots_product_id_fkey FOREIGN KEY (product_id) REFERENCES oryh.products(id);
-
-
---
--- Name: inventory_snapshots inventory_snapshots_sku_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
---
-
-ALTER TABLE ONLY oryh.inventory_snapshots
-    ADD CONSTRAINT inventory_snapshots_sku_id_fkey FOREIGN KEY (sku_id) REFERENCES oryh.product_skus(id);
-
-
---
--- Name: inventory_snapshots inventory_snapshots_tenant_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
---
-
-ALTER TABLE ONLY oryh.inventory_snapshots
-    ADD CONSTRAINT inventory_snapshots_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES oryh.tenants(id);
-
-
---
 -- Name: invoice_items invoice_items_billing_account_entry_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
 --
 
@@ -10270,6 +10282,54 @@ ALTER TABLE ONLY oryh.business_rules
 
 
 --
+-- Name: price_rules price_rules_customer_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.price_rules
+    ADD CONSTRAINT price_rules_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES oryh.customers(id);
+
+
+--
+-- Name: price_rules price_rules_product_category_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.price_rules
+    ADD CONSTRAINT price_rules_product_category_id_fkey FOREIGN KEY (product_category_id) REFERENCES oryh.product_categories(id);
+
+
+--
+-- Name: price_rules price_rules_product_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.price_rules
+    ADD CONSTRAINT price_rules_product_id_fkey FOREIGN KEY (product_id) REFERENCES oryh.products(id);
+
+
+--
+-- Name: price_rules price_rules_sales_channel_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.price_rules
+    ADD CONSTRAINT price_rules_sales_channel_id_fkey FOREIGN KEY (sales_channel_id) REFERENCES oryh.sales_channels(id);
+
+
+--
+-- Name: price_rules price_rules_sku_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.price_rules
+    ADD CONSTRAINT price_rules_sku_id_fkey FOREIGN KEY (sku_id) REFERENCES oryh.product_skus(id);
+
+
+--
+-- Name: price_rules price_rules_store_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.price_rules
+    ADD CONSTRAINT price_rules_store_id_fkey FOREIGN KEY (store_id) REFERENCES oryh.stores(id);
+
+
+--
 -- Name: product_categories product_categories_parent_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
 --
 
@@ -10806,6 +10866,14 @@ ALTER TABLE ONLY oryh.sales_order_items
 
 
 --
+-- Name: sales_order_items sales_order_items_price_rule_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.sales_order_items
+    ADD CONSTRAINT sales_order_items_price_rule_id_fkey FOREIGN KEY (price_rule_id) REFERENCES oryh.price_rules(id);
+
+
+--
 -- Name: sales_order_items sales_order_items_product_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
 --
 
@@ -10931,6 +10999,14 @@ ALTER TABLE ONLY oryh.sales_quotation_adjustments
 
 ALTER TABLE ONLY oryh.sales_quotation_items
     ADD CONSTRAINT sales_quotation_items_attachment_id_fkey FOREIGN KEY (attachment_id) REFERENCES oryh.attachments(id);
+
+
+--
+-- Name: sales_quotation_items sales_quotation_items_price_rule_id_fkey; Type: FK CONSTRAINT; Schema: oryh; Owner: -
+--
+
+ALTER TABLE ONLY oryh.sales_quotation_items
+    ADD CONSTRAINT sales_quotation_items_price_rule_id_fkey FOREIGN KEY (price_rule_id) REFERENCES oryh.price_rules(id);
 
 
 --
@@ -11776,12 +11852,6 @@ ALTER TABLE oryh.inventory_item_details ENABLE ROW LEVEL SECURITY;
 ALTER TABLE oryh.inventory_items ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: inventory_snapshots; Type: ROW SECURITY; Schema: oryh; Owner: -
---
-
-ALTER TABLE oryh.inventory_snapshots ENABLE ROW LEVEL SECURITY;
-
---
 -- Name: invoice_items; Type: ROW SECURITY; Schema: oryh; Owner: -
 --
 
@@ -11910,6 +11980,12 @@ CREATE POLICY platform_write ON oryh.flow_runs FOR INSERT WITH CHECK ((((tenant_
 
 CREATE POLICY platform_write ON oryh.flow_subscriptions FOR INSERT WITH CHECK ((((tenant_id)::text = current_setting('app.tenant_id'::text, true)) OR (current_setting('app.is_platform_admin'::text, true) = 'on'::text)));
 
+
+--
+-- Name: price_rules; Type: ROW SECURITY; Schema: oryh; Owner: -
+--
+
+ALTER TABLE oryh.price_rules ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: product_categories; Type: ROW SECURITY; Schema: oryh; Owner: -
@@ -12523,13 +12599,6 @@ CREATE POLICY tenant_isolation ON oryh.inventory_items USING ((((tenant_id)::tex
 
 
 --
--- Name: inventory_snapshots tenant_isolation; Type: POLICY; Schema: oryh; Owner: -
---
-
-CREATE POLICY tenant_isolation ON oryh.inventory_snapshots USING ((((tenant_id)::text = current_setting('app.tenant_id'::text, true)) OR (current_setting('app.is_platform_admin'::text, true) = 'on'::text))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
-
-
---
 -- Name: invoice_items tenant_isolation; Type: POLICY; Schema: oryh; Owner: -
 --
 
@@ -12646,6 +12715,13 @@ CREATE POLICY tenant_isolation ON oryh.picklist_items USING ((((tenant_id)::text
 --
 
 CREATE POLICY tenant_isolation ON oryh.picklists USING ((((tenant_id)::text = current_setting('app.tenant_id'::text, true)) OR (current_setting('app.is_platform_admin'::text, true) = 'on'::text))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+
+
+--
+-- Name: price_rules tenant_isolation; Type: POLICY; Schema: oryh; Owner: -
+--
+
+CREATE POLICY tenant_isolation ON oryh.price_rules USING ((((tenant_id)::text = current_setting('app.tenant_id'::text, true)) OR (current_setting('app.is_platform_admin'::text, true) = 'on'::text))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
 
 
 --

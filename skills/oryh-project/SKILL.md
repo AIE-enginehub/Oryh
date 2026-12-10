@@ -144,8 +144,11 @@ still open before you close one. `DELETE /projects/{id}` archives it.
 
 `GET /projects/{id}/execution?as_of=`:
 
-- **hours** — per task, planned hours against hours recorded on submitted
-  timesheets (phases rolled up), and hours with no task;
+- **hours** — per task, planned hours against `recorded_hours` (on
+  approved timesheets) and `pending_hours` (submitted or sent back, not yet
+  decided), phases rolled up, and hours with no task. A rejected sheet's
+  hours are in neither. Report pending hours as not yet approved, never as
+  done work;
 - **milestones** — each one's standing: `upcoming`, `overdue`,
   `reached_on_time`, `reached_late`;
 - **issues** — unresolved by type and severity, and all by status;

@@ -272,7 +272,7 @@ def test_the_vendor_mirror_and_the_deposit_direction(shop) -> None:
 
 
 def test_a_strangers_cheque_cannot_fund_this_account(shop) -> None:
-    client, key, _emp, _cust, account = shop  # noqa: the underscore names are used below
+    client, key, _emp, _cust, account = shop  # the underscore names are used below
     other = client.post("/api/v1/customers", json={"name": _ZH_TEXT['TEXT_50E716572F3A1075']},
                         headers=key).json()["data"]["id"]
     payment = client.post("/api/v1/payments", json={"status": "paid",

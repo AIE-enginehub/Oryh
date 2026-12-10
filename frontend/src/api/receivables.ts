@@ -68,7 +68,8 @@ export type StatementDrift = {
   added: (DriftLine & { charge: number; credit: number; recorded_at: string | null; recorded_after_generation: boolean })[];
   removed: (DriftLine & { charge: number; credit: number; state_now: Record<string, unknown> })[];
   changed: (DriftLine & { was: { occurred_on: string; amount: number }; now: { occurred_on: string; amount: number } })[];
-  has_drift: boolean;
+  // null: this reader cannot verify the book behind the statement
+  has_drift: boolean | null;
   basis: string;
 };
 

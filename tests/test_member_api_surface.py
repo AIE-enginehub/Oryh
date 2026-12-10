@@ -81,7 +81,7 @@ MEMBER_READS: dict[tuple[str, str], str] = {
        for r in ("customers", "customer-contacts", "customer-relations", "vendors", "employees", "products", "product-skus", "product-categories",
                  "cost-centers", "facilities", "sales-channels", "stores", "store-facilities",
                  "bills-of-materials", "bom-items", "product-images",
-                 "product-prices", "supplier-products", "customer-products", "external-product-maps",
+                 "product-prices", "price-rules", "supplier-products", "customer-products", "external-product-maps",
                  "type-options")},
     # --- coordination, naming, vocabulary ------------------------------------
     ("GET", "/api/v1/todos"): "todos are the coordination fabric",
@@ -163,7 +163,7 @@ def test_retail_reads_follow_their_module_grants(client) -> None:
             "customer-identities", "customer-identity-links", identity_path,
             f"{identity_path}/resolved", "product-classifications", "store-group-members",
         ),
-        "inventory.read": ("inventory-snapshots", "inventory-snapshots/coverage"),
+        "inventory.read": ("stock-transfers", "transfer-requests"),
         "order.read_all": ("store-daily-reports", "store-daily-reports/summary"),
     }
     for index, grant in enumerate(routes_by_grant):

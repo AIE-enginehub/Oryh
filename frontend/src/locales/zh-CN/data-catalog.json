@@ -83,6 +83,7 @@
       "related": {
         "product-skus:product_id": "SKU",
         "product-prices:product_id": "价格",
+        "price-rules:product_id": "价格规则",
         "inventory-items:product_id": "库存",
         "external-product-maps:product_id": "外部映射",
         "supplier-products:product_id": "供应商"

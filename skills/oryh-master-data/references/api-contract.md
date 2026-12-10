@@ -86,6 +86,14 @@ Delete Inventory Item
 |---|---|---|---|---|
 | `item_id` | path | string | yes |  |
 
+## DELETE /price-rules/{rule_id}
+
+Archive Price Rule
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `rule_id` | path | string | yes |  |
+
 ## DELETE /product-categories/{category_id}
 
 Delete Product Category
@@ -626,6 +634,51 @@ Get Inventory Item
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
 | `item_id` | path | string | yes |  |
+
+## GET /price-candidates
+
+Get Price Candidates
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `product_id` | query | string | yes |  |
+| `sku_id` | query | string | no |  |
+| `quantity` | query | number | no | the line's quantity; a return's is negative |
+| `customer_id` | query | string | no |  |
+| `sales_channel_id` | query | string | no |  |
+| `store_id` | query | string | no | brings its sales channel when none is given |
+| `currency` | query | string (≤3 chars) | no |  |
+| `on` | query | date | no | default: today |
+
+## GET /price-rules
+
+List Price Rules
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `product_id` | query | string | no |  |
+| `product_category_id` | query | string | no |  |
+| `customer_id` | query | string | no |  |
+| `store_id` | query | string | no |  |
+| `rule_type` | query | `fixed_price` | `percent_off` | `amount_off` | no |  |
+| `status` | query | `active` | `archived` | no |  |
+| `on` | query | date | no | only rules whose window covers this day |
+
+## GET /price-rules/{rule_id}
+
+Get Price Rule
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `rule_id` | path | string | yes |  |
+
+## GET /price-rules/{rule_id}/usage
+
+Get Price Rule Usage
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `rule_id` | path | string | yes |  |
 
 ## GET /product-categories
 
@@ -1314,6 +1367,36 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `unit_cost` | number (≥0.0, ≤9999999.99) | optional |  |
 
+## PATCH /price-rules/{rule_id}
+
+Update Price Rule
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `rule_id` | path | string | yes |  |
+
+Body:
+
+| field | type | | notes |
+|---|---|---|---|
+| `base_price_type` | string (≤50 chars) | optional | the price-book type a discount is taken from, such as list |
+| `currency` | string (≤3 chars) | optional |  |
+| `customer_id` | string | optional |  |
+| `customer_type` | string (≤50 chars) | optional |  |
+| `effective_from` | date | optional |  |
+| `effective_to` | date | optional | exclusive: the first day it no longer applies |
+| `min_quantity` | number (≤9999999.99) | optional |  |
+| `name` | string (≤200 chars) | optional |  |
+| `note` | string (≤5000 chars) | optional |  |
+| `product_category_id` | string | optional |  |
+| `product_id` | string | optional |  |
+| `rule_type` | `fixed_price` | `percent_off` | `amount_off` | optional |  |
+| `sales_channel_id` | string | optional |  |
+| `sku_id` | string | optional |  |
+| `status` | `active` | `archived` | optional |  |
+| `store_id` | string | optional |  |
+| `value` | number (≥0.0, ≤9999999.99) | optional |  |
+
 ## PATCH /product-categories/{category_id}
 
 Update Product Category
@@ -1977,6 +2060,32 @@ Body:
   | `unit_cost` | number (≥0.0, ≤9999999.99) | optional |  |
 | `dry_run` | boolean | optional |  |
 | `on_error` | `abort` | `skip` | optional |  |
+
+## POST /price-rules
+
+Create Price Rule
+
+Body:
+
+| field | type | | notes |
+|---|---|---|---|
+| `name` | string (≤200 chars) | required |  |
+| `rule_type` | `fixed_price` | `percent_off` | `amount_off` | required |  |
+| `value` | number (≥0.0, ≤9999999.99) | required |  |
+| `base_price_type` | string (≤50 chars) | optional | the price-book type a discount is taken from, such as list |
+| `currency` | string (≤3 chars) | optional |  |
+| `customer_id` | string | optional |  |
+| `customer_type` | string (≤50 chars) | optional |  |
+| `effective_from` | date | optional |  |
+| `effective_to` | date | optional | exclusive: the first day it no longer applies |
+| `min_quantity` | number (≤9999999.99) | optional |  |
+| `note` | string (≤5000 chars) | optional |  |
+| `product_category_id` | string | optional |  |
+| `product_id` | string | optional |  |
+| `sales_channel_id` | string | optional |  |
+| `sku_id` | string | optional |  |
+| `status` | `active` | `archived` | optional |  |
+| `store_id` | string | optional |  |
 
 ## POST /product-categories
 

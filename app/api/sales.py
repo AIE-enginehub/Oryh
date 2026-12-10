@@ -40,6 +40,7 @@ from app.api.common import (
     attachments_for_items,
     build_item,
     employee_names,
+    ITEM_FAMILIES,
     replace_sales_order_item_attributions,
     validate_return_total_amount,
     catalog_list_price,
@@ -79,6 +80,7 @@ from app.api.deps import Actor, enforce_member_employee, get_actor, require_perm
 from app.db.session import get_db
 from app.models import (
     Employee,
+    PriceRule,
     ExternalDocumentLink,
     Opportunity,
     Project,
@@ -161,6 +163,8 @@ from app.schemas import (
     UpdateSalesQuotationItemRequest,
     UpdateSalesQuotationRequest,
 )
+from app.core.business_date import business_today
+from app.services import price_rules as price_rule_matching
 from app.services.audit import record_audit
 from app.services.state_machines import (
     editable_states,
@@ -173,6 +177,37 @@ from app.services.state_machines import (
 )
 
 router = APIRouter()
+
+
+# the header facts a rule's scope reads
+RULE_FACTS = frozenset({"customer_id", "store_id", "currency", "quote_date", "order_date"})
+
+
+def recheck_line_rules(db: Session, tenant_id: str, document, item_model, touched) -> None:
+    """A header change that a line's price rule reads (customer, store,
+    currency, the document's day) must leave every named rule applying; the
+    lines it would break are named in a 409, to be re-priced or unlinked
+    first."""
+    if not RULE_FACTS & set(touched):
+        return
+    family = ITEM_FAMILIES[item_model]
+    db.flush()
+    broken = []
+    for line in db.scalars(select(item_model).where(
+            item_model.tenant_id == tenant_id, getattr(item_model, family.parent_field) == document.id,
+            item_model.deleted_at.is_(None), item_model.price_rule_id.is_not(None))).all():
+        rule = db.get(PriceRule, line.price_rule_id)
+        reasons = price_rule_matching.line_mismatches(
+            db, tenant_id, rule, document, product_id=line.product_id, sku_id=line.sku_id,
+            quantity=float(line.quantity) if line.quantity is not None else None, today=business_today())
+        if reasons:
+            broken.append(f"line {line.line_no or line.id} ({rule.name}): " + "; ".join(reasons))
+    if broken:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="this change leaves price rules named on lines no longer applying — re-price those lines "
+                   "or clear their price_rule_id first. " + " | ".join(broken),
+        )
 
 
 def document_total(declared, line_sum: float) -> tuple[float, str]:
@@ -506,6 +541,7 @@ def update_sales_quotation(
     # flow advancement is the workflow admin's write (service/admin credential)
     enforce_member_employee(actor, quotation.employee_id)
     updates = payload.model_dump(exclude_unset=True)
+    before_customer = quotation.customer_id
     if updates.get("opportunity_id"):
         get_active_document_or_404(db, Opportunity, tenant_id, updates["opportunity_id"])
     ensure_content_edit_allowed(actor, "quotation", updates)
@@ -539,8 +575,10 @@ def update_sales_quotation(
         get_scoped_or_404(db, Project, tenant_id, updates["project_id"])
     if "custom_fields" in updates:
         quotation.custom_fields_jsonb = updates.pop("custom_fields")
+    touched = set(updates) | ({"customer_id"} if quotation.customer_id != before_customer else set())
     for field, value in updates.items():
         setattr(quotation, field, value)
+    recheck_line_rules(db, tenant_id, quotation, SalesQuotationItem, touched)
     db.commit()
     db.refresh(quotation)
     return envelope(SalesQuotationRead.model_validate(quotation).model_dump(by_alias=True))
@@ -750,6 +788,9 @@ def revise_sales_quotation(
             lead_time=item.lead_time,
             attachment_id=item.attachment_id,
             notes=item.notes,
+            # the revision keeps the customer, currency and day, so the rule
+            # the line's price came from still applied to it
+            price_rule_id=item.price_rule_id,
             custom_fields_jsonb=dict(item.custom_fields_jsonb or {}),
         )
         db.add(copy)
@@ -1203,6 +1244,7 @@ def update_sales_order(
     # flow advancement is the workflow admin's write (service/admin credential)
     enforce_member_employee(actor, order.employee_id)
     updates = payload.model_dump(exclude_unset=True)
+    touched_rule_facts = set(updates)
     touched_quote_fit = bool({"quotation_id", "customer_id", "currency"} & set(updates))
     ensure_content_edit_allowed(actor, "order", updates)
     # F-05: past its editable states an order's CONTENT is closed — only the
@@ -1323,6 +1365,7 @@ def update_sales_order(
     if touched_quote_fit:
         # judged on the merged order, whichever side of the pair moved
         ensure_order_fits_quotation(db, tenant_id, order.quotation_id, order.customer_id, order.currency)
+    recheck_line_rules(db, tenant_id, order, SalesOrderItem, touched_rule_facts)
     # any edit to a charged order re-runs the occupation guard: amounts grow
     recheck_charged_document(db, order, label="sales order")
     db.commit()
@@ -1474,6 +1517,8 @@ def revise_sales_order(
             promised_date=item.promised_date,
             attachment_id=item.attachment_id,
             notes=item.notes,
+            # same customer, store, currency and day: the rule still applied
+            price_rule_id=item.price_rule_id,
             custom_fields_jsonb=dict(item.custom_fields_jsonb or {}),
         )
         db.add(copy)

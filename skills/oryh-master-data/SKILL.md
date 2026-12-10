@@ -437,9 +437,10 @@ that resolvable), the agreed price, minimum quantity, pack multiple. One
 row per (product, customer).
 
 - **The agreed price is the exception; the price book is the rule.** A
-  quote or order for a customer with an agreement uses `agreed_price`,
-  everyone else gets the price book — that is the whole reason this table
-  is separate from `/product-prices`.
+  quote or order for a customer with an agreement starts from
+  `agreed_price`, everyone else from the price book — that is the whole
+  reason this table is separate from `/product-prices`. How it combines with
+  a promotion (`/price-rules`) is the workspace's pricing policy.
 - **A lapsed agreement REVIVES, never forks.** POST on an existing pair —
   active or archived — is a 409 pointing at the row: PATCH it. Price
   changes update `agreed_price` in place; the paper trail is the
@@ -447,6 +448,42 @@ row per (product, customer).
 - A price agreement sheet imports like every sheet: map columns
   conversationally (customer item no.→customer_product_code, agreed price→agreed_price),
   and each row needs a customer and a product that already exist.
+
+## Price Rules: Promotions, Quantity Breaks, Channel Prices
+
+A price the business sets beside the price book — "15% off all tea for
+Mid-autumn", "95 each from 20 up", "trade customers 5 off list", "the shops
+sell it at 99" — is a `/price-rules` row: a `fixed_price`, or a
+`percent_off` / `amount_off` taken from a price-book type (`base_price_type`,
+usually `list`), for goods (a product, an SKU, or a shelf and everything
+under it) and optionally a customer, a customer type, a sales channel or a
+store, with a quantity floor and a window (`effective_to` is the first day
+it no longer applies).
+
+- **Write what the business said, in its words.** The `name` is what they
+  call it, the `note` where it came from ("announced in the 1 Sept
+  newsletter"). Ask for anything the sentence leaves open: which goods, whose
+  price a percentage comes off, when it ends.
+- **A rule has no priority and does not stack.** Whether a promotion beats
+  or adds to a customer's agreed price is the workspace's pricing policy, a
+  business rule (`kind=policy`, category `pricing`). If the person tells you
+  that, offer to write it down there, not here.
+- **Terms never change.** A different price, scope or start is a new rule:
+  archive the old one (`DELETE` or `status: archived`) and write the new.
+  Only `name`, `note`, `effective_to` (to end it early) and `status` change,
+  and every change is audited. A 409 on a PATCH is this rule, not an error to
+  route around.
+- **Check what it does before you confirm.** Read
+  `GET /price-candidates?product_id=…&customer_id=…&quantity=…` for one
+  product it should touch and say what the rule works out to beside the
+  other prices that apply.
+- **What a rule did.** Quotation and order lines priced from a rule name it
+  (`price_rule_id`). `GET /price-rules/{id}/usage` lists those lines and, for
+  orders that happened, the quantity, the amount and how far under the list
+  snapshot they sold. Whether the promotion paid for itself is a judgment
+  for the person; `complete: false` means some documents were not yours to
+  read. Once a line used a rule, its end (`effective_to`) cannot move to or
+  before that line's day (409).
 
 ## The External Product Map
 

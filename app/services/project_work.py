@@ -45,7 +45,13 @@ from app.models import (
     TimesheetEntry,
     TimesheetHeader,
 )
-from app.services.state_machines import counted_states
+from app.services.state_machines import (
+    counted_states,
+    get_builtin_machine,
+    is_terminal_state,
+    state_for_role,
+    states_reached_from,
+)
 
 ZERO = Decimal("0")
 
@@ -307,30 +313,43 @@ def visible(figures: dict, parts: set[str]) -> dict:
     return out
 
 
+def _pending_timesheet_states(db: Session, tenant_id: str, counted: frozenset[str]) -> frozenset[str]:
+    """Where a submitted sheet waits for its decision: the states reached
+    from submission that are neither counted nor final (a rejection is
+    final), whatever the workspace calls them."""
+    machine = get_builtin_machine(db, tenant_id, "timesheet_header")
+    after = states_reached_from(machine, state_for_role(machine, "timesheet_header", "submitted"))
+    return frozenset(state for state in after - counted if not is_terminal_state(machine, state))
+
+
 def execution(db: Session, project_id: str, tenant_id: str, as_of: date) -> dict:
     """Hours planned against recorded per task, rolled up the tree; hours on
     no task; where the milestones stand on `as_of`; the issue log's counts;
-    and the money. Hours count once their timesheet has left its editable
-    start (the states budgets count too). The money is whole here: the API
-    leaves out what the reader may not see (`visible`)."""
+    and the money. Hours are recorded once their timesheet is approved (by
+    role); hours on a sheet submitted or returned and not yet decided are
+    pending, beside them; a rejected sheet's hours are neither. The money is
+    whole here: the API leaves out what the reader may not see (`visible`)."""
     tasks = list(db.scalars(select(ProjectTask).where(
         ProjectTask.tenant_id == tenant_id, ProjectTask.project_id == project_id,
     ).order_by(ProjectTask.sort_order.asc().nulls_last(), ProjectTask.task_code, ProjectTask.created_at)))
     counted = counted_states(db, tenant_id, "timesheet_header")
+    pending_states = _pending_timesheet_states(db, tenant_id, counted)
     recorded: dict[str | None, Decimal] = defaultdict(lambda: ZERO)
-    for task_id, hours in db.execute(
-        select(TimesheetEntry.task_id, func.coalesce(func.sum(TimesheetEntry.hours), 0))
+    pending: dict[str | None, Decimal] = defaultdict(lambda: ZERO)
+    for task_id, state, hours in db.execute(
+        select(TimesheetEntry.task_id, TimesheetHeader.status, func.coalesce(func.sum(TimesheetEntry.hours), 0))
         .join(TimesheetHeader, TimesheetHeader.id == TimesheetEntry.header_id)
         .where(TimesheetEntry.tenant_id == tenant_id, TimesheetEntry.project_id == project_id,
                TimesheetEntry.deleted_at.is_(None), TimesheetHeader.deleted_at.is_(None),
-               TimesheetHeader.status.in_(counted), TimesheetEntry.work_date <= as_of)
-        .group_by(TimesheetEntry.task_id)
+               TimesheetHeader.status.in_(sorted(counted | pending_states)), TimesheetEntry.work_date <= as_of)
+        .group_by(TimesheetEntry.task_id, TimesheetHeader.status)
     ):
-        recorded[task_id] += Decimal(str(hours))
+        (recorded if state in counted else pending)[task_id] += Decimal(str(hours))
     parents = {t.id: t.parent_task_id for t in tasks}
     with_children = {t.parent_task_id for t in tasks if t.parent_task_id}
     planned_total: dict[str, Decimal] = defaultdict(lambda: ZERO)
     recorded_total: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    pending_total: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for task in tasks:
         own_plan = Decimal(str(task.planned_hours)) if task.planned_hours is not None and task.id not in with_children \
             else ZERO
@@ -338,6 +357,7 @@ def execution(db: Session, project_id: str, tenant_id: str, as_of: date) -> dict
         while node is not None:
             planned_total[node] += own_plan
             recorded_total[node] += recorded.get(task.id, ZERO)
+            pending_total[node] += pending.get(task.id, ZERO)
             node = parents.get(node)
     rows = [{
         "task_id": t.id, "task_code": t.task_code, "name": t.name, "parent_task_id": t.parent_task_id,
@@ -347,6 +367,7 @@ def execution(db: Session, project_id: str, tenant_id: str, as_of: date) -> dict
         "planned_hours": float(planned_total[t.id]) if t.id in with_children
         else (float(t.planned_hours) if t.planned_hours is not None else None),
         "recorded_hours": float(recorded_total[t.id]),
+        "pending_hours": float(pending_total[t.id]),
     } for t in tasks]
     milestones = []
     standing: dict[str, int] = defaultdict(int)
@@ -367,7 +388,9 @@ def execution(db: Session, project_id: str, tenant_id: str, as_of: date) -> dict
         "project_id": project_id, "as_of": as_of,
         "hours": {"planned": float(sum((planned_total[t.id] for t in tasks if not t.parent_task_id), ZERO)),
                   "recorded": float(sum(recorded.values(), ZERO)),
-                  "recorded_on_no_task": float(recorded.get(None, ZERO))},
+                  "recorded_on_no_task": float(recorded.get(None, ZERO)),
+                  "pending": float(sum(pending.values(), ZERO)),
+                  "pending_on_no_task": float(pending.get(None, ZERO))},
         "tasks": rows, "milestones": milestones, "milestone_standing": dict(standing),
         "issues": issues(db, tenant_id, project_id),
         "money": money(db, db.get(Project, project_id), as_of),

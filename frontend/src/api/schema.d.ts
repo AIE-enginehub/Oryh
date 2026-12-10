@@ -4484,62 +4484,6 @@ export interface paths {
         patch: operations["update_inventory_item_api_v1_inventory_items__item_id__patch"];
         trace?: never;
     };
-    "/api/v1/inventory-snapshots": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Inventory Snapshots */
-        get: operations["list_inventory_snapshots_api_v1_inventory_snapshots_get"];
-        put?: never;
-        /** Upsert Inventory Snapshot */
-        post: operations["upsert_inventory_snapshot_api_v1_inventory_snapshots_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/inventory-snapshots/coverage": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Inventory Snapshot Coverage
-         * @description Aggregate snapshot counts separating positive, real zero, negative, and
-         *     explicit missing observations alongside total expected_in and expected_out.
-         */
-        get: operations["get_inventory_snapshot_coverage_api_v1_inventory_snapshots_coverage_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/inventory-snapshots/import": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Import Inventory Snapshots */
-        post: operations["import_inventory_snapshots_api_v1_inventory_snapshots_import_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/invoice-items": {
         parameters: {
             query?: never;
@@ -5928,6 +5872,109 @@ export interface paths {
          *     editable, under its `revision`.
          */
         post: operations["save_picklist_lines_api_v1_picklists__picklist_id__save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/price-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Price Candidates
+         * @description Every price that applies to a product for a customer, channel, store,
+         *     quantity and day — the customer's agreed price, the price book, and each
+         *     matching price rule with what it works out to — with the price book's
+         *     minimum and maximum beside them. Nothing is chosen: which to use,
+         *     whether a promotion stacks with an agreed price, and rounding are the
+         *     workspace's pricing policy (`GET /business-rules?kind=policy&category=pricing`).
+         */
+        get: operations["get_price_candidates_api_v1_price_candidates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/price-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Price Rules
+         * @description The rules as recorded, newest first. Filters narrow by what a rule
+         *     names; to see what applies to a sale, read `/price-candidates`.
+         */
+        get: operations["list_price_rules_api_v1_price_rules_get"];
+        put?: never;
+        /**
+         * Create Price Rule
+         * @description Record a price the business set: a promotion, a quantity break, a
+         *     customer type's, a channel's or a store's price. It sets no priority and
+         *     stacks with nothing: whether it is used is the workspace's pricing
+         *     policy.
+         */
+        post: operations["create_price_rule_api_v1_price_rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/price-rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Price Rule */
+        get: operations["get_price_rule_api_v1_price_rules__rule_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Archive Price Rule
+         * @description Archive: it no longer applies, and what it said stays readable.
+         */
+        delete: operations["archive_price_rule_api_v1_price_rules__rule_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Price Rule
+         * @description Rename it, add to its note, end it (`effective_to`), archive or
+         *     restore it. Its terms never change: archive it and write another, so
+         *     what it said on a day stays true. Audited, with what was before.
+         */
+        patch: operations["update_price_rule_api_v1_price_rules__rule_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/price-rules/{rule_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Price Rule Usage
+         * @description The quotation and order lines whose price came from this rule, and
+         *     for orders that happened, what they sold and how far under the list
+         *     snapshot. A reader sees the documents they may read; `complete` says
+         *     whether that is all of them.
+         */
+        get: operations["get_price_rule_usage_api_v1_price_rules__rule_id__usage_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10481,6 +10528,8 @@ export interface components {
             changed?: string[];
             /** Error */
             error?: string | null;
+            /** Existing */
+            existing?: boolean | null;
             /** Id */
             id?: string | null;
             /** Index */
@@ -10492,6 +10541,7 @@ export interface components {
              * @enum {string}
              */
             outcome: "created" | "updated" | "unchanged" | "error";
+            payment?: components["schemas"]["ImportedPaymentFacts"] | null;
         };
         /** BulkFinAccountTransImportRequest */
         BulkFinAccountTransImportRequest: {
@@ -10566,16 +10616,6 @@ export interface components {
             sku_code?: string | null;
             /** Unit Cost */
             unit_cost?: number | null;
-        };
-        /** BulkInventorySnapshotImportRequest */
-        BulkInventorySnapshotImportRequest: {
-            /**
-             * Dry Run
-             * @default false
-             */
-            dry_run: boolean;
-            /** Rows */
-            rows: components["schemas"]["InventorySnapshotRowInput"][];
         };
         /** BulkInventoryUpsertRequest */
         BulkInventoryUpsertRequest: {
@@ -10814,6 +10854,12 @@ export interface components {
              * @enum {string}
              */
             on_error: "abort" | "skip";
+            /**
+             * On Existing
+             * @default update
+             * @enum {string}
+             */
+            on_existing: "update" | "skip";
             /**
              * On Missing Reference
              * @default error
@@ -11083,6 +11129,12 @@ export interface components {
              */
             on_error: "abort" | "skip";
             /**
+             * On Existing
+             * @default update
+             * @enum {string}
+             */
+            on_existing: "update" | "skip";
+            /**
              * On Missing Reference
              * @default error
              * @enum {string}
@@ -11114,6 +11166,8 @@ export interface components {
             customer_code?: string | null;
             /** Customer Id */
             customer_id?: string | null;
+            /** Customer Identity Id */
+            customer_identity_id?: string | null;
             /** Customer Name Snapshot */
             customer_name_snapshot?: string | null;
             /** Delivery Terms */
@@ -11126,8 +11180,16 @@ export interface components {
             items?: components["schemas"]["BulkOrderLineRow"][];
             /** Order Date */
             order_date?: string | null;
+            /**
+             * Order Kind
+             * @default order
+             * @enum {string}
+             */
+            order_kind: "order" | "return";
             /** Order No */
             order_no: string;
+            /** Original Order Id */
+            original_order_id?: string | null;
             /** Payment Terms */
             payment_terms?: string | null;
             /** Project Code */
@@ -11142,6 +11204,8 @@ export interface components {
             source_quote_number?: string | null;
             /** Status */
             status?: string | null;
+            /** Store Id */
+            store_id?: string | null;
             /** Title */
             title?: string | null;
             /** Total Amount */
@@ -14093,6 +14157,52 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** CreatePriceRuleRequest */
+        CreatePriceRuleRequest: {
+            /**
+             * Base Price Type
+             * @description the price-book type a discount is taken from, such as list
+             */
+            base_price_type?: string | null;
+            /** Currency */
+            currency?: string | null;
+            /** Customer Id */
+            customer_id?: string | null;
+            /** Customer Type */
+            customer_type?: string | null;
+            /** Effective From */
+            effective_from?: string | null;
+            /**
+             * Effective To
+             * @description exclusive: the first day it no longer applies
+             */
+            effective_to?: string | null;
+            /** Min Quantity */
+            min_quantity?: number | null;
+            /** Name */
+            name: string;
+            /** Note */
+            note?: string | null;
+            /** Product Category Id */
+            product_category_id?: string | null;
+            /** Product Id */
+            product_id?: string | null;
+            /**
+             * Rule Type
+             * @enum {string}
+             */
+            rule_type: "fixed_price" | "percent_off" | "amount_off";
+            /** Sales Channel Id */
+            sales_channel_id?: string | null;
+            /** Sku Id */
+            sku_id?: string | null;
+            /** Status */
+            status?: ("active" | "archived") | null;
+            /** Store Id */
+            store_id?: string | null;
+            /** Value */
+            value: number;
+        };
         /** CreateProductCategoryRequest */
         CreateProductCategoryRequest: {
             /** Category Code */
@@ -14760,6 +14870,8 @@ export interface components {
              * @default false
              */
             preserve_amount_variance: boolean;
+            /** Price Rule Id */
+            price_rule_id?: string | null;
             /** Product Id */
             product_id?: string | null;
             /** Product Name Snapshot */
@@ -14899,6 +15011,8 @@ export interface components {
             list_price_snapshot?: number | null;
             /** Notes */
             notes?: string | null;
+            /** Price Rule Id */
+            price_rule_id?: string | null;
             /** Product Id */
             product_id?: string | null;
             /** Product Name Snapshot */
@@ -16615,21 +16729,6 @@ export interface components {
             data: components["schemas"]["InventoryItemRead"];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
-        /** Envelope[InventorySnapshotCoverageRead] */
-        Envelope_InventorySnapshotCoverageRead_: {
-            data: components["schemas"]["InventorySnapshotCoverageRead"];
-            meta?: components["schemas"]["EnvelopeMeta"];
-        };
-        /** Envelope[InventorySnapshotImportResult] */
-        Envelope_InventorySnapshotImportResult_: {
-            data: components["schemas"]["InventorySnapshotImportResult"];
-            meta?: components["schemas"]["EnvelopeMeta"];
-        };
-        /** Envelope[InventorySnapshotRead] */
-        Envelope_InventorySnapshotRead_: {
-            data: components["schemas"]["InventorySnapshotRead"];
-            meta?: components["schemas"]["EnvelopeMeta"];
-        };
         /** Envelope[InvitationUserRead] */
         Envelope_InvitationUserRead_: {
             data: components["schemas"]["InvitationUserRead"];
@@ -16768,6 +16867,11 @@ export interface components {
         /** Envelope[PostShipmentStockRead] */
         Envelope_PostShipmentStockRead_: {
             data: components["schemas"]["PostShipmentStockRead"];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** Envelope[PriceRuleRead] */
+        Envelope_PriceRuleRead_: {
+            data: components["schemas"]["PriceRuleRead"];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
         /** Envelope[ProductCategoryRead] */
@@ -17800,6 +17904,22 @@ export interface components {
             /** Rates */
             rates: components["schemas"]["ExchangeRateRequest"][];
         };
+        /** ImportedPaymentFacts */
+        ImportedPaymentFacts: {
+            /** Amount */
+            amount: number;
+            /** Currency */
+            currency: string;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "inbound" | "outbound";
+            /** Payment Date */
+            payment_date: string | null;
+            /** Status */
+            status: string;
+        };
         /**
          * InlineAdjustmentRow
          * @description An adjustment stated with the document it belongs to: the same fields
@@ -17993,184 +18113,6 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
-        };
-        /** InventorySnapshotCoverageRead */
-        InventorySnapshotCoverageRead: {
-            /** Date From */
-            date_from?: string | null;
-            /** Date Thru */
-            date_thru?: string | null;
-            /** Explicit Missing */
-            explicit_missing: number;
-            /** Observed Negative */
-            observed_negative: number;
-            /** Observed Positive */
-            observed_positive: number;
-            /** Observed Zero */
-            observed_zero: number;
-            /**
-             * Snapshot Type
-             * @enum {string}
-             */
-            snapshot_type: "daily" | "month_end";
-            /** Total Expected In */
-            total_expected_in: number;
-            /** Total Expected Out */
-            total_expected_out: number;
-            /** Total Quantity On Hand */
-            total_quantity_on_hand: number;
-            /** Total Rows */
-            total_rows: number;
-        };
-        /** InventorySnapshotImportResult */
-        InventorySnapshotImportResult: {
-            /** Applied */
-            applied: boolean;
-            /** Created */
-            created: number;
-            /** Dry Run */
-            dry_run: boolean;
-            /** Total */
-            total: number;
-            /** Updated */
-            updated: number;
-        };
-        /** InventorySnapshotRead */
-        InventorySnapshotRead: {
-            /** Available To Promise */
-            available_to_promise?: number | null;
-            /** Collected At */
-            collected_at?: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Currency */
-            currency: string;
-            /** Expected In */
-            expected_in?: number | null;
-            /** Expected Out */
-            expected_out?: number | null;
-            /** Facility */
-            facility: string;
-            /** Facility Id */
-            facility_id?: string | null;
-            /**
-             * Granularity
-             * @enum {string}
-             */
-            granularity: "product" | "sku";
-            /** Id */
-            id: string;
-            /** Lot Id */
-            lot_id: string;
-            /** Metadata */
-            metadata?: {
-                [key: string]: unknown;
-            };
-            /**
-             * Observation Status
-             * @enum {string}
-             */
-            observation_status: "observed" | "missing";
-            /** Period Key */
-            period_key?: string | null;
-            /** Product Id */
-            product_id: string;
-            /** Quantity On Hand */
-            quantity_on_hand?: number | null;
-            /** Remarks */
-            remarks?: string | null;
-            /** Sku Id */
-            sku_id?: string | null;
-            /**
-             * Snapshot Date
-             * Format: date
-             */
-            snapshot_date: string;
-            /**
-             * Snapshot Type
-             * @enum {string}
-             */
-            snapshot_type: "daily" | "month_end";
-            /** Source */
-            source?: string | null;
-            /**
-             * Stock State
-             * @enum {string}
-             */
-            stock_state: "positive" | "zero" | "negative" | "missing";
-            /** Stock Value */
-            stock_value?: number | null;
-            /** Unit Cost */
-            unit_cost?: number | null;
-            /** Updated At */
-            updated_at?: string | null;
-        };
-        /** InventorySnapshotRowInput */
-        InventorySnapshotRowInput: {
-            /** Available To Promise */
-            available_to_promise?: number | null;
-            /** Collected At */
-            collected_at?: string | null;
-            /**
-             * Currency
-             * @default CNY
-             */
-            currency: string;
-            /** Expected In */
-            expected_in?: number | null;
-            /** Expected Out */
-            expected_out?: number | null;
-            /**
-             * Facility
-             * @default
-             */
-            facility: string;
-            /** Facility Id */
-            facility_id?: string | null;
-            /**
-             * Lot Id
-             * @default
-             */
-            lot_id: string;
-            /** Metadata */
-            metadata?: {
-                [key: string]: unknown;
-            };
-            /** Observation Status */
-            observation_status?: ("observed" | "missing") | null;
-            /** Period Key */
-            period_key?: string | null;
-            /** Product Code */
-            product_code?: string | null;
-            /** Product Id */
-            product_id?: string | null;
-            /** Quantity On Hand */
-            quantity_on_hand?: number | null;
-            /** Remarks */
-            remarks?: string | null;
-            /** Sku Code */
-            sku_code?: string | null;
-            /** Sku Id */
-            sku_id?: string | null;
-            /**
-             * Snapshot Date
-             * Format: date
-             */
-            snapshot_date: string;
-            /**
-             * Snapshot Type
-             * @enum {string}
-             */
-            snapshot_type: "daily" | "month_end";
-            /** Source */
-            source?: string | null;
-            /** Stock Value */
-            stock_value?: number | null;
-            /** Unit Cost */
-            unit_cost?: number | null;
         };
         /** InvitationUserRead */
         InvitationUserRead: {
@@ -19305,12 +19247,6 @@ export interface components {
             data: components["schemas"]["InventoryItemRead"][];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
-        /** ListEnvelope[InventorySnapshotRead] */
-        ListEnvelope_InventorySnapshotRead_: {
-            /** Data */
-            data: components["schemas"]["InventorySnapshotRead"][];
-            meta?: components["schemas"]["EnvelopeMeta"];
-        };
         /** ListEnvelope[InvoiceItemRead] */
         ListEnvelope_InvoiceItemRead_: {
             /** Data */
@@ -19417,6 +19353,12 @@ export interface components {
         ListEnvelope_PicklistRead_: {
             /** Data */
             data: components["schemas"]["PicklistRead"][];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
+        /** ListEnvelope[PriceRuleRead] */
+        ListEnvelope_PriceRuleRead_: {
+            /** Data */
+            data: components["schemas"]["PriceRuleRead"][];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
         /** ListEnvelope[ProductCategoryRead] */
@@ -20521,6 +20463,58 @@ export interface components {
             reservation_released?: number | null;
             /** Shipment Item Id */
             shipment_item_id: string;
+        };
+        /** PriceRuleRead */
+        PriceRuleRead: {
+            /** Base Price Type */
+            base_price_type?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency?: string | null;
+            /** Customer Id */
+            customer_id?: string | null;
+            /** Customer Type */
+            customer_type?: string | null;
+            /** Effective From */
+            effective_from?: string | null;
+            /** Effective To */
+            effective_to?: string | null;
+            /** Id */
+            id: string;
+            /** Min Quantity */
+            min_quantity?: number | null;
+            /** Name */
+            name: string;
+            /** Note */
+            note?: string | null;
+            /** Product Category Id */
+            product_category_id?: string | null;
+            /** Product Id */
+            product_id?: string | null;
+            /**
+             * Rule Type
+             * @enum {string}
+             */
+            rule_type: "fixed_price" | "percent_off" | "amount_off";
+            /** Sales Channel Id */
+            sales_channel_id?: string | null;
+            /** Sku Id */
+            sku_id?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "archived";
+            /** Store Id */
+            store_id?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Value */
+            value: number;
         };
         /** ProductCategoryRead */
         ProductCategoryRead: {
@@ -22413,6 +22407,8 @@ export interface components {
              * @default false
              */
             preserve_amount_variance: boolean;
+            /** Price Rule Id */
+            price_rule_id?: string | null;
             /** Product Id */
             product_id?: string | null;
             /** Product Name Snapshot */
@@ -22468,6 +22464,8 @@ export interface components {
             order_no?: string | null;
             /** Original Order Item Id */
             original_order_item_id?: string | null;
+            /** Price Rule Id */
+            price_rule_id?: string | null;
             product?: components["schemas"]["QuotationProductReferenceRead"] | null;
             /** Product Id */
             product_id?: string | null;
@@ -22529,6 +22527,8 @@ export interface components {
             order_no?: string | null;
             /** Original Order Item Id */
             original_order_item_id?: string | null;
+            /** Price Rule Id */
+            price_rule_id?: string | null;
             /** Product Id */
             product_id?: string | null;
             /** Product Name Snapshot */
@@ -22723,6 +22723,8 @@ export interface components {
             list_price_snapshot?: number | null;
             /** Notes */
             notes?: string | null;
+            /** Price Rule Id */
+            price_rule_id?: string | null;
             /** Product Id */
             product_id?: string | null;
             /** Product Name Snapshot */
@@ -22772,6 +22774,8 @@ export interface components {
             list_price_snapshot?: number | null;
             /** Notes */
             notes?: string | null;
+            /** Price Rule Id */
+            price_rule_id?: string | null;
             product?: components["schemas"]["QuotationProductReferenceRead"] | null;
             /** Product Id */
             product_id?: string | null;
@@ -22827,6 +22831,8 @@ export interface components {
             list_price_snapshot?: number | null;
             /** Notes */
             notes?: string | null;
+            /** Price Rule Id */
+            price_rule_id?: string | null;
             /** Product Id */
             product_id?: string | null;
             /** Product Name Snapshot */
@@ -23346,6 +23352,8 @@ export interface components {
              * @default false
              */
             preserve_amount_variance: boolean;
+            /** Price Rule Id */
+            price_rule_id?: string | null;
             /** Product Id */
             product_id?: string | null;
             /** Product Name Snapshot */
@@ -23399,6 +23407,8 @@ export interface components {
             list_price_snapshot?: number | null;
             /** Notes */
             notes?: string | null;
+            /** Price Rule Id */
+            price_rule_id?: string | null;
             /** Product Id */
             product_id?: string | null;
             /** Product Name Snapshot */
@@ -26229,6 +26239,53 @@ export interface components {
             /** Status */
             status?: string | null;
         };
+        /**
+         * UpdatePriceRuleRequest
+         * @description Only `name`, `note`, `effective_to` and `status` change; a rule's
+         *     terms are archived and rewritten, never edited.
+         */
+        UpdatePriceRuleRequest: {
+            /**
+             * Base Price Type
+             * @description the price-book type a discount is taken from, such as list
+             */
+            base_price_type?: string | null;
+            /** Currency */
+            currency?: string | null;
+            /** Customer Id */
+            customer_id?: string | null;
+            /** Customer Type */
+            customer_type?: string | null;
+            /** Effective From */
+            effective_from?: string | null;
+            /**
+             * Effective To
+             * @description exclusive: the first day it no longer applies
+             */
+            effective_to?: string | null;
+            /** Min Quantity */
+            min_quantity?: number | null;
+            /** Name */
+            name?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Product Category Id */
+            product_category_id?: string | null;
+            /** Product Id */
+            product_id?: string | null;
+            /** Rule Type */
+            rule_type?: ("fixed_price" | "percent_off" | "amount_off") | null;
+            /** Sales Channel Id */
+            sales_channel_id?: string | null;
+            /** Sku Id */
+            sku_id?: string | null;
+            /** Status */
+            status?: ("active" | "archived") | null;
+            /** Store Id */
+            store_id?: string | null;
+            /** Value */
+            value?: number | null;
+        };
         /** UpdateProductCategoryRequest */
         UpdateProductCategoryRequest: {
             /** Category Code */
@@ -26725,6 +26782,8 @@ export interface components {
             original_order_item_id?: string | null;
             /** Preserve Amount Variance */
             preserve_amount_variance?: boolean | null;
+            /** Price Rule Id */
+            price_rule_id?: string | null;
             /** Product Id */
             product_id?: string | null;
             /** Product Name Snapshot */
@@ -26844,6 +26903,8 @@ export interface components {
             list_price_snapshot?: number | null;
             /** Notes */
             notes?: string | null;
+            /** Price Rule Id */
+            price_rule_id?: string | null;
             /** Product Id */
             product_id?: string | null;
             /** Product Name Snapshot */
@@ -41299,183 +41360,6 @@ export interface operations {
             };
         };
     };
-    list_inventory_snapshots_api_v1_inventory_snapshots_get: {
-        parameters: {
-            query?: {
-                snapshot_type?: ("daily" | "month_end") | null;
-                snapshot_date?: string | null;
-                date_from?: string | null;
-                date_thru?: string | null;
-                period_key?: string | null;
-                facility?: string | null;
-                facility_id?: string | null;
-                product_id?: string | null;
-                sku_id?: string | null;
-                granularity?: ("product" | "sku") | null;
-                observation_status?: ("observed" | "missing") | null;
-                stock_state?: ("positive" | "zero" | "negative" | "missing") | null;
-                limit?: number;
-            };
-            header?: {
-                "X-API-Key"?: string | null;
-                authorization?: string | null;
-                "X-CSRF-Token"?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                oryh_session?: string | null;
-                oryh_csrf?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ListEnvelope_InventorySnapshotRead_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    upsert_inventory_snapshot_api_v1_inventory_snapshots_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-API-Key"?: string | null;
-                authorization?: string | null;
-                "X-CSRF-Token"?: string | null;
-                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: {
-                oryh_session?: string | null;
-                oryh_csrf?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InventorySnapshotRowInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Envelope_InventorySnapshotRead_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_inventory_snapshot_coverage_api_v1_inventory_snapshots_coverage_get: {
-        parameters: {
-            query?: {
-                snapshot_type?: "daily" | "month_end";
-                date_from?: string | null;
-                date_thru?: string | null;
-                facility?: string | null;
-                product_id?: string | null;
-                granularity?: ("product" | "sku") | null;
-            };
-            header?: {
-                "X-API-Key"?: string | null;
-                authorization?: string | null;
-                "X-CSRF-Token"?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                oryh_session?: string | null;
-                oryh_csrf?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Envelope_InventorySnapshotCoverageRead_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    import_inventory_snapshots_api_v1_inventory_snapshots_import_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-API-Key"?: string | null;
-                authorization?: string | null;
-                "X-CSRF-Token"?: string | null;
-                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: {
-                oryh_session?: string | null;
-                oryh_csrf?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BulkInventorySnapshotImportRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Envelope_InventorySnapshotImportResult_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_invoice_items_api_v1_invoice_items_get: {
         parameters: {
             query?: {
@@ -45788,6 +45672,299 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_SavedLinesRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_price_candidates_api_v1_price_candidates_get: {
+        parameters: {
+            query: {
+                product_id: string;
+                sku_id?: string | null;
+                /** @description the line's quantity; a return's is negative */
+                quantity?: number | null;
+                customer_id?: string | null;
+                sales_channel_id?: string | null;
+                /** @description brings its sales channel when none is given */
+                store_id?: string | null;
+                currency?: string | null;
+                /** @description default: today */
+                on?: string | null;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_price_rules_api_v1_price_rules_get: {
+        parameters: {
+            query?: {
+                product_id?: string | null;
+                product_category_id?: string | null;
+                customer_id?: string | null;
+                store_id?: string | null;
+                rule_type?: ("fixed_price" | "percent_off" | "amount_off") | null;
+                status?: ("active" | "archived") | null;
+                /** @description only rules whose window covers this day */
+                on?: string | null;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope_PriceRuleRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_price_rule_api_v1_price_rules_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePriceRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_PriceRuleRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_price_rule_api_v1_price_rules__rule_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                rule_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_PriceRuleRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_price_rule_api_v1_price_rules__rule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                rule_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_price_rule_api_v1_price_rules__rule_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                rule_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePriceRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_PriceRuleRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_price_rule_usage_api_v1_price_rules__rule_id__usage_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                rule_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

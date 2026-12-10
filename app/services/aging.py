@@ -61,9 +61,12 @@ BASIS = (
     "credit notes in the party's favour are credits; money against them with no document is under "
     "no_due_date. Every figure is in its own currency; nothing is converted. Payslips are not included. "
     "An expense claim billed by a reimbursement invoice is counted through the invoice. With orders=true, "
-    "a sales order from confirmation on (a return from approval on) with a customer and no live invoice "
-    "is counted at its agreed total (else its live lines and adjustments; a return is a credit), dated "
-    "by order_date, never overdue, less the receipts and refunds applied to it directly."
+    "a sales order from confirmation on (a return from approval on) with a customer is counted until an "
+    "issued invoice naming it counts, at its agreed total (else its live lines and adjustments; a return "
+    "is a credit), dated by order_date, never overdue, less the receipts and refunds applied to it "
+    "directly. order_overlaps lists orders paid in part directly and then invoiced for more than was still "
+    "open on them — money billed twice — whatever orders is; the figures keep the invoice as issued, and "
+    "whether it is right is not decided here."
 )
 
 
@@ -184,22 +187,41 @@ def order_day(order: SalesOrder) -> date | None:
     return _day(order.order_date, order.created_at)
 
 
+def order_billed_days(db: Session, tenant_id: str, *, exclude_status: frozenset[str] = frozenset()
+                      ) -> dict[str, date]:
+    """The day each sales order passed to its invoice: the earliest day a
+    live invoice naming it counts (from issue on, by the invoice's day).
+    Before that day the order is its own claim; from it on, the invoice is
+    (FIN-01). A draft invoice hands nothing over."""
+    states = counted_states(db, tenant_id, "invoice") - exclude_status
+    days: dict[str, date] = {}
+    for inv in db.scalars(select(Invoice).where(
+            Invoice.tenant_id == tenant_id, Invoice.sales_order_id.is_not(None),
+            Invoice.deleted_at.is_(None), Invoice.status.in_(sorted(states)))).all():
+        day = invoice_day(inv)
+        if day is not None and (inv.sales_order_id not in days or day < days[inv.sales_order_id]):
+            days[inv.sales_order_id] = day
+    return days
+
+
 def counted_orders(db: Session, tenant_id: str, *, customer_id: str | None, currency: str | None,
-                   through: date, exclude_status: frozenset[str] = frozenset()) -> list[SalesOrder]:
+                   through: date, exclude_status: frozenset[str] = frozenset(),
+                   keep_invoiced: bool = False) -> list[SalesOrder]:
     """Sales orders and returns that are a claim on a customer without an
-    invoice: a customer named, an order from confirmation on and a return
-    from approval on, not deleted, and no live invoice naming it (an invoiced
-    order is counted through its invoice). Whether the workspace treats them
-    as claims at all is the caller's to say."""
+    invoice on `through`: a customer named, an order from confirmation on and
+    a return from approval on, not deleted, dated by `through`, and not yet
+    passed to an invoice by then (`order_billed_days`). An order invoiced
+    later still counts on the days before its invoice. `keep_invoiced` also
+    returns the orders that were their own claim for a while and passed to
+    an invoice by `through` — the statement reads that handover as a line.
+    Whether the workspace treats orders as claims at all is the caller's."""
     order_states = counted_states(db, tenant_id, "sales_order") - exclude_status
     return_states = counted_states(db, tenant_id, "sales_return") - exclude_status
-    invoiced = select(Invoice.sales_order_id).where(
-        Invoice.tenant_id == tenant_id, Invoice.sales_order_id.is_not(None), Invoice.deleted_at.is_(None))
+    billed = order_billed_days(db, tenant_id, exclude_status=exclude_status)
     stmt = select(SalesOrder).where(
         SalesOrder.tenant_id == tenant_id,
         SalesOrder.deleted_at.is_(None),
         SalesOrder.customer_id.is_not(None),
-        SalesOrder.id.not_in(invoiced),
         or_((SalesOrder.order_kind == "return") & SalesOrder.status.in_(sorted(return_states)),
             (SalesOrder.order_kind != "return") & SalesOrder.status.in_(sorted(order_states))),
     )
@@ -207,7 +229,15 @@ def counted_orders(db: Session, tenant_id: str, *, customer_id: str | None, curr
         stmt = stmt.where(SalesOrder.customer_id == customer_id)
     if currency:
         stmt = stmt.where(SalesOrder.currency == currency)
-    return [order for order in db.scalars(stmt).all() if (order_day(order) or through) <= through]
+    found = []
+    for order in db.scalars(stmt).all():
+        day = order_day(order) or through
+        handed = billed.get(order.id)
+        if day > through:
+            continue
+        if handed is None or handed > through or (keep_invoiced and handed > day):
+            found.append(order)
+    return found
 
 
 def order_totals(db: Session, orders) -> dict[str, Decimal]:
@@ -260,6 +290,51 @@ def application_days(db: Session, tenant_id: str, rows) -> dict[str, date | None
     return days
 
 
+def order_overlaps(db: Session, tenant_id: str, invoices, billed: dict[str, Decimal], as_of: date
+                   ) -> dict[str, dict]:
+    """Sales orders settled directly in part and then invoiced for more than
+    was still open on them: the overlap is money the invoices bill that the
+    customer already paid on the order. Reported, never corrected — a full
+    invoice may be right (it shows the payment as a deduction) or may need a
+    credit note or the payment moved onto it; that is the agent's call. Read
+    per order, in the order's currency; invoices in another currency are not
+    compared."""
+    by_order: dict[str, list] = defaultdict(list)
+    for inv in invoices:
+        if inv.direction == "sales" and inv.sales_order_id:
+            by_order[inv.sales_order_id].append(inv)
+    if not by_order:
+        return {}
+    orders = {o.id: o for o in db.scalars(select(SalesOrder).where(
+        SalesOrder.tenant_id == tenant_id, SalesOrder.id.in_(list(by_order)))).all()}
+    rows = db.execute(
+        select(PaymentApplication, Payment).join(Payment, PaymentApplication.payment_id == Payment.id)
+        .where(PaymentApplication.tenant_id == tenant_id, PaymentApplication.sales_order_id.in_(list(orders)))
+    ).all()
+    days = application_days(db, tenant_id, rows)
+    settled: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    for app_row, payer in rows:
+        day = days[app_row.id]
+        if day is not None and day <= as_of:
+            settled[app_row.sales_order_id] += order_settled(app_row, payer)
+    totals = order_totals(db, orders.values())
+    found: dict[str, dict] = {}
+    for order_id, billing in by_order.items():
+        order = orders.get(order_id)
+        if order is None or not settled[order_id] or any(inv.currency != order.currency for inv in billing):
+            continue
+        invoiced = sum((billed[inv.id] for inv in billing), ZERO)
+        overlap = (settled[order_id] + invoiced - totals[order_id]).quantize(CENT)
+        if overlap > ZERO:
+            found[order_id] = {
+                "order_id": order_id, "order_no": order.order_no, "currency": order.currency,
+                "order_total": float(totals[order_id]), "settled_directly": float(settled[order_id].quantize(CENT)),
+                "invoiced": float(invoiced.quantize(CENT)), "overlap": float(overlap),
+                "invoices": [{"id": inv.id, "number": inv.invoice_no} for inv in billing],
+            }
+    return found
+
+
 def offset_day(offset: InvoiceOffset, invoice_dated: date | None, note_dated: date | None) -> date | None:
     """An offset counts on the day it was recorded, and never before either
     document."""
@@ -282,6 +357,7 @@ def aging(
     invoice_states = counted_states(db, tenant_id, "invoice")
     payment_states = counted_states(db, tenant_id, "payment")
     docs: dict[str, _Doc] = {}
+    overlaps: dict[str, dict] = {}
 
     # --- invoices and notes --------------------------------------------------
     if scope.directions:
@@ -309,6 +385,12 @@ def aging(
                 billed=billed.quantize(CENT), status=inv.status,
                 extra={"direction": inv.direction},
             )
+        if side == "receivable":
+            overlaps = order_overlaps(db, tenant_id, invoices, totals, as_of)
+            for overlap in overlaps.values():
+                for named in overlap["invoices"]:
+                    docs[named["id"]].extra["order_overlap"] = {
+                        "order_id": overlap["order_id"], "overlap": overlap["overlap"]}
 
     # --- expense claims settled directly (payable, employees) -----------------
     if scope.claims:
@@ -446,6 +528,8 @@ def aging(
 
     result = _assemble(db, tenant_id, side, as_of, edges, scope, docs, detail)
     result["excluded_statuses"] = sorted(exclude_status)
+    # invoices billing money already paid on their order, beside the figures
+    result["order_overlaps"] = sorted(overlaps.values(), key=lambda row: row["order_no"] or "")
     return result
 
 
@@ -530,6 +614,8 @@ def _doc_read(doc: _Doc, outstanding: Decimal, bucket: str, days: int | None) ->
         read["direction"] = doc.extra["direction"]
     if doc.type in ("sales_order", "sales_return"):
         read["billing_account_id"] = doc.extra["billing_account_id"]
+    if "order_overlap" in doc.extra:
+        read["order_overlap"] = doc.extra["order_overlap"]
     return read
 
 

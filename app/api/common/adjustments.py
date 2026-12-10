@@ -24,9 +24,6 @@ from app.api.deps import (
 from app.services.type_options import (
     require_type_option,
 )
-from dataclasses import (
-    field,
-)
 from datetime import (
     datetime,
     timezone,
@@ -96,7 +93,6 @@ def list_adjustments(
 
 def create_adjustment(db: Session, actor: Actor, model, payload) -> dict:
     family = ADJUSTMENT_FAMILIES[model]
-    tenant_id = actor.tenant_id
     require_permission(actor, family.permission)
     parent_id = getattr(payload, family.parent_field)
     parent = _adjustment_write_gate(db, actor, family, parent_id)

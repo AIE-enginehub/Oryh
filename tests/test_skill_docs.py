@@ -123,7 +123,6 @@ def test_each_submit_skill_documents_correcting_its_own_header() -> None:
         if not skill_dir.is_dir():
             continue
         assert "PATCH" in OPERATIONS.get(_normalize(path), {}), f"{path} lost its PATCH"
-        corpus = "\n".join(p.read_text(encoding="utf-8") for p in skill_dir.rglob("*.md"))
         documented = any(
             method == "PATCH" and doc_path == _normalize(path)
             for _md, method, doc_path, _q in _documented_requests()

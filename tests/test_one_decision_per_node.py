@@ -19,7 +19,6 @@ from pathlib import Path as _LocalePath
 _ZH_TEXT = _load_locale_json((_LocalePath(__file__).resolve().parent / 'locales/zh-CN/test_one_decision_per_node.json').read_text(encoding="utf-8"))
 
 
-from collections.abc import Generator
 from datetime import datetime, timezone
 from types import SimpleNamespace
 

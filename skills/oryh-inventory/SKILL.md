@@ -324,6 +324,17 @@ chunks → 998 created, 2 unchanged, 0 failed."* Every number from the
 responses, none from memory. A person who reads "999 imported" cannot tell a
 999-row sheet from a lost row; the chain can.
 
+## Reconciling an external stock report
+
+Use the movement ledger for book stock. A source report is evidence, not
+a second balance. Compare the same facility, product or SKU, lot, quantity
+basis and cutoff. An absent row is not a count of zero. An opening count
+belongs to the position's initial movement, once, not once per report.
+If a difference is an unposted receipt or shipment, record the original
+document rather than an additional adjustment. Otherwise follow the
+workspace's reconciliation policy before posting any authorized difference;
+retain the source reference. A matching report needs no movement.
+
 ## What This Skill Never Does
 
 - Type a ledger row. There is no endpoint for it; every movement is a

@@ -7,8 +7,8 @@ things differ from the live create endpoints, each on purpose:
 
 - **The document number is required and is the identity.** Historical
   documents keep their own QT-/SO- numbers, so nothing is server-allocated —
-  which also means the per-tenant advisory lock that serializes number
-  allocation is never taken, and an import is not throttled by it. The number
+  orders and payments share one per-tenant number lock per batch with
+  concurrent writers on PostgreSQL. The number
   is also the upsert key, so re-running a file is idempotent and a
   half-finished migration resumes by simply running it again.
 
@@ -30,8 +30,9 @@ created first or accepted as text. This module only executes the decision.
 from __future__ import annotations
 
 from typing import Any
+from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from fastapi import HTTPException
@@ -40,6 +41,7 @@ from app.core.line_math import derive_line_amount
 from app.services.state_machines import BUILTIN_MACHINES
 from app.models import (
     Customer,
+    CustomerIdentity,
     Employee,
     Invoice,
     InvoiceItem,
@@ -57,6 +59,8 @@ from app.models import (
     SalesQuotation,
     SalesQuotationAdjustment,
     SalesQuotationItem,
+    Store,
+    new_id,
 )
 from app.models import Vendor
 from app.services.master_data_import import import_payload, same_value
@@ -232,9 +236,11 @@ class _References:
         def by_code(model, column, codes):
             if not codes:
                 return {}
-            found = db.scalars(
-                select(model).where(model.tenant_id == tenant_id, column.in_(sorted(codes)))
-            ).all()
+            stmt = select(model).where(model.tenant_id == tenant_id, column.in_(sorted(codes)))
+            if model is SalesOrder:
+                from app.api.visibility import scoped
+                stmt = scoped(db, stmt, model)
+            found = db.scalars(stmt).all()
             return {getattr(obj, column.key): obj for obj in found}
 
         # explicit ids are checked the same way codes are: an id that is not
@@ -255,6 +261,20 @@ class _References:
             if getattr(attr, "employee_id", None)
         }
         self.employee_ids = by_id(Employee, employee_ids)
+        def retail_ids(field):
+            ids = set()
+            for row in rows:
+                value = getattr(row, field, None)
+                if value:
+                    try:
+                        ids.add(str(UUID(value)))
+                    except ValueError:
+                        pass  # unresolved identifier is reported on its own source row
+            return ids
+
+        self.stores = by_id(Store, retail_ids("store_id"))
+        self.identities = by_code(CustomerIdentity, CustomerIdentity.id, retail_ids("customer_identity_id"))
+        self.originals = by_code(SalesOrder, SalesOrder.id, retail_ids("original_order_id"))
         self.vendor_ids = by_id(Vendor, {r.vendor_id for r in rows if getattr(r, "vendor_id", None)})
         self.customer_ids = by_id(Customer, {r.customer_id for r in rows if getattr(r, "customer_id", None)})
         self.employees = by_code(Employee, Employee.employee_code, employee_codes)
@@ -371,6 +391,7 @@ def bulk_import_documents(
     dry_run: bool = False,
     on_error: str = "skip",
     on_missing_reference: str = "error",
+    on_existing: str = "update",
 ) -> dict:
     """Upsert historical documents keyed on their own number.
 
@@ -390,6 +411,10 @@ def bulk_import_documents(
     # Pass 1 — row-local validation and reference resolution. Nothing touches
     # the session, so an abort costs no writes at all.
     refs = _References(db, tenant_id, rows, number_field)
+    return_machine = None
+    if family == "order" and any(r.order_kind == "return" for r in rows):
+        from app.services.state_machines import get_builtin_machine
+        return_machine = get_builtin_machine(db, tenant_id, "sales_return")
     for index, row in enumerate(rows):
         number = _normalize(getattr(row, number_field))
         if not number:
@@ -404,14 +429,16 @@ def bulk_import_documents(
                 "error": f"duplicate {number_field} in this batch (also row {seen[number]})",
             })
             continue
+        is_return = family == "order" and row.order_kind == "return"
+        states = return_machine["states"] if is_return else machine_states
         if row.status is None:
-            row.status = initial_state
-        if row.status not in machine_states:
+            row.status = return_machine["initial"] if is_return else initial_state
+        if row.status not in states:
             results.append({
                 "index": index, "number": number, "outcome": "error",
                 "error": (
                     f"status {row.status!r} is not a state of the tenant's "
-                    f"{spec['label']} machine — active states: {', '.join(sorted(machine_states))}"
+                    f"{'sales_return' if is_return else spec['label']} machine — active states: {', '.join(sorted(states))}"
                 ),
             })
             continue
@@ -420,6 +447,38 @@ def bulk_import_documents(
             row, refs, on_missing_reference, spec.get("snapshot_field")
         )
         rows_items = getattr(row, "items", ())
+        if family == "order":
+            from app.api.common.lines import validate_order_item_sign, validate_return_total_amount
+            if row.store_id is not None:
+                if row.store_id not in refs.stores:
+                    missing.append("store_id not in this workspace")
+                resolved["store_id"] = row.store_id
+            if row.customer_identity_id is not None:
+                identity = refs.identities.get(row.customer_identity_id)
+                if identity is None:
+                    missing.append("customer_identity_id not in this workspace")
+                elif identity.customer_id and resolved.get("customer_id") not in (None, identity.customer_id):
+                    missing.append("customer_identity_id does not match customer")
+                else:
+                    resolved["customer_identity_id"] = identity.id
+                    if identity.customer_id:
+                        resolved["customer_id"] = identity.customer_id
+                    if not row.customer_name_snapshot and identity.display_name:
+                        resolved.setdefault("customer_name_snapshot", identity.display_name)
+            if row.original_order_id is not None:
+                source = refs.originals.get(row.original_order_id)
+                if not is_return or not source or source.order_kind != "order" or source.deleted_at:
+                    missing.append("only a return can reference a live original sales order")
+                resolved["original_order_id"] = row.original_order_id
+            if is_return and row.source_quote_number:
+                missing.append("a return cannot fulfil a quotation")
+            try:
+                validate_return_total_amount(row.order_kind, row.total_amount)
+                for line in rows_items:
+                    validate_order_item_sign(row, line.quantity, line.amount)
+            except HTTPException as exc:
+                missing.append(str(exc.detail))
+            resolved["order_kind"] = row.order_kind
         line_numbers = [line.line_no for line in rows_items if line.line_no is not None]
         if len(line_numbers) != len(set(line_numbers)):
             missing.append("duplicate line_no within the document")
@@ -535,15 +594,20 @@ def bulk_import_documents(
     numbers = [number for _i, number, _r, _res in prepared]
     existing: dict[str, Any] = {}
     if numbers:
+        if family in ("order", "payment") and db.get_bind().dialect.name == "postgresql":
+            from app.api.common.catalog import doc_number_lock_key
+            scope = "sales_order_number" if family == "order" else "payment_number"
+            db.execute(text("select pg_advisory_xact_lock(:key)"),
+                       {"key": doc_number_lock_key(scope, tenant_id)})
         found = db.scalars(
             select(model).where(
                 model.tenant_id == tenant_id,
                 getattr(model, number_field).in_(numbers),
-                model.deleted_at.is_(None),
             )
         ).all()
         existing = {getattr(obj, number_field): obj for obj in found}
 
+    new_children = []
     for index, number, row, resolved in prepared:
         document = existing.get(number)
         values = {field: getattr(row, field) for field in header_fields}
@@ -551,6 +615,18 @@ def bulk_import_documents(
         values["custom_fields_jsonb"] = row.custom_fields
 
         if document is not None:
+            if document.deleted_at is not None:
+                results.append({"index": index, "number": number, "outcome": "error",
+                                "error": "number belongs to a deleted document"})
+                continue
+            if family == "order" and document.order_kind != row.order_kind:
+                results.append({"index": index, "number": number, "outcome": "error",
+                                "error": "cannot change order_kind of an existing order"})
+                continue
+            if on_existing == "skip":
+                results.append({"index": index, "number": number, "id": document.id,
+                                "existing": True, "outcome": "unchanged"})
+                continue
             frozen = _why_not_rewritable(db, document)
             if frozen:
                 # the importer follows the same rule every other entrance does:
@@ -562,10 +638,10 @@ def bulk_import_documents(
                 continue
 
         if document is None:
-            document = model(tenant_id=tenant_id, **{number_field: number}, **values)
+            document = model(id=new_id(), tenant_id=tenant_id, **{number_field: number}, **values)
             db.add(document)
-            db.flush()
-            _replace_children(db, tenant_id, spec, document, row, refs, on_missing_reference)
+            if getattr(row, "items", None) or getattr(row, "adjustments", None):
+                new_children.append((document, row))
             results.append({
                 "index": index, "number": number, "outcome": "created", "id": document.id,
             })
@@ -590,7 +666,27 @@ def bulk_import_documents(
             "id": document.id, "changed": changed,
         })
 
-    return import_payload(results, dry_run=dry_run, applied=not dry_run, total=len(rows))
+    db.flush()
+    dependents = []
+    for document, row in new_children:
+        _replace_children(db, tenant_id, spec, document, row, refs, on_missing_reference,
+                          new_dependents=dependents)
+    db.flush()
+    db.add_all(dependents)
+    db.flush()
+    if family == "payment":
+        # Return the persisted numeric precision, not the pre-flush Python
+        # values. One projection for the chunk doubles as its read-back.
+        fields = ("direction", "amount", "currency", "status", "payment_date")
+        successful = [r["id"] for r in results if r["outcome"] != "error"]
+        facts = {r.id: {k: r[k] for k in fields} for r in db.execute(select(
+            Payment.id, *(getattr(Payment, k) for k in fields)
+        ).where(Payment.tenant_id == tenant_id, Payment.id.in_(successful))).mappings()} if successful else {}
+        for result in results:
+            if result["outcome"] != "error":
+                result["payment"] = facts[result["id"]]
+    aborted = on_error == "abort" and any(r["outcome"] == "error" for r in results)
+    return import_payload(results, dry_run=dry_run, applied=not (dry_run or aborted), total=len(rows))
 
 
 def _why_not_rewritable(db: Session, document) -> str | None:
@@ -629,6 +725,7 @@ def _why_not_rewritable(db: Session, document) -> str | None:
 def _replace_children(
     db: Session, tenant_id: str, spec: dict, document: Any, row: Any,
     refs: _References, on_missing_reference: str,
+    *, new_dependents: list | None = None,
 ) -> bool:
     """Rewrite the document's lines and adjustments from the row. Returns
     whether anything differs from what was there — so a re-import of an
@@ -641,7 +738,7 @@ def _replace_children(
         # off it, so there is never a child difference to report
         return False
 
-    current_items = db.scalars(
+    current_items = [] if new_dependents is not None else db.scalars(
         select(item_model).where(
             item_model.tenant_id == tenant_id,
             getattr(item_model, parent_field) == document.id,
@@ -656,7 +753,7 @@ def _replace_children(
                 adjustment_model.deleted_at.is_(None),
             )
         ).all()
-        if adjustment_model is not None
+        if adjustment_model is not None and new_dependents is None
         else []
     )
 
@@ -762,34 +859,38 @@ def _replace_children(
         db.delete(item)
     for adjustment in current_adjustments:
         db.delete(adjustment)
-    db.flush()
+    if new_dependents is None:
+        db.flush()
 
     line_ids: dict[int, str] = {}
     for values, attrs in zip(incoming_items, incoming_item_attributions):
-        item = item_model(tenant_id=tenant_id, **{parent_field: document.id}, **values)
+        item = item_model(id=new_id(), tenant_id=tenant_id, **{parent_field: document.id}, **values)
         db.add(item)
-        db.flush()
+        if new_dependents is None:
+            db.flush()
         if values.get("line_no") is not None:
             line_ids[values["line_no"]] = item.id
         if spec["label"] == "sales_order" and attrs:
             for attr_values in attrs:
-                db.add(
+                (db.add if new_dependents is None else new_dependents.append)(
                     SalesOrderItemAttribution(
                         tenant_id=tenant_id,
                         order_item_id=item.id,
                         **attr_values,
                     )
                 )
-            db.flush()
+            if new_dependents is None:
+                db.flush()
     # a family without an adjustment model never has incoming adjustments —
     # its rows carry no such column — so this loop simply does not run
     for values in incoming_adjustments:
         line_no = values.pop("line_no")
-        db.add(adjustment_model(
+        (db.add if new_dependents is None else new_dependents.append)(adjustment_model(
             tenant_id=tenant_id,
             **{parent_field: document.id},
             **{spec["adjustment_item_field"]: line_ids.get(line_no)},
             **values,
         ))
-    db.flush()
+    if new_dependents is None:
+        db.flush()
     return True

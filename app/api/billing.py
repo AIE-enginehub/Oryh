@@ -96,7 +96,7 @@ from app.api.common import (
     soft_remove,
 )
 from app.api.family_routes import Verb, register_document_verbs
-from app.api.registry import ORDER_BY, PAGE, SIZE, STATUS, Filter, ListResource, register
+from app.api.registry import ORDER_BY, PAGE, SIZE, ListResource, register
 from app.api.deps import Actor, attributed, get_actor, has_permission, require_permission
 from app.db.session import get_db
 from app.models import (
@@ -576,8 +576,8 @@ def ensure_invoice_order_link(db: Session, tenant_id: str, direction: str, updat
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
-                f"a payslip bills no order, so it carries neither sales_order_id "
-                f"nor purchase_order_id"
+                "a payslip bills no order, so it carries neither sales_order_id "
+                "nor purchase_order_id"
                 if wanted is None
                 else f"a {direction!r} invoice bills a {wanted[:-3]}, not a {field[:-3]}"
             ),

@@ -65,6 +65,16 @@ def test_snapshot_parses() -> None:
     assert _snapshot_tables(), "no CREATE TABLE statements found — snapshot unreadable"
 
 
+def test_retired_inventory_balance_source_is_not_exposed() -> None:
+    from app.main import app
+
+    assert "inventory_snapshots" not in _snapshot_tables()
+    assert "inventory_snapshots" not in Base.metadata.tables
+    paths = app.openapi()["paths"]
+    assert not any("/inventory-snapshots" in path for path in paths)
+    assert "/api/v1/inventory-item-details" in paths
+
+
 def test_snapshot_holds_every_orm_table() -> None:
     snapshot = _snapshot_tables()
     missing = sorted(set(Base.metadata.tables) - set(snapshot))

@@ -80,7 +80,15 @@ oryh:
      it or stack with it only as its clauses permit, and the principal's
      separately negotiated exception must be named. An
      item code on their paperwork resolves through
-     `customer_product_code` there.
+     `customer_product_code` there. On a no-quotation order,
+     `GET /price-candidates?product_id=&quantity=&customer_id=&store_id=&currency=`
+     lists every price that applies (the agreement, the price book, and
+     each matching price rule: a promotion, a quantity break, the store's
+     channel price) and chooses none. Choose by the workspace's pricing
+     policy (`GET /business-rules?kind=policy&category=pricing`); with none,
+     ask, and name the candidate you used in the read-back. A line priced
+     from a `price_rule` candidate carries its `price_rule_id` (refused, in
+     words, if the rule did not apply to that line).
 4. **Reuse before create** (send with step 2, before any create): `GET /sales-orders?quotation_id={id}` and `?employee_id={me}&status=draft` — one won quote, one order; retries must not duplicate. An existing order for the quotation means update it, never a second create. A `returned` order is also reused: fix what the rework todo's `description` and the latest `returned` record's `comment` name, resubmit, then complete that rework todo (`PATCH /todos/{todo_id}` `{"status": "completed"}`) — while it stays open, the order is invisible to the flow admin's work queue.
 
    If a network interruption prompts another order request for the same purchase, read the linked existing order and report its actual status. Reuse its recorded prices, adjustments and gifts. Submit is idempotent while `submitted`; recovery can repeat the same submit on that document without another submission fact. An order already further along does not need another submit. Explain reuse from the recorded facts; do not invent a frontend promotion check, a duplicate-prevention engine, or a hypothetical 409.

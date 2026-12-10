@@ -57,6 +57,7 @@ export function AgingView({ today }: { today: string }) {
   });
   const columns = aging.data ? [...aging.data.buckets, "no_due_date", "credits", "net"] : [];
   const empty = Boolean(aging.data && aging.data.currencies.length === 0);
+  const partial = Boolean(aging.data && (aging.data.omitted.length > 0 || aging.data.credits_omitted));
 
   return (
     <>
@@ -75,22 +76,28 @@ export function AgingView({ today }: { today: string }) {
           </label>
         )}
       </form>
+      {/* what this reader cannot see is said whether or not anything is open,
+          so an empty view never reads as "all settled" (FIN-10) */}
+      {aging.data && aging.data.omitted.length > 0 && (
+        <p className="statement-notice" role="status">{text(z.omitted(aging.data.omitted.join(", ")), `Your access does not cover: ${aging.data.omitted.join(", ")}. They are not in these figures.`)}</p>
+      )}
+      {aging.data?.credits_omitted && (
+        <p className="statement-notice" role="status">{text(z.creditsOmitted, "Your access does not cover payments, so unapplied money and prepayments are not in these figures.")}</p>
+      )}
       <ListState
         loading={aging.isPending}
         error={aging.isError ? apiErrorMessage(aging.error) : null}
         empty={empty}
-        emptyTitle={text(z.nothingOwed, "Nothing open as of this day")}
-        emptyDescription={text(z.nothingOwedDescription, "Every issued document is settled.")}
+        emptyTitle={partial
+          ? text(z.nothingOwedInScope, "Nothing open as of this day in what you can see")
+          : text(z.nothingOwed, "Nothing open as of this day")}
+        emptyDescription={partial
+          ? text(z.nothingOwedInScopeDescription, "Records your access does not cover are not included, so this does not mean everything is settled.")
+          : text(z.nothingOwedDescription, "Every issued document is settled.")}
         onRetry={() => void aging.refetch()}
       >
         {aging.data && (
           <>
-            {aging.data.omitted.length > 0 && (
-              <p className="statement-notice" role="status">{text(z.omitted(aging.data.omitted.join(", ")), `Your access does not cover: ${aging.data.omitted.join(", ")}. They are not in these figures.`)}</p>
-            )}
-            {aging.data.credits_omitted && (
-              <p className="statement-notice" role="status">{text(z.creditsOmitted, "Your access does not cover payments, so unapplied money and prepayments are not in these figures.")}</p>
-            )}
             {aging.data.currencies.map((block) => (
               <div className="table-scroll" key={block.currency}><table className="data-table statement-table aging-table">
                 <caption>{block.currency}</caption>
@@ -203,9 +210,11 @@ export function CustomerStatementsView() {
                 <td className="figure">{statement.currency} {money(statement.opening_balance)}</td>
                 <td className="figure">{statement.currency} {money(statement.closing_balance)}</td>
                 <td>{statusLabel(statement.status)}</td>
-                <td>{statement.has_drift
+                <td>{statement.has_drift === true
                   ? <span className="statement-flag">{text(z.changedSince, "Changed since frozen")}</span>
-                  : text(z.unchanged, "Unchanged")}</td>
+                  : statement.has_drift === false
+                    ? text(z.unchanged, "Unchanged")
+                    : <span className="statement-unknown">{text(z.cannotVerify, "Cannot verify: your access does not cover the book behind it")}</span>}</td>
               </tr>
             ))}</tbody>
           </table></div>

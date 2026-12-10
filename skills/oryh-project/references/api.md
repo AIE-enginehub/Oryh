@@ -69,7 +69,7 @@ POST   /project-reports/{id}/publish   → copies the figures as of period_end i
 ## Where it stands
 
 ```text
-GET    /projects/{id}/execution?as_of=   → hours {planned, recorded, recorded_on_no_task}, tasks[], milestones[] with standing, milestone_standing, issues {by_status, unresolved_by_type_and_severity, unresolved}, money {expenses, purchase_orders, purchase_invoices, billing, book} per currency, withheld[]
+GET    /projects/{id}/execution?as_of=   → hours {planned, recorded, recorded_on_no_task, pending, pending_on_no_task}, tasks[] (each with recorded_hours from approved timesheets and pending_hours from undecided ones), milestones[] with standing, milestone_standing, issues {by_status, unresolved_by_type_and_severity, unresolved}, money {expenses, purchase_orders, purchase_invoices, billing, book} per currency, withheld[]
 ```
 
 Purchase requests and orders take `project_id` (`$oryh-purchase-submit`, `$oryh-purchase-order`); an order does not inherit its request's project.

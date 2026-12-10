@@ -82,3 +82,35 @@ def test_both_importing_skills_ship_the_script_expanded() -> None:
     assert "at most 500 rows per call" in inventory
     assert "--kind inventory" in inventory
     assert "sheet 1,000 rows" in inventory, "the read-back chain is what makes a lost row visible"
+
+
+def test_payment_receipts_are_chunked_indexed_and_only_link_committed_ids(tmp_path, monkeypatch, capsys):
+    import runpy
+
+    script = PRODUCT_SKILLS_DIR / "oryh-data-migration" / "scripts" / "import_documents.py"
+    main = runpy.run_path(str(script))["main"]
+    rows = tmp_path / "payments.json"
+    rows.write_text(json.dumps([{"payment_no": str(i)} for i in range(3)]))
+    calls = []
+
+    def post(_url, _key, path, body):
+        assert path == "payments" and body["on_existing"] == "skip"
+        calls.append(len(body["rows"]))
+        return {"applied": not body["dry_run"], "summary": {"unchanged": len(body["rows"])},
+                "results": [{"index": i, "id": r["payment_no"], "outcome": "unchanged", "payment": {"amount": 7}}
+                            for i, r in enumerate(body["rows"])]}
+
+    monkeypatch.setitem(main.__globals__, "_post_chunk", post)
+    for apply in (False, True):
+        dest = tmp_path / f"receipts-{apply}.jsonl"
+        monkeypatch.setattr(sys, "argv", [str(script), str(rows), "--kind", "payments", "--chunk-size", "2",
+                            "--on-existing", "skip", "--results-file", str(dest), "--api-key", "x",
+                            "--base-url", "http://unused.invalid"] + (["--apply"] if apply else []))
+        assert main() == 0
+        report = json.loads(capsys.readouterr().out)
+        assert report["chunks_applied"] == (2 if apply else 0)
+        assert report["api_seconds"] >= 0 and report["receipt_processing_seconds"] >= 0
+        receipts = [json.loads(line) for line in dest.read_text().splitlines()]
+        assert [r["index"] for r in receipts] == [0, 1, 2]
+        assert all(r["applied"] == apply and ("id" in r) == apply and r["payment"]["amount"] == 7 for r in receipts)
+    assert calls == [2, 1, 2, 1]

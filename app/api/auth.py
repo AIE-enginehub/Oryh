@@ -450,7 +450,7 @@ def invite_user(
             detail="email cannot be used for this invitation",
         )
     if payload.employee_id is not None:
-        employee = get_scoped_or_404(db, Employee, actor.tenant_id, payload.employee_id)
+        get_scoped_or_404(db, Employee, actor.tenant_id, payload.employee_id)
         if db.scalar(select(User).where(User.employee_id == payload.employee_id)) is not None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -625,7 +625,7 @@ def update_user(
             detail="an unverified user must accept an invitation before activation",
         )
     if "employee_id" in updates and updates["employee_id"] is not None:
-        employee = get_scoped_or_404(db, Employee, actor.tenant_id, updates["employee_id"])
+        get_scoped_or_404(db, Employee, actor.tenant_id, updates["employee_id"])
         other = db.scalar(select(User).where(User.employee_id == updates["employee_id"]))
         if other is not None and other.id != user.id:
             raise HTTPException(

@@ -19,7 +19,7 @@ from collections.abc import Generator
 import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import sessionmaker
 
 from app.models import Base, Capability, Role, Tenant, TenantSkill
 from app.services.provisioning import (

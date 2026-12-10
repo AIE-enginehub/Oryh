@@ -41,7 +41,7 @@ from app.api.common import (
 )
 from app.services.type_options import require_type_option
 from app.api.family_routes import Verb, register_document_verbs
-from app.api.registry import ORDER_BY, PAGE, SIZE, Filter, ListResource, register
+from app.api.registry import ORDER_BY, PAGE, SIZE, ListResource, register
 from app.api.deps import Actor, enforce_member_employee, get_actor, has_permission, require_permission
 from app.db.session import get_db
 from app.models import (

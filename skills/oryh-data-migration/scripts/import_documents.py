@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Import historical quotations, orders, or purchase orders in chunks.
+"""Import historical quotations, orders, purchase orders or payments in chunks.
 
 The mechanical half of a migration, done deterministically: chunking at the
 server's 500-document cap, keeping every reported index global to YOUR file,
@@ -42,6 +42,8 @@ import json
 import os
 import re
 import sys
+import time
+from contextlib import ExitStack
 import urllib.error
 import urllib.request
 
@@ -55,6 +57,7 @@ KINDS = {
     "quotations": "sales-quotations",
     "orders": "sales-orders",
     "purchase-orders": "purchase-orders",
+    "payments": "payments",
 }
 
 
@@ -109,11 +112,19 @@ def _cause(error: str) -> str:
 
 
 def main() -> int:
+    with ExitStack() as files:
+        return run(files)
+
+
+def run(files: ExitStack) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("rows_file", help="JSON array of document rows")
     parser.add_argument("--kind", required=True, choices=sorted(KINDS))
     parser.add_argument("--apply", action="store_true", help="write for real (default is a dry run)")
     parser.add_argument("--on-error", choices=("skip", "abort"), default="skip")
+    parser.add_argument("--on-existing", choices=("skip", "update"),
+                        help="orders/payments: reuse matching source numbers, or apply corrections")
+    parser.add_argument("--results-file", help="create a new JSONL file of indexed row receipts for downstream links")
     parser.add_argument(
         "--on-missing-reference", choices=("error", "snapshot"), default="error",
         help="error: report documents whose codes match nothing; snapshot: import them as text",
@@ -143,20 +154,33 @@ def main() -> int:
         return 1
 
     path = KINDS[args.kind]
+    if args.on_existing and args.kind not in ("payments", "orders"):
+        parser.error("--on-existing applies to orders and payments only")
+    receipts = None
+    if args.results_file:
+        try:
+            receipts = files.enter_context(open(args.results_file, "x", encoding="utf-8",
+                                                opener=lambda path, flags: os.open(path, flags, 0o600)))
+        except OSError as error:
+            print(f"cannot create results file: {error}", file=sys.stderr)
+            return 1
     summary = collections.Counter()
     problems: dict[str, list[str]] = collections.defaultdict(list)
     chunks_sent = chunks_applied = 0
+    api_seconds = receipt_seconds = 0.0
     stopped_at_row = None
     total_chunks = (len(rows) + args.chunk_size - 1) // args.chunk_size
 
     for offset in range(0, len(rows), args.chunk_size):
         chunk = rows[offset : offset + args.chunk_size]
+        started = time.monotonic()
         try:
             data = _post_chunk(base_url, api_key, path, {
                 "rows": chunk,
                 "dry_run": not args.apply,
                 "on_error": args.on_error,
                 "on_missing_reference": args.on_missing_reference,
+                **({"on_existing": args.on_existing} if args.on_existing else {}),
             })
         except urllib.error.HTTPError as error:
             body = error.read().decode("utf-8", "replace")
@@ -172,12 +196,22 @@ def main() -> int:
             stopped_at_row = offset
             break
 
+        received = time.monotonic()
+        api_seconds += received - started
         chunks_sent += 1
         chunks_applied += bool(data.get("applied"))
         summary.update(data["summary"])
         for result in data["results"]:
+            if receipts:
+                receipt = dict(result, index=offset + result["index"], applied=data["applied"])
+                if not data["applied"]:
+                    receipt.pop("id", None)
+                print(json.dumps(receipt, ensure_ascii=False), file=receipts)
             if result.get("outcome") == "error":
                 problems[_cause(result.get("error") or "")].append(result.get("number") or f"row {offset + result['index']}")
+        if receipts:
+            receipts.flush()
+        receipt_seconds += time.monotonic() - received
         print(
             f"chunk {chunks_sent}/{total_chunks} "
             f"(rows {offset}..{offset + len(chunk) - 1}): {dict(data['summary'])}",
@@ -195,6 +229,8 @@ def main() -> int:
         "total_documents": len(rows),
         "chunks_sent": chunks_sent,
         "chunks_applied": chunks_applied,
+        "api_seconds": round(api_seconds, 3),
+        "receipt_processing_seconds": round(receipt_seconds, 3),
         "summary": dict(summary),
         "problems": {cause: numbers for cause, numbers in sorted(problems.items())},
         "stopped_at_row": stopped_at_row,

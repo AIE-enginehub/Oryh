@@ -29,7 +29,6 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
 from sqlalchemy import String, cast, func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.line_math import derive_line_amount
@@ -58,7 +57,7 @@ from app.api.common import (
 )
 from app.services.type_options import require_type_option
 from app.api.family_routes import Verb, register_document_verbs
-from app.api.registry import KEYWORD, ORDER_BY, PAGE, SIZE, Filter, ListResource, register
+from app.api.registry import KEYWORD, ORDER_BY, PAGE, SIZE, ListResource, register
 from app.api.deps import Actor, enforce_member_employee, get_actor, has_permission, require_permission
 from app.db.session import get_db
 from app.models import (
@@ -144,7 +143,6 @@ from app.services.state_machines import (
     validate_status_filter,
 )
 from app.api.geo import customer_territory
-from app.services.audit import record_audit
 
 router = APIRouter()
 

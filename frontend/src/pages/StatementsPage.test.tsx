@@ -194,4 +194,40 @@ describe("StatementsPage", () => {
     expect(within(panel).getByText(/status: void/)).toBeInTheDocument();
     expect(within(panel).queryByRole("button", { name: /send|confirm|supersede|delete/i })).toBeNull();
   });
+  it("tells a verified unchanged statement from one this reader cannot verify (FIN-09)", async () => {
+    const user = userEvent.setup();
+    const base = {
+      customer_id: "c-1", customer_name: "Pacific Trading", currency: "CNY", period_start: "2026-03-01",
+      period_end: "2026-03-31", opening_balance: 0, charged_total: 0, credited_total: 0, closing_balance: 0,
+      status: "sent", sent_via: null, sent_by: null, answered_by: null, answer: null,
+    };
+    receivables.listCustomerStatements.mockResolvedValue([
+      { ...base, id: "s-1", statement_no: "CS-0001", has_drift: true },
+      { ...base, id: "s-2", statement_no: "CS-0002", has_drift: false },
+      { ...base, id: "s-3", statement_no: "CS-0003", has_drift: null },
+    ]);
+    renderPage();
+    await user.click(await screen.findByRole("tab", { name: "Customer statements" }));
+    const row = async (number: string) => (await screen.findByRole("button", { name: number })).closest("tr");
+    expect(await row("CS-0001")).toHaveTextContent("Changed since frozen");
+    expect(await row("CS-0002")).toHaveTextContent("Unchanged");
+    const unknown = await row("CS-0003");
+    expect(unknown).toHaveTextContent("Cannot verify");
+    expect(unknown).not.toHaveTextContent("Unchanged");
+  });
+
+  it("does not call an empty partial aging view settled, and keeps what it omits in view (FIN-10)", async () => {
+    const user = userEvent.setup();
+    receivables.getAging.mockResolvedValue({
+      side: "receivable", as_of: "2026-06-30", buckets: ["not_due", "1-30", "31-60", "61-90", "over_90"],
+      currencies: [], credits_omitted: true, omitted: ["sales orders settled directly (needs order.read_all)"],
+      basis: "Open documents as of the day.",
+    });
+    renderPage();
+    await user.click(await screen.findByRole("tab", { name: "Aging" }));
+    expect(await screen.findByText("Nothing open as of this day in what you can see")).toBeInTheDocument();
+    expect(screen.queryByText("Every issued document is settled.")).toBeNull();
+    expect(screen.getByText(/Your access does not cover: sales orders settled directly/)).toBeInTheDocument();
+    expect(screen.getByText(/Your access does not cover payments/)).toBeInTheDocument();
+  });
 });

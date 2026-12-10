@@ -13,7 +13,6 @@ that users would sync — never a user's own skill telling it to look.
 
 from __future__ import annotations
 
-import pathlib
 
 import pytest
 

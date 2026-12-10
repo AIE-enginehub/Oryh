@@ -51,6 +51,41 @@ def seed_master_data(client: TestClient) -> None:
     ).status_code == 200
 
 
+def test_retail_batch_receipts_and_archived_store(client):
+    def post(path, body):
+        res = client.post("/api/v1/" + path, headers=HEADERS, json=body)
+        assert res.is_success, res.text
+        return res.json()["data"]
+
+    store = post("stores", {"name": "Old shop", "channel": "offline", "status": "archived"})["id"]
+    post("customer-identities/import", {"rows": [{"source": "tmall", "external_id": "member-1",
+                                                  "identity_kind": "member_id"}]})
+    identity = client.get("/api/v1/customer-identities", headers=HEADERS).json()["data"][0]["id"]
+    sale = {"order_no": "TM-1", "title": "Sale", "status": "confirmed", "store_id": store,
+            "customer_identity_id": identity}
+    order = post("sales-orders/bulk", {"rows": [sale]})["results"][0]
+    assert order["outcome"] == "created"
+    ret = {**sale, "order_no": "TM-R1", "order_kind": "return", "original_order_id": order["id"],
+           "status": "approved", "total_amount": -19}
+    rows = post("sales-orders/bulk", {"rows": [ret, sale], "on_existing": "skip"})["results"]
+    assert rows[1]["existing"] and rows[1]["id"] == order["id"]
+    read = client.get("/api/v1/sales-orders/" + rows[0]["id"], headers=HEADERS).json()["data"]
+    assert (read["order_kind"], read["original_order_id"], read["store_id"], read["customer_identity_id"]) == (
+        "return", order["id"], store, identity)
+    collision = post("sales-orders/bulk", {"rows": [{**ret, "order_no": sale["order_no"]}], "on_existing": "skip"})
+    assert collision["results"][0]["outcome"] == "error"
+    for bad in ({"store_id": "invalid"}, {"customer_identity_id": "ffffffff-ffff-ffff-ffff-ffffffffffff"},
+                {"total_amount": 1}, {"status": "confirmed"}):
+        assert post("sales-orders/bulk", {"rows": [{**ret, **bad}]})["results"][0]["outcome"] == "error"
+    payments = [{"payment_no": n, "direction": d, "amount": 19, "status": "paid", "payment_date": "2026-12-01"}
+                for n, d in (("TM-P1", "inbound"), ("TM-F1", "outbound"))]
+    receipts = post("payments/bulk", {"rows": payments})["results"]
+    assert [r["payment"]["direction"] for r in receipts] == ["inbound", "outbound"]
+    repeat = post("payments/bulk", {"rows": [{**p, "amount": 99} for p in payments], "on_existing": "skip"})
+    assert repeat["summary"]["unchanged"] == 2
+    assert [(r["id"], r["payment"]["amount"]) for r in repeat["results"]] == [(r["id"], 19) for r in receipts]
+
+
 def quotation_row(**overrides) -> dict:
     row = {
         "quote_number": "QT-2023-0001",

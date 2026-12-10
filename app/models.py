@@ -1115,6 +1115,42 @@ class Facility(TenantRecord, MetadataJsonbMixin, Base):
     status: Mapped[str] = mapped_column(String(20), default="active")
 
 
+class PriceRule(TenantRecord, Base):
+    """A price the business set beside the price book — a promotion, a
+    quantity break, a channel's or a store's price — plan
+    docs/plans/price-rules-2026-12-06.md. Its terms never change once made
+    (archive it and write another), so what a rule said on a day stays
+    true. It carries no priority: which applicable price to use is the
+    workspace's pricing policy, applied by the agent over
+    `GET /price-candidates`."""
+
+    __tablename__ = "price_rules"
+
+    name: Mapped[str] = mapped_column(String(200))
+    # fixed_price / percent_off / amount_off
+    rule_type: Mapped[str] = mapped_column(String(20))
+    value: Mapped[float] = mapped_column(Numeric(12, 2))
+    # required for a price or an amount; a percentage without one applies in any currency
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    # the price-book type a discount is taken from (product_price_type)
+    base_price_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    # scope: each empty means any; goods are named by at least one of the first three
+    product_id: Mapped[str | None] = mapped_column(ForeignKey("products.id"), nullable=True, index=True)
+    sku_id: Mapped[str | None] = mapped_column(ForeignKey("product_skus.id"), nullable=True, index=True)
+    product_category_id: Mapped[str | None] = mapped_column(
+        ForeignKey("product_categories.id"), nullable=True, index=True)
+    customer_id: Mapped[str | None] = mapped_column(ForeignKey("customers.id"), nullable=True, index=True)
+    customer_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    sales_channel_id: Mapped[str | None] = mapped_column(ForeignKey("sales_channels.id"), nullable=True, index=True)
+    store_id: Mapped[str | None] = mapped_column(ForeignKey("stores.id"), nullable=True, index=True)
+    min_quantity: Mapped[float | None] = mapped_column(Numeric(14, 4), nullable=True)
+    # [from, to); open at an empty end
+    effective_from: Mapped[date | None] = mapped_column(Date, nullable=True)
+    effective_to: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="active", server_default=text("'active'"))
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
 class SalesChannel(TenantRecord, MetadataJsonbMixin, Base):
     """A sales channel: the KEY external orders arrive under (tmall / jd /
     amazon / a mini-program / the offline network), kept as master data so
@@ -1622,73 +1658,6 @@ class InventoryItemDetail(IdMixin, TenantMixin, CreatedAtMixin, CustomFieldsJson
         return self.item.status if self.item is not None else None
 
 
-class InventorySnapshot(TenantRecord, MetadataJsonbMixin, Base):
-    """Point-in-time historical inventory snapshot (daily or month-end) at
-    product or SKU granularity.
-
-    Separate from live `inventory_items` (which are strictly derived from the
-    append-only `inventory_item_details` ledger) so historical ERP daily and
-    month-end close tables can be imported without full historical movements
-    and without conflating three distinct states:
-      - real zero (`observation_status='observed'`, `quantity_on_hand = 0`)
-      - negative stock (`observation_status='observed'`, `quantity_on_hand < 0`)
-      - missing / uncollected (`observation_status='missing'`, `quantity_on_hand IS NULL`,
-        or absent row)
-
-    Also captures `expected_in` (in-transit / incoming) and `expected_out`
-    (allocated / outgoing) beside `quantity_on_hand` and `available_to_promise`."""
-
-    __tablename__ = "inventory_snapshots"
-    __table_args__ = (
-        Index(
-            "inventory_snapshots_product_uk",
-            "tenant_id", "snapshot_type", "snapshot_date", "facility", "lot_id",
-            text("coalesce(source, '')"), "product_id",
-            unique=True,
-            postgresql_where=text("sku_id IS NULL"),
-            sqlite_where=text("sku_id IS NULL"),
-        ),
-        Index(
-            "inventory_snapshots_sku_uk",
-            "tenant_id", "snapshot_type", "snapshot_date", "facility", "lot_id",
-            text("coalesce(source, '')"), "sku_id",
-            unique=True,
-            postgresql_where=text("sku_id IS NOT NULL"),
-            sqlite_where=text("sku_id IS NOT NULL"),
-        ),
-        Index(
-            "inventory_snapshots_tenant_type_date_idx",
-            "tenant_id", "snapshot_type", "snapshot_date",
-        ),
-    )
-
-    # 'daily' or 'month_end'
-    snapshot_type: Mapped[str] = mapped_column(String(20))
-    snapshot_date: Mapped[date] = mapped_column(Date, index=True)
-    # e.g. '2026-10' for month-end close queries
-    period_key: Mapped[str | None] = mapped_column(String(16), nullable=True, index=True)
-    product_id: Mapped[str] = mapped_column(ForeignKey("products.id"), index=True)
-    # null = product-level snapshot; non-null = SKU-level snapshot
-    sku_id: Mapped[str | None] = mapped_column(ForeignKey("product_skus.id"), nullable=True, index=True)
-    # '' = unspecified / company-wide
-    facility: Mapped[str] = mapped_column(String(100), default="")
-    facility_id: Mapped[str | None] = mapped_column(ForeignKey("facilities.id"), nullable=True, index=True)
-    lot_id: Mapped[str] = mapped_column(String(64), default="")
-    # 'observed' (quantity_on_hand NOT NULL) or 'missing' (quantity_on_hand IS NULL)
-    observation_status: Mapped[str] = mapped_column(String(20), default="observed")
-    quantity_on_hand: Mapped[float | None] = mapped_column(Numeric(14, 4), nullable=True)
-    available_to_promise: Mapped[float | None] = mapped_column(Numeric(14, 4), nullable=True)
-    expected_in: Mapped[float | None] = mapped_column(Numeric(14, 4), nullable=True)
-    expected_out: Mapped[float | None] = mapped_column(Numeric(14, 4), nullable=True)
-    unit_cost: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
-    stock_value: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
-    currency: Mapped[str] = mapped_column(String(3), default="CNY")
-    source: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
-
-    product: Mapped[Product] = relationship()
-    sku: Mapped[ProductSku | None] = relationship()
 
 
 class Picklist(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base):
@@ -3514,6 +3483,9 @@ class SalesQuotationItem(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, 
     lead_time: Mapped[str | None] = mapped_column(String(100), nullable=True)
     attachment_id: Mapped[str | None] = mapped_column(ForeignKey("attachments.id"), nullable=True, index=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # the price rule this line's price came from, when it did; checked to have
+    # applied on the document's day — the price itself is the agent's
+    price_rule_id: Mapped[str | None] = mapped_column(ForeignKey("price_rules.id"), nullable=True, index=True)
 
     quotation: Mapped[SalesQuotation] = relationship(back_populates="items")
     product: Mapped[Product | None] = relationship()
@@ -3813,6 +3785,8 @@ class SalesOrderItem(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base
     promised_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     attachment_id: Mapped[str | None] = mapped_column(ForeignKey("attachments.id"), nullable=True, index=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # the price rule this line's price came from (see SalesQuotationItem)
+    price_rule_id: Mapped[str | None] = mapped_column(ForeignKey("price_rules.id"), nullable=True, index=True)
 
     order: Mapped[SalesOrder] = relationship(back_populates="items")
     product: Mapped[Product | None] = relationship()

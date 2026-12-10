@@ -65,6 +65,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import delete, event, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from fastapi import HTTPException
 
@@ -202,7 +203,15 @@ class IdempotencyMiddleware:
         # for 24 hours — a database write anyone could make without an
         # account (review 2026-11-12, finding 4). The replay below is served
         # on this same check, made moments earlier.
-        if self._regate(credential) is not None:
+        # The check and the claim are blocking database work done before the
+        # request runs — the claim also purges expired keys now and then — so
+        # they run on a worker thread rather than stall every other request
+        # on the event loop (review 2026-11-12, finding 7). Storing the answer
+        # below stays in place: it is one row, it must be committed before
+        # the first byte leaves, and on a thread its commit can interleave
+        # with the request's own session closing — a race seen under the test
+        # suite's single shared SQLite connection.
+        if await run_in_threadpool(self._regate, credential) is not None:
             await self.app(scope, receive, send)
             return
 
@@ -212,7 +221,8 @@ class IdempotencyMiddleware:
             scope["method"].encode(), scope["path"].encode(), scope.get("query_string", b""), body,
         ])).hexdigest()
 
-        verdict = self._claim_in_session(scope_hash, key, fingerprint, scope["method"], scope["path"])
+        verdict = await run_in_threadpool(self._claim_in_session, scope_hash, key, fingerprint, scope["method"],
+                                          scope["path"])
         if verdict[0] == "replay":
             record = verdict[1]
             stored = json.loads(record.response_headers or "[]")

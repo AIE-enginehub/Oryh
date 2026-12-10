@@ -248,7 +248,7 @@ def test_a_raise_does_not_close_someone_s_commission_arrangement(client: TestCli
     assert bumped["superseded"]["id"] == commission["id"]
     assert bumped["superseded"]["effective_thru"] == "2026-06-30"
     current_salary = client.get(
-        f"/api/v1/pay-histories?component=base_salary&in_force_on=2026-08-01", headers=HEADERS
+        "/api/v1/pay-histories?component=base_salary&in_force_on=2026-08-01", headers=HEADERS
     ).json()["data"]
     assert [row["amount"] for row in current_salary] == [15000.0]
 

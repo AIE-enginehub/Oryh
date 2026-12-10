@@ -48,7 +48,7 @@ def shop():
 
 
 def test_f28_a_lines_amount_follows_the_price(shop) -> None:
-    client, admin = shop["client"], shop["admin"]
+    client = shop["client"]
     rep = shop["person"]("rep", ["crm.own", "quotation.submit_own"])
     q = client.post("/api/v1/sales-quotations", headers=rep["key"], json={
         "employee_id": rep["employee_id"], "title": "q", "customer_name_snapshot": "c",

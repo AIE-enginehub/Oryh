@@ -153,3 +153,98 @@ def test_a_statement_with_orders_states_them_and_agrees_with_aging(shop) -> None
     s["ok"](s["call"]("POST", f"customer-statements/{stated['id']}/send", {"sent_via": "WhatsApp to the member"}), 200)
     new = s["ok"](s["call"]("POST", f"customer-statements/{stated['id']}/supersede", {}))
     assert (new["includes_orders"], new["closing_balance"]) == (True, 530.0)
+
+
+def test_an_order_counts_until_its_invoice_does_and_then_through_it(shop) -> None:
+    """FIN-01 (review 2026-12-08): a later invoice must not hide the order on
+    the days before it. The 400 order of June 2 is invoiced June 3."""
+    s = shop
+
+    def net(day: str) -> float:
+        return _aging(s, orders="true", as_of=day)["currencies"][0]["totals"]["net"]
+
+    assert net("2026-06-01") == 300.0
+    assert net("2026-06-02") == 700.0          # the order is its own claim until the invoice counts
+    june3 = _aging(s, orders="true", as_of="2026-06-03")
+    documents = {(d["type"], d["billed"]) for d in june3["currencies"][0]["parties"][0]["documents"]}
+    assert ("invoice", 400.0) in documents and ("sales_order", 400.0) not in documents
+    assert june3["currencies"][0]["totals"]["net"] == 700.0    # replaced, neither gone nor doubled
+
+    # a statement starting on the handover day opens at aging's June 2 and shows the handover
+    stated = s["ok"](s["call"]("POST", "customer-statements", {
+        "customer_id": s["member"], "currency": "HKD", "period_start": "2026-06-03",
+        "period_end": "2026-06-30", "include_orders": True}))
+    assert (stated["opening_balance"], stated["closing_balance"]) == (700.0, 470.0)
+    lines = [(i["occurred_on"], i["entity_type"], i["charge"], i["credit"]) for i in stated["items"]]
+    assert ("2026-06-03", "invoice", 400.0, 0.0) in lines
+    assert ("2026-06-03", "order_invoiced", 0.0, 400.0) in lines
+
+    # a draft invoice hands nothing over
+    later = s["order"](200, "2026-06-15")
+    clerk = s["ok"](s["call"]("POST", "employees", {"name": "Second clerk"}))["id"]
+    s["ok"](s["call"]("POST", "invoices", {
+        "direction": "sales", "employee_id": clerk, "customer_id": s["member"], "sales_order_id": later["id"],
+        "title": "not issued yet", "invoice_date": "2026-06-16", "status": "draft", "currency": "HKD",
+        "total_amount": 200}))
+    assert net("2026-06-30") == 670.0
+
+
+def test_a_renamed_return_approval_counts_by_its_role_and_never_wider(shop) -> None:
+    """FIN-05 (review 2026-12-08): a return machine that renames `approved`
+    must say where the role went; pending and rejected returns never count."""
+    s = shop
+    machine = {
+        "initial": "draft",
+        "states": ["draft", "submitted", "accepted", "rejected", "refunded", "cancelled"],
+        "transitions": {"draft": ["submitted", "cancelled"], "submitted": ["accepted", "rejected", "cancelled"],
+                        "accepted": ["refunded", "cancelled"], "rejected": [], "refunded": [], "cancelled": []},
+        "editable_states": ["draft"],
+    }
+    existing = s["ok"](s["call"]("GET", "object-type-definitions", entity_kind="builtin",
+                                 object_type="sales_return"), 200)
+
+    def save(state_machine: dict):
+        if existing:
+            return s["call"]("PATCH", f"object-type-definitions/{existing[0]['id']}",
+                             {"state_machine": state_machine})
+        return s["call"]("POST", "object-type-definitions", {
+            "entity_kind": "builtin", "object_type": "sales_return", "json_schema": {},
+            "state_machine": state_machine})
+
+    refused = save(machine)
+    assert refused.status_code == 422 and "'approved' role" in refused.text
+    assert save({**machine, "roles": {"approved": "accepted"}}).status_code in (200, 201)
+
+    before = _aging(s, orders="true")["currencies"][0]["totals"]["net"]
+    s["order"](30, "2026-06-20", status="submitted", kind="return")
+    s["order"](20, "2026-06-20", status="rejected", kind="return")
+    assert _aging(s, orders="true")["currencies"][0]["totals"]["net"] == before
+    s["order"](10, "2026-06-20", status="accepted", kind="return")
+    assert _aging(s, orders="true")["currencies"][0]["totals"]["net"] == before - 10
+
+
+def test_an_invoice_billing_money_already_paid_on_its_order_is_reported(shop) -> None:
+    """Left over from the 2026-12-08 review: an order paid 100 directly and
+    then invoiced for its whole 500 bills 100 twice. Aging reports the
+    overlap whether or not orders are counted, and changes no figure."""
+    s = shop
+    clerk = s["ok"](s["call"]("POST", "employees", {"name": "Billing clerk"}))["id"]
+    deposit = s["order"](500, "2026-06-14")
+    s["apply"](s["payment"]("inbound", 100, "2026-06-14", customer_id=s["member"])["id"], deposit["id"], 100)
+    invoice = s["ok"](s["call"]("POST", "invoices", {
+        "direction": "sales", "employee_id": clerk, "customer_id": s["member"], "sales_order_id": deposit["id"],
+        "title": "the whole order", "invoice_date": "2026-06-15", "due_date": "2026-07-15", "status": "issued",
+        "currency": "HKD", "total_amount": 500}))
+
+    for orders in ("false", "true"):
+        read = _aging(s, orders=orders)
+        [overlap] = read["order_overlaps"]
+        assert (overlap["order_id"], overlap["order_total"], overlap["settled_directly"], overlap["invoiced"],
+                overlap["overlap"]) == (deposit["id"], 500.0, 100.0, 500.0, 100.0)
+        assert overlap["invoices"] == [{"id": invoice["id"], "number": invoice["invoice_no"]}]
+        documents = read["currencies"][0]["parties"][0]["documents"]
+        billed = next(d for d in documents if d["id"] == invoice["id"])
+        assert (billed["outstanding"], billed["order_overlap"]["overlap"]) == (500.0, 100.0)
+
+    # the fixture's order invoiced for exactly what it was is not an overlap; before the invoice, nothing
+    assert _aging(s, as_of="2026-06-14")["order_overlaps"] == []

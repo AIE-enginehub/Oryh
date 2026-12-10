@@ -22,6 +22,7 @@ dependencies = [
 dev = [
   "httpx>=0.28.1,<1.0.0",
   "pytest>=8.4.1,<9.0.0",
+  "ruff>=0.14.0,<0.15.0",
 ]
 
 [build-system]
@@ -40,3 +41,27 @@ testpaths = ["tests", "workbuddy/tests"]
 # from an installed package. test_frontend_contract.py exports the console
 # contract through the same code the developer runs, rather than restating it.
 pythonpath = ["."]
+
+[tool.ruff]
+# The lint stage of scripts/run_docker_e2e.sh. It starts with the rules that
+# catch real defects — pyflakes (undefined and unused names, redefinitions)
+# and syntax errors — and widens one rule at a time, each landing with its
+# fixes (review 2026-11-12, finding 8). WorkBuddy is out of scope.
+target-version = "py313"
+extend-exclude = [
+  "workbuddy", "frontend", "site", "test-results",
+  # per-skill copies are `{{include:_common/scripts/...}}` templates, not
+  # Python; the real code in skills/_common/scripts is linted
+  "skills/[!_]*/scripts/oryh_request.py",
+  "skills/[!_]*/scripts/upload_attachment.py",
+  "skills/[!_]*/scripts/bulk_import.py",
+  # the operations tree is the environments' own, and out of this check
+  "ops",
+]
+
+[tool.ruff.lint]
+select = ["F", "E9"]
+
+[tool.ruff.lint.per-file-ignores]
+# a shipped migration is a historical record: it is not edited to tidy it
+"alembic/versions/*" = ["F841"]

@@ -37,7 +37,6 @@ from app.api.common import (
     commit_or_code_conflict,
     named_read,
     reads_with_employee_names,
-    with_employee_name,
     ListFilters,
     list_filters,
     ORDER_BY_DOC,

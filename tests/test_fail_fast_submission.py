@@ -18,7 +18,6 @@ _ZH_TEXT = _load_locale_json((_LocalePath(__file__).resolve().parent / 'locales/
 
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app.services.provisioning import PRODUCT_SKILLS_DIR
 from conftest import make_client, provision_tenant

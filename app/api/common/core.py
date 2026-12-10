@@ -186,7 +186,7 @@ def list_filters(model, *, ranges: tuple[str, ...] = (), equals: tuple[str, ...]
     yields a parameter of its own name. The dependency's signature is built
     here so OpenAPI documents every parameter by name — the contract the
     skills are generated from — and list_rows applies what arrived."""
-    from sqlalchemy import Date as SaDate, DateTime as SaDateTime
+    from sqlalchemy import Date as SaDate
 
     params: list[inspect.Parameter] = []
     bound: list[tuple[str, str, object]] = []  # (param, kind, column)

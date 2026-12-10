@@ -111,7 +111,7 @@ def test_hours_are_counted_per_task_and_roll_up(project) -> None:
     foreign = p["task"]("Packing", project_id=p["other"])
     employee = p["ok"](p["call"]("POST", "employees", {"name": "Fitter"}))["id"]
 
-    def timesheet(week: tuple[str, str], entries: list[dict], submit: bool = True) -> None:
+    def timesheet(week: tuple[str, str], entries: list[dict], submit: bool = True, decide: str | None = "approved"):
         header = p["ok"](p["call"]("POST", "timesheet-headers", {"employee_id": employee, "period_start": week[0],
                                                                 "period_end": week[1]}))["id"]
         for entry in entries:
@@ -119,6 +119,8 @@ def test_hours_are_counted_per_task_and_roll_up(project) -> None:
                                                             "work_date": week[0], **entry}))
         if submit:
             p["ok"](p["call"]("POST", f"timesheet-headers/{header}/submit", {}), 200)
+            if decide:
+                p["ok"](p["call"]("PATCH", f"timesheet-headers/{header}", {"status": decide}), 200)
 
     wrong = p["call"]("POST", "timesheet-headers", {"employee_id": employee, "period_start": "2026-03-09",
                                                     "period_end": "2026-03-15"})
@@ -131,12 +133,20 @@ def test_hours_are_counted_per_task_and_roll_up(project) -> None:
                                              {"hours": 2, "project_id": p["site"]}])
     timesheet(("2026-03-16", "2026-03-22"), [{"hours": 5, "project_id": p["site"], "task_id": racking["id"]}],
               submit=False)
+    # submitted and not yet decided: pending, beside the recorded hours
+    timesheet(("2026-03-23", "2026-03-29"), [{"hours": 3, "project_id": p["site"], "task_id": racking["id"]}],
+              decide=None)
+    # rejected: neither recorded nor pending
+    timesheet(("2026-03-30", "2026-04-05"), [{"hours": 4, "project_id": p["site"], "task_id": racking["id"]}],
+              decide="rejected")
     figures = p["ok"](p["call"]("GET", f"projects/{p['site']}/execution", as_of="2026-03-31"), 200)
     rows = {row["name"]: row for row in figures["tasks"]}
-    assert (rows["Racking"]["planned_hours"], rows["Racking"]["recorded_hours"]) == (40.0, 8.0), "a draft is not counted"
-    assert (rows["Fit-out"]["summary"], rows["Fit-out"]["planned_hours"], rows["Fit-out"]["recorded_hours"]) == \
-        (True, 50.0, 8.0)
-    assert figures["hours"] == {"planned": 50.0, "recorded": 10.0, "recorded_on_no_task": 2.0}
+    assert (rows["Racking"]["planned_hours"], rows["Racking"]["recorded_hours"], rows["Racking"]["pending_hours"]) == \
+        (40.0, 8.0, 3.0), "approved is recorded, submitted is pending, a draft and a rejection are neither"
+    assert (rows["Fit-out"]["summary"], rows["Fit-out"]["planned_hours"], rows["Fit-out"]["recorded_hours"],
+            rows["Fit-out"]["pending_hours"]) == (True, 50.0, 8.0, 3.0)
+    assert figures["hours"] == {"planned": 50.0, "recorded": 10.0, "recorded_on_no_task": 2.0,
+                                "pending": 3.0, "pending_on_no_task": 0.0}
 
 
 def test_a_milestone_is_reached_with_a_confirmer_and_stays_put_once_billed(project) -> None:

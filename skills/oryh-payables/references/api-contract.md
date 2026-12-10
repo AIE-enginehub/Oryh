@@ -1888,6 +1888,7 @@ Body:
   | `vendor_id` | string | optional |  |
 | `dry_run` | boolean | optional |  |
 | `on_error` | `abort` | `skip` | optional |  |
+| `on_existing` | `update` | `skip` | optional |  |
 | `on_missing_reference` | `error` | `snapshot` | optional |  |
 
 ## POST /payments/{payment_id}/apply

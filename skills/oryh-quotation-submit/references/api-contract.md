@@ -307,6 +307,21 @@ Get Opportunity Detail
 |---|---|---|---|---|
 | `opportunity_id` | path | string | yes |  |
 
+## GET /price-candidates
+
+Get Price Candidates
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `product_id` | query | string | yes |  |
+| `sku_id` | query | string | no |  |
+| `quantity` | query | number | no | the line's quantity; a return's is negative |
+| `customer_id` | query | string | no |  |
+| `sales_channel_id` | query | string | no |  |
+| `store_id` | query | string | no | brings its sales channel when none is given |
+| `currency` | query | string (≤3 chars) | no |  |
+| `on` | query | date | no | default: today |
+
 ## GET /product-skus
 
 List Product Skus
@@ -698,6 +713,7 @@ Body:
 | `line_no` | integer (≥1.0) | optional |  |
 | `list_price_snapshot` | number (≥0.0, ≤9999999.99) | optional |  |
 | `notes` | string (≤2000 chars) | optional |  |
+| `price_rule_id` | string | optional |  |
 | `product_id` | string | optional |  |
 | `product_name_snapshot` | string (≤200 chars) | optional |  |
 | `quantity` | number (≤9999999.99) | optional |  |
@@ -1198,6 +1214,7 @@ Body:
 | `line_no` | integer (≥1.0) | optional |  |
 | `list_price_snapshot` | number (≥0.0, ≤9999999.99) | optional |  |
 | `notes` | string (≤2000 chars) | optional |  |
+| `price_rule_id` | string | optional |  |
 | `product_id` | string | optional |  |
 | `product_name_snapshot` | string (≤200 chars) | optional |  |
 | `sku_id` | string | optional |  |
@@ -1246,6 +1263,7 @@ Body:
   | `line_no` | integer (≥1.0) | optional |  |
   | `list_price_snapshot` | number (≥0.0, ≤9999999.99) | optional |  |
   | `notes` | string (≤2000 chars) | optional |  |
+  | `price_rule_id` | string | optional |  |
   | `product_id` | string | optional |  |
   | `product_name_snapshot` | string (≤200 chars) | optional |  |
   | `quantity` | number (≤9999999.99) | optional |  |
@@ -1399,6 +1417,7 @@ Body:
   | `line_no` | integer (≥1.0) | optional |  |
   | `list_price_snapshot` | number (≥0.0, ≤9999999.99) | optional |  |
   | `notes` | string (≤2000 chars) | optional |  |
+  | `price_rule_id` | string | optional |  |
   | `product_id` | string | optional |  |
   | `product_name_snapshot` | string (≤200 chars) | optional |  |
   | `quantity` | number (≤9999999.99) | optional |  |

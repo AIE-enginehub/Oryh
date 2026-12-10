@@ -180,8 +180,10 @@ fact), `status`, `sent_*`, `answered_*`, `answer`, `supersedes_id`,
 `superseded_by_id`.
 
 Each item: `line_no`, `occurred_on`, `entity_type` (`invoice`, `payment`,
-`payment_application`, `invoice_offset`, and `sales_order` on a statement
-that includes orders: a charge, or a credit for a return), `entity_id`, `reference`,
+`payment_application`, `invoice_offset`, and on a statement that includes
+orders `sales_order` — a charge, or a credit for a return — and
+`order_invoiced`: on the day an invoice naming an order is issued, a credit of
+what was still open on the order, as the invoice takes it over), `entity_id`, `reference`,
 `description`, `due_date`, `charge` or `credit` (one positive), and
 `balance_after`. A settlement between two documents on the statement moves
 nothing and is not a line; one carrying money across currencies, into a

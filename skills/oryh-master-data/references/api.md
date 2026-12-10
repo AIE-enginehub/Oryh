@@ -347,6 +347,48 @@ PATCH  /customer-products/{customer_product_id}   → agreed_price/code/name/MOQ
 DELETE /customer-products/{customer_product_id}   → archive; the agreement lapses, the pair stays claimed
 ```
 
+```text
+GET    /price-rules?product_id=&product_category_id=&customer_id=&store_id=&rule_type=&status=&on=
+POST   /price-rules                 → {name, rule_type: fixed_price|percent_off|amount_off, value, currency?,
+                                       base_price_type?, product_id?|sku_id?|product_category_id?, customer_id?,
+                                       customer_type?, sales_channel_id?, store_id?, min_quantity?,
+                                       effective_from?, effective_to?, note?}
+PATCH  /price-rules/{rule_id}       → name/note/effective_to/status only; any term → 409 (archive and rewrite)
+DELETE /price-rules/{rule_id}       → archive
+GET    /price-rules/{rule_id}/usage → lines that named it; totals for counted orders and returns
+GET    /price-candidates?product_id=&sku_id=&quantity=&customer_id=&sales_channel_id=&store_id=&currency=&on=
+```
+
+A rule: `fixed_price` needs `currency` and no base; `percent_off` (0–100]
+and `amount_off` need `base_price_type` (a `product_price_type`), and
+`amount_off` a `currency`; a `percent_off` without one applies in any
+currency. It names goods (product, SKU or category, which takes the shelves
+under it). `effective_to` is exclusive. 422s say which term is wrong.
+
+`/price-candidates` lists, grouped by `source`: the customer's
+`customer_agreement` (with `meets_quantity` against its minimum), each
+`price_book` entry (the SKU's beside the product's; never `cost`,
+`competitive`, `minimum` or `maximum`), and each matching `price_rule` with
+its `base` and the `price` it works out to (null without a base entry),
+`meets_quantity` (false for a break not reached) and `scoped_by`. Each
+carries `price` (rounded half-up to cents, for reading), `exact_price` (as
+computed, unrounded) and `below_minimum` / `above_maximum`, which compare the
+exact figure with the bound's `exact_price`: 49.995 is below a floor of 50
+though it reads 50.00. Whether the rounded price you quote still breaches is
+the workspace's rounding policy. `bounds` gives the floor and ceiling per
+currency. A store brings its sales channel. Nothing is chosen.
+
+A quotation or order line may carry `price_rule_id`: the rule its price
+came from. It is refused (422, with the reasons) unless the rule applied to
+that line on its document's day (scope through the document's customer and
+store, window, quantity break, currency) and, when newly named, is active.
+A header change that would leave a named rule not applying is a 409 naming
+the lines. `/usage` gives each line's `under_list`
+((list_price_snapshot − unit_price) × quantity) and totals per currency for
+orders from confirmation and returns from approval, signed; quotations are
+listed, not totalled. Moving `effective_to` to or before a day a line used
+the rule is a 409.
+
 `POST /product-prices` may carry `sku_id` to price one variant; the SKU must
 belong to the product (400 otherwise). Bulk rows write product-level prices
 only.

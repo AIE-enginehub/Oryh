@@ -22,7 +22,6 @@ _ZH_TEXT = _load_locale_json((_LocalePath(__file__).resolve().parent / 'locales/
 
 import pytest
 
-from app.services.emails import outbox
 
 from conftest import make_client, provision_tenant
 

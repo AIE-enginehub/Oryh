@@ -212,6 +212,7 @@ def test_browser_logout_requires_csrf_revokes_session_and_clears_cookies(client:
         "/api/v1/auth/browser/logout",
         headers={"X-CSRF-Token": csrf_token},
     )
+    assert response.status_code == 204, response.text
     assert client.cookies.get("oryh_session") is None
     assert client.cookies.get("oryh_csrf") is None
     assert client.get(

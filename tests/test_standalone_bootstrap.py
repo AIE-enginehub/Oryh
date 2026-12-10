@@ -18,11 +18,10 @@ from pathlib import Path as _LocalePath
 _ZH_TEXT = _load_locale_json((_LocalePath(__file__).resolve().parent / 'locales/zh-CN/test_standalone_bootstrap.json').read_text(encoding="utf-8"))
 
 
-from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.core.config import settings
-from app.models import ApiKey, Role, Tenant, TenantSkill, TypeOption, User
+from app.models import Role, Tenant, TenantSkill, TypeOption
 
 import sys
 from pathlib import Path

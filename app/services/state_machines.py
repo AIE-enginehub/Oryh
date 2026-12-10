@@ -496,6 +496,16 @@ STATE_ROLES["invoice"] = ("submitted", "issued")
 # a quotation on that branch of the machine, and no other finished one
 STATE_ROLES["sales_quotation"] = ("submitted", "superseded", "sent", "accepted")
 STATE_ROLES["payment"] = ("submitted", "paid")
+# where money starts to count (counted_states): read by aging, statements,
+# budgets and contract execution. A machine that renames one of these maps
+# it, or the reads refuse — they never guess wider (FIN-05)
+STATE_ROLES["expense_claim"] = ("submitted", "approved")
+STATE_ROLES["purchase_request"] = ("submitted", "approved")
+STATE_ROLES["sales_return"] = ("submitted", "approved")
+STATE_ROLES["purchase_order"] = ("submitted", "confirmed")
+# a timesheet's hours are recorded from approval on; before that they are
+# pending, and a rejected sheet's never count
+STATE_ROLES["timesheet_header"] = ("submitted", "approved")
 # the server writes `confirmed` when no human node stands between submit and
 # fulfilment, and `cancelled` when a replacement order supersedes one — both
 # were resolved by role at runtime without being listed here, so a rename
@@ -686,10 +696,16 @@ def counted_states(db: Session, tenant_id: str, object_type: str) -> frozenset[s
         return states_reached_from(machine, state_for_role(machine, "sales_order", "confirmed"))
     # a customer return is owed back from its approval on (plan
     # statements-and-aging §11); before that it is only asked for
+    # by role, so a renamed approval state is followed through the machine's
+    # `roles` map. A machine that neither keeps the name nor maps it is
+    # refused with the fix: falling back to "every state past the first"
+    # would count rejected and pending documents as having happened (FIN-05)
     named = {"purchase_order": "confirmed", "expense_claim": "approved", "purchase_request": "approved",
-             "sales_return": "approved"}
-    anchor = named.get(object_type)
-    return states_reached_from(machine, anchor if anchor in machine.get("states", ()) else None)
+             "sales_return": "approved", "timesheet_header": "approved"}
+    role = named.get(object_type)
+    if role is not None:
+        return states_reached_from(machine, state_for_role(machine, object_type, role))
+    return states_reached_from(machine, None)
 
 
 def get_definition(

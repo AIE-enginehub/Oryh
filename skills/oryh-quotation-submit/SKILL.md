@@ -113,6 +113,19 @@ Everything else comes from conversation: who the customer is, what to quote, at 
      benefits only as that policy permits — the price book is the rule, the agreement is that customer's
      exception; quote something else only by saying so out loud. Their
      `customer_product_code` is what THEIR paperwork calls the product.
+   - **Every price that applies, in one read** (second wave, once product and
+     customer are matched): `GET /price-candidates?product_id=&sku_id=&quantity=&customer_id=&currency=`
+     lists the agreement, the price book and each matching price rule
+     (promotions, quantity breaks, customer-type prices) with what each works
+     out to. It chooses nothing. Choose by the workspace's pricing policy
+     (`GET /business-rules?kind=policy&category=pricing&in_force_on=<today>`);
+     with none, start from the agreement as above, and say in the read-back
+     which candidate you used and which others applied. When the price you
+     quote came from a `price_rule` candidate, put its `price_rule_id` on the
+     line; the server refuses it only if the rule did not apply. A candidate
+     `below_minimum` is a floor the approval flow judges, never one you
+     quietly cross; a break with `meets_quantity: false` is worth telling the
+     customer about.
    - SKUs need a product id, so they are the only second wave: for matched
      products with `has_skus: true`, `GET /product-skus?product_id=&status=active`,
      all of them together (same granularity rules as purchasing).

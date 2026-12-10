@@ -199,7 +199,6 @@ def test_raising_it_takes_the_capability(client: TestClient) -> None:
     keeps receivables and payables apart scopes this the same way, and an AR clerk holding
     only `:sales` has no business filing a payable to an employee.
     """
-    from app.services.emails import outbox
     from conftest import provision_tenant as bootstrap
 
     data = bootstrap(client, company_name="Gate Co", email="admin@gate-co.example")

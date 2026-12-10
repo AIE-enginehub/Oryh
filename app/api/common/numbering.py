@@ -55,7 +55,6 @@ from app.services.state_machines import (
 )
 from dataclasses import (
     dataclass,
-    field,
 )
 from sqlalchemy import (
     text,
@@ -253,6 +252,7 @@ def _run_document_import(*, db: Session, actor: Actor, family: str, payload) -> 
         rows=payload.rows,
         machine_states=set(machine.get("states", ())),
         initial_state=machine["initial"],
+        on_existing=getattr(payload, "on_existing", "update"),
         dry_run=payload.dry_run,
         on_error=payload.on_error,
         on_missing_reference=payload.on_missing_reference,
