@@ -48,6 +48,27 @@ style guide:
   workflow definition or a skill, not in a server-side rule. A pull request
   that teaches the API a company's policy will get this paragraph back.
 
+## Publishing container images
+
+Publish a stable GitHub release on the tested commit using a calendar tag
+(`vYYYY.M.D` or `vYYYY.M.D.N`). A branch push or prerelease does not publish
+images. The workflow builds the API, console and Flow Runner for Linux AMD64
+and ARM64, verifies their GHCR indexes, then mirrors the same digests to
+Docker Hub. Only the latest stable release can move the `latest` tags.
+
+Before the first release, create public Docker Hub repositories named
+`oryh-api`, `oryh-console` and `oryh-flow-runner` under `oryh`. Set the
+`DOCKERHUB_NAMESPACE` Actions variable only to override that namespace.
+Set the repository Actions secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`
+to a publisher with read/write access to those repositories. GHCR uses the
+workflow token. Check public visibility for each new GHCR package.
+
+If Docker Hub credentials are missing or copying fails, the Docker Hub job
+fails explicitly. After correcting access, run **Publish Container Images**
+from `main` with the published tag. This copies the existing GHCR indexes
+without rebuilding them. Verify anonymous pulls from both registries before
+announcing availability. Do not use a new release just to retry a mirror.
+
 ## Running it
 
 See the README. `docker compose up -d --build`, then read the `api` log for

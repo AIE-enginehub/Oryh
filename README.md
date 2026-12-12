@@ -204,11 +204,24 @@ through agents.
 Requires Docker and about 2 GB of RAM. Configuration lives in `.env`; see
 [`.env.example`](.env.example) for what a real deployment sets — at minimum
 `ORYH_BASE_URL` and SMTP, once the deployment is reachable by more than you.
-Pre-built multi-arch (`linux/amd64`, `linux/arm64`) release images are also
-published to `ghcr.io/aie-enginehub/oryh-api` and
-`ghcr.io/aie-enginehub/oryh-console` — set `ORYH_API_IMAGE` and
-`ORYH_CONSOLE_IMAGE` in `.env` and run `docker compose up -d` to skip building
-from source.
+
+To skip local builds, check out the [release](https://github.com/AIE-enginehub/Oryh/releases)
+you want and set these values in `.env`, using the same tag for every service:
+
+```dotenv
+ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
+ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
+ORYH_RUNNER_IMAGE=ghcr.io/aie-enginehub/oryh-flow-runner
+ORYH_API_TAG=v2026.12.12
+ORYH_CONSOLE_TAG=v2026.12.12
+ORYH_RUNNER_TAG=v2026.12.12
+```
+
+Run `docker compose pull` and then `docker compose up -d --no-build --wait`.
+The release workflow targets Linux AMD64 and ARM64. Flow Runner is optional.
+For releases with a successful [Docker Hub mirror job](https://github.com/AIE-enginehub/Oryh/actions/workflows/ghcr.yml),
+replace `ghcr.io/aie-enginehub/` with `docker.io/oryh/` in the image names.
+Both registries use the same image digests. If a mirror is pending, use GHCR.
 
 Upgrade by pulling a newer release and restarting: migrations run on start and
 are idempotent. Back up with `pg_dump` against the `db` service; the database
