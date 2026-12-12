@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "ai.oryh/oryh",
+  "title": "Oryh",
+  "description": "AI-native ERP & CRM for agents: software keeps the ledger, agents run the workflow.",
+  "version": "1.0.0",
+  "websiteUrl": "https://oryh.ai",
+  "repository": {
+    "url": "https://github.com/AIE-enginehub/Oryh",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://oryh.ai/mcp"
+    }
+  ]
+}
