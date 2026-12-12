@@ -3,8 +3,15 @@
   "name": "ai.oryh/oryh",
   "title": "Oryh",
   "description": "AI-native ERP & CRM for agents: software keeps the ledger, agents run the workflow.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "websiteUrl": "https://oryh.ai",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/AIE-enginehub/Oryh/main/docs/assets/oryh-icon.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
   "repository": {
     "url": "https://github.com/AIE-enginehub/Oryh",
     "source": "github"
