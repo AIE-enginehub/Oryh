@@ -1,7 +1,11 @@
 # Oryh — the AI-native ERP/CRM
 
-**Oryh is an ERP/CRM built for AI agents, not adapted to them.** Self-hosted,
-one company per deployment, open source.
+**Software keeps the ledger; agents run the workflow.**
+
+Oryh is an ERP/CRM built for AI agents, not adapted to them. There are no
+data-entry screens: employees speak to the agent they already use, and the
+agent files the timesheet, raises the purchase order, matches the invoice.
+Self-hosted, one company per deployment, open source (Apache-2.0).
 
 [![CI](https://github.com/AIE-enginehub/Oryh/actions/workflows/ci.yml/badge.svg)](https://github.com/AIE-enginehub/Oryh/actions/workflows/ci.yml)
 [![AIE-enginehub/Oryh MCP server](https://glama.ai/mcp/servers/AIE-enginehub/Oryh/badges/score.svg)](https://glama.ai/mcp/servers/AIE-enginehub/Oryh)
@@ -11,11 +15,9 @@ one company per deployment, open source.
 
 An AI-native ERP/CRM means three things here, each of them structural:
 
-- **The agent is the user interface.** There are no data-entry screens.
-  Employees speak to the agent they already use — Claude Code, Codex, Hermes,
-  WorkBuddy and others of that class — and the agent files the timesheet,
-  raises the purchase order, matches the invoice. The console exists to
-  administer the workspace, not to do the work.
+- **The agent is the user interface.** Claude Code, Codex, Hermes, WorkBuddy
+  and others of that class do the work; the console exists to administer the
+  workspace, not to do the work.
 - **The server keeps facts; agents make the decisions.** Oryh stores
   customers and vendors, products and stock, quotations, orders, invoices in
   both directions, payments and settlement, payroll — as durable records with
@@ -33,12 +35,32 @@ general-purpose agents work as they are: Claude Code, Codex, Hermes and others
 of that class. Connect one once, and it works your company's records through
 skills your workspace owns.
 
-**Just want to look?** <https://oryh.ai> (or <https://oryh.cn> in China) runs the
-same product as a hosted service — nothing to install.
+## Try it in five minutes
 
-[![Watch the Oryh demo: Change the Rules. Run the Order. Verify the Shipment.](docs/assets/demo-cover.jpg)](https://youtu.be/xmoYj1fPGxQ)
+**Fastest — hosted, nothing to install.** Sign up at <https://oryh.ai>
+(or <https://oryh.cn> in China — swap the domain in the commands below),
+then connect the agent you already use. Sign-in is OAuth in your browser;
+no API key to copy.
 
-**Video walkthrough — [Change the Rules. Run the Order. Verify the Shipment.](https://youtu.be/xmoYj1fPGxQ):** changing a workspace rule in plain English, running a sales order through an agent, and verifying stock reservation and shipment on the record.
+Claude Code:
+
+```bash
+claude mcp add --transport http oryh https://oryh.ai/mcp
+```
+
+Codex:
+
+```bash
+codex mcp add oryh --url https://oryh.ai/mcp
+codex mcp login oryh
+```
+
+Then ask your agent: *"What needs my attention in Oryh today?"* — or hand it
+real work: a quotation to raise, an expense to file, an order to ship.
+No SDK to install — the tools and your workspace's skills arrive over the
+same connection.
+
+**Prefer your own server?** One company per deployment, demo data included:
 
 ```bash
 git clone https://github.com/AIE-enginehub/Oryh.git
@@ -46,6 +68,10 @@ cd Oryh
 docker compose up -d --build --wait
 docker compose logs api | grep -A6 "standalone workspace created"
 ```
+
+[![Watch the Oryh demo: Change the Rules. Run the Order. Verify the Shipment.](docs/assets/demo-cover.jpg)](https://youtu.be/xmoYj1fPGxQ)
+
+**Video walkthrough — [Change the Rules. Run the Order. Verify the Shipment.](https://youtu.be/xmoYj1fPGxQ):** changing a workspace rule in plain English, running a sales order through an agent, and verifying stock reservation and shipment on the record.
 
 The first build takes a few minutes; migrations then run on start. When
 `docker compose ps` shows four healthy services, open
