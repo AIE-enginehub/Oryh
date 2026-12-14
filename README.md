@@ -11,7 +11,7 @@ Self-hosted, one company per deployment, open source (Apache-2.0).
 [![AIE-enginehub/Oryh MCP server](https://glama.ai/mcp/servers/AIE-enginehub/Oryh/badges/score.svg)](https://glama.ai/mcp/servers/AIE-enginehub/Oryh)
 [![Oryh MCP connector](https://glama.ai/mcp/connectors/ai.oryh/oryh/badges/score.svg)](https://glama.ai/mcp/connectors/ai.oryh/oryh)
 
-[Hosted service](https://oryh.ai) · [Video walkthrough](https://youtu.be/xmoYj1fPGxQ) · [Discord](https://discord.gg/dH38JwJUe) · [X](https://x.com/OryhAI) · [YouTube](https://www.youtube.com/@Oryhai) · [Apache-2.0](LICENSE)
+[Hosted service](https://oryh.ai) · [Documentation](https://docs.oryh.ai/) · [Video walkthrough](https://youtu.be/xmoYj1fPGxQ) · [Discord](https://discord.gg/dH38JwJUe) · [X](https://x.com/OryhAI) · [YouTube](https://www.youtube.com/@Oryhai) · [Apache-2.0](LICENSE)
 
 An AI-native ERP/CRM means three things here, each of them structural:
 
@@ -91,9 +91,9 @@ For an empty workspace, set `ORYH_STANDALONE_SEED_SAMPLE=false` in `.env`
 before the first start. Existing workspaces keep their records when you
 restart or upgrade.
 
-See the [Docker Compose guide](docs/manual/install.md) for the development
+See the [Docker Compose guide](https://docs.oryh.ai/manual/install/) for the development
 workflow, credentials and configuration. To advance approvals automatically,
-follow the [Flow Runner setup](docs/manual/operations.md#run-the-flow-runner).
+follow the [Flow Runner setup](https://docs.oryh.ai/manual/operations/#run-the-flow-runner).
 
 ## Connect your agent
 
@@ -119,9 +119,9 @@ Unzip it where your agent looks for skills:
 
 Then ask the agent to connect — `/oryh-connect` in the runtimes that take slash
 commands, or plain words in the ones that don't. It opens a page in your
-browser; you approve there. See [device flow](docs/device-flow.md) for what the
+browser; you approve there. See [device flow](https://docs.oryh.ai/design/device-flow/) for what the
 approval actually establishes, and [capabilities and
-skills](docs/capabilities-skills-api.md) for how a bundle is scoped to what its
+skills](https://docs.oryh.ai/design/capabilities-skills-api/) for how a bundle is scoped to what its
 principal holds.
 
 Because the bundle carries this deployment's address, a copy downloaded from
@@ -230,20 +230,22 @@ is the whole state.
 The Compose `flow-runner` profile starts the server-side approval agent. Its
 image includes Pi. To advance documents, configure a workspace credential, a
 model provider, an active approval rule and an enabled driver subscription.
-See [Flow Runner setup](docs/manual/operations.md#run-the-flow-runner).
+See [Flow Runner setup](https://docs.oryh.ai/manual/operations/#run-the-flow-runner).
 
 ## Documentation
 
-Design notes for the parts where the modelling is the interesting bit:
+[User manual](https://docs.oryh.ai/manual/) · [Install](https://docs.oryh.ai/manual/install/) · [Connect your agent](https://docs.oryh.ai/manual/connect-agent/) · [Chinese documentation](https://docs.oryh.ai/zh/)
 
-- [Receivables and payables](docs/receivables-payables.md) — invoices,
+### Design notes
+
+- [Receivables and payables](https://docs.oryh.ai/design/receivables-payables/) — invoices,
   payments, and why settlement is never a status
-- [Billing accounts](docs/billing-accounts.md) — one shape for money and points
-- [Customers](docs/customers.md) — retail and B2B on one table, and why not a
+- [Billing accounts](https://docs.oryh.ai/design/billing-accounts/) — one shape for money and points
+- [Customers](https://docs.oryh.ai/design/customers/) — retail and B2B on one table, and why not a
   Party layer
-- [Payroll](docs/payroll.md) · [Business rules](docs/business-rules.md) ·
-  [Device flow](docs/device-flow.md) ·
-  [Capabilities and skills](docs/capabilities-skills-api.md)
+- [Payroll](https://docs.oryh.ai/design/payroll/) · [Business rules](https://docs.oryh.ai/design/business-rules/) ·
+  [Device flow](https://docs.oryh.ai/design/device-flow/) ·
+  [Capabilities and skills](https://docs.oryh.ai/design/capabilities-skills-api/)
 
 The API documents itself at `/redoc`, and `/openapi.json` is the contract the
 console is compiled against.
