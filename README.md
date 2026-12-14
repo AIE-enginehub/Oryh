@@ -1,38 +1,47 @@
 # ORYH — the AI-native ERP/CRM
 
-**ORYH records business facts. Your agent applies the business rules.**
+**Software records business facts. Your agent applies the business rules.**
 
-ORYH is an open-source ERP and CRM for teams that work through AI agents.
-Employees use the agent they already have to take orders, check stock and
-match payments. The browser console lets you manage access and verify what
-happened.
+ORYH is an open-source ERP and CRM you can use through a general-purpose AI
+agent such as Claude Code or Codex. Tell your agent how your company handles
+orders, approvals and payments. The agent reads the relevant records and
+rules, proposes an action and carries it out with your authorization.
+ORYH checks permissions and records each action for review in the console.
 
 [![CI](https://github.com/AIE-enginehub/Oryh/actions/workflows/ci.yml/badge.svg)](https://github.com/AIE-enginehub/Oryh/actions/workflows/ci.yml)
 [![AIE-enginehub/Oryh MCP server](https://glama.ai/mcp/servers/AIE-enginehub/Oryh/badges/score.svg)](https://glama.ai/mcp/servers/AIE-enginehub/Oryh)
 [![ORYH MCP connector](https://glama.ai/mcp/connectors/ai.oryh/oryh/badges/score.svg)](https://glama.ai/mcp/connectors/ai.oryh/oryh)
 
-[Try locally](#try-oryh-locally) · [Hosted service](https://oryh.ai) · [Documentation](https://docs.oryh.ai/) · [Chinese documentation](https://docs.oryh.ai/zh/) · [Video walkthrough](https://youtu.be/xmoYj1fPGxQ) · [Apache-2.0](LICENSE)
+[Try locally](#try-oryh-locally) · [Hosted workspace](#hosted-workspace) · [First transaction](#your-first-transaction) · [Documentation](https://docs.oryh.ai/) · [Chinese documentation](https://docs.oryh.ai/zh/) · [Watch the demo](https://youtu.be/xmoYj1fPGxQ)
 
 ## How a rule changes a shipment
 
-A customer orders **12 units**. The east warehouse has 8 in stock and the
-west warehouse has 10. What should the agent do?
+With one warehouse and enough stock, a customer order can go out in one
+shipment. Now you have two warehouses. A customer orders **12 kits**.
+East has **8** available and West has **10**. Both can ship for this store.
 
-| Business rule | Agent's proposed action |
+| What you tell the agent | What it proposes |
 |---|---|
-| “Ship the whole order from one warehouse.” | Flag the shortage. Neither warehouse can ship all 12. |
-| “Use the east warehouse first, then send the balance from the west.” | Propose shipping 8 from the east and 4 from the west against the same order. |
+| “Use a single warehouse, otherwise ask me.” | Pause and ask. Neither warehouse can fill the order alone. |
+| “Use East first and fill the remainder from West. Ask me if the two cannot cover it.” | Ship 8 from East and 4 from West. West will have 6 left. |
 
-The order still says 12. Your team can publish the second
-[business rule](https://docs.oryh.ai/design/business-rules/) in plain language
-without changing the order schema or deploying new code. ORYH checks the
-agent's permissions and records each authorized action. You can trace both
-shipments back to the original order.
+**The order stays at 12.** With both warehouses configured and the agent
+reading the store's policy, an authorized owner can
+[change the rule in plain language](https://docs.oryh.ai/customization/rules/)
+without a code change or redeployment. The agent uses the published rule
+on its next decision once the rule takes effect.
+
+An authorized operator can then create two shipments against the same
+order. Each warehouse confirms what it actually ships. If only East has
+shipped, you can
+[check the records](https://docs.oryh.ai/concepts/audit/) and see that 4 kits
+are still due.
 
 [![Watch the ORYH demo: Change the Rules. Run the Order. Verify the Shipment.](docs/assets/demo-cover.jpg)](https://youtu.be/xmoYj1fPGxQ)
 
-[Watch the walkthrough](https://youtu.be/xmoYj1fPGxQ) to see an agent apply
-a rule to a sales order, then check the stock reservation and shipment in ORYH.
+[Try the read-only simulation](https://docs.oryh.ai/scenarios/sales/) to compare
+both rules, including what happens if West has only 3 kits. East and West
+are example warehouses. The local trial below uses a separate sample company.
 
 <a name="try-it-in-five-minutes"></a>
 
@@ -40,7 +49,7 @@ a rule to a sales order, then check the stock reservation and shipment in ORYH.
 
 Use Git and Docker with Compose v2 or later. Allow about 2 GB of RAM and
 keep port 8080 free. This trial uses prebuilt images and requires no hosted
-account. Already on oryh.ai? [Connect your hosted workspace](#hosted-workspace).
+account. Already on [oryh.ai](https://oryh.ai)? [Connect your hosted workspace](#hosted-workspace).
 
 A fresh database includes **Northwind Instruments**, a fictional company with
 customers, stock, an open invoice and a project. To start with your own company,
@@ -68,7 +77,8 @@ docker compose logs api | grep -A6 "standalone workspace created"
 
 Open <http://127.0.0.1:8080/>, sign in as `admin@oryh.local` and change
 the password. The [first-boot log](https://docs.oryh.ai/manual/first-boot/)
-also contains a service key. Keep it out of chat and support requests.
+also contains a workspace service key. Keep the log private and use your
+own account to connect your agent.
 
 Use `docker compose stop` to pause the trial and `docker compose start` to
 resume it. Keep the same terminal open or save the exported settings in
@@ -104,10 +114,12 @@ Open the link in your browser. Check that the device name and short code
 match what the agent showed you before approving. Then
 [check the connection](#check-the-connection).
 
-The bootstrap contains no key. In `v2026.12.12`, the personal skills you
-receive **after authorization** can contain a device key. Keep that directory
-private. Deployments that include `scripts/oryh_connect.py` store credentials
-separately. See [device sign-in and migration](https://docs.oryh.ai/design/device-flow/).
+The bootstrap contains no key. In `v2026.12.12`, the **personal bundle**
+you receive after authorization can contain a device key. Protect the whole
+directory. Use `oryh-skill-sync` to refresh installed skills. An administrator
+issuing a replacement bundle in this release invalidates the user's previous
+active keys. See [device authorization](https://docs.oryh.ai/design/device-flow/)
+for differences between versions.
 
 ### Hosted workspace
 
@@ -142,40 +154,62 @@ local skills and hosted MCP.
 > show the customer, currency and balance. If none is visible, say so.
 > Do not create or change any records.
 
-In a fresh **Northwind Instruments** trial, look for *Cascade Q4 Calibration
-Supply* in the console. Compare its customer and balance with the agent's
-answer. If the company is wrong, check which server the client used before
-asking it to write anything.
+If the workspace is wrong, stop and check the server and account. An empty
+workspace may have no invoices.
 
-[Try a draft quotation](https://oryh.ai/try) · [Set up your workspace](https://docs.oryh.ai/manual/workspace/) · [Explore daily tasks](https://docs.oryh.ai/manual/daily-use/)
+### Your first transaction
+
+In a fresh **Northwind Instruments** trial, find the sales invoice titled
+*Cascade Q4 Calibration Supply*. It bills **Cascade Marine Lab** for
+**USD 7,400**. An order has the same title, so check the document type and ID.
+
+Next, preview a quotation in the sample company.
+
+> In Northwind Instruments only, preview a quotation for Cascade Marine Lab
+> titled “Cascade kit trial 01”. Use two units of “Portable Calibration Kit”
+> at the current list price. Show the customer and product IDs, unit price,
+> currency and total. Do not save or send anything.
+
+The sample price is USD 1,250 per kit, for a total of **USD 2,500** before
+adjustments. Follow [Your first transaction](https://docs.oryh.ai/start/first-transaction/)
+to check for duplicates, save a single draft and read it back by ID.
 
 ## What you get
 
-| Area | Records and actions |
+The [v2026.12.12 release](https://github.com/AIE-enginehub/Oryh/releases/tag/v2026.12.12)
+includes [39 skills organized by role](https://docs.oryh.ai/manual/daily-use/).
+Each scenario below includes a prompt and a way to check the result.
+
+| Business scenario | Try asking your agent |
 |---|---|
-| Sales and CRM | Leads, [customers](https://docs.oryh.ai/design/customers/), opportunities, quotations, sales orders and returns |
-| Procurement and inventory | Purchase requests and orders, stock reservations, picking, shipments and stock movements |
-| Finance | [Receivables and payables](https://docs.oryh.ai/design/receivables-payables/), invoices, payments, settlement, [billing accounts](https://docs.oryh.ai/design/billing-accounts/) and the general ledger |
-| People and projects | Timesheets, expenses, leave, [payroll](https://docs.oryh.ai/design/payroll/), milestones, tasks and project costs |
-| Company-specific records | Define a JSON schema and lifecycle for objects such as warranty cards or site surveys. |
+| [Sales and fulfillment](https://docs.oryh.ai/scenarios/sales/) | Which warehouses can fill the remaining order lines? |
+| [Procurement and inventory](https://docs.oryh.ai/scenarios/procurement/) | We ordered 20 probes and received 12. How many are still due? |
+| [Finance and accounting](https://docs.oryh.ai/scenarios/finance/) | Which invoice did this payment settle, and did it reach the general ledger? |
+| [HR and payroll](https://docs.oryh.ai/scenarios/payroll/) | Which pay terms and published standards explain the change in my payslip? |
+| [Projects and budgets](https://docs.oryh.ai/scenarios/projects/) | Which tasks move if installation runs three days late? What happens to the budget? |
+| [CRM and marketing](https://docs.oryh.ai/scenarios/crm/) | Which leads, opportunities and wins came from the trade fair? |
 
 <a name="customising-it-is-a-conversation-not-a-project"></a>
 
 ### How agents work with your records
 
-- **Business rules** describe how your company works. An agent can read the
-  current policy to decide who should approve a quotation or how to allocate
-  an order.
-- **Skills** give an agent instructions for a task. The workspace controls
-  which skills reach each person. A general-purpose agent can use local skills
-  over HTTP or connect through MCP.
-- **Permissions** govern what the agent can read and change. ORYH checks
-  permissions, record state and settlement amounts on the server. The audit
-  trail identifies the caller from its credential. Editing a rule cannot
-  grant extra access.
+1. **Read the facts.** The agent checks the records it can see and looks up
+   the published rule for the business date and scope.
+2. **Propose a decision.** Ask for source IDs, the rule version and a brief explanation.
+   Review the proposed changes before confirming an interactive write.
+3. **Verify the result.** ORYH checks the caller's permissions, allowed
+   state transitions and data constraints. Read the saved records back by ID.
 
-See [capabilities and skills](https://docs.oryh.ai/design/capabilities-skills-api/)
-and the [administration guide](https://docs.oryh.ai/manual/administration/).
+A skill describes how to do a job. Receiving a skill doesn't grant permission
+to perform every step. For example, a payroll specialist may maintain pay
+terms while another person authorizes the payment.
+
+### Customize a workflow
+
+- [Change a business rule](https://docs.oryh.ai/customization/rules/) to give one warehouse priority. Test shortages and partially fulfilled orders before publishing.
+- [Customize a skill](https://docs.oryh.ai/customization/skills/) to show only titles, due dates and status in the morning briefing. Refresh installed skills after editing.
+- [Define an object type](https://docs.oryh.ai/customization/objects/) for a site survey, with required fields and allowed transitions.
+- [Automate approval routing](https://docs.oryh.ai/customization/approvals/) so discounts above 10% go to the sales manager for a decision.
 
 <a name="what-this-is-not"></a>
 
@@ -214,26 +248,35 @@ succeeded for your tag, you can replace `ghcr.io/aie-enginehub/` with
 
 </details>
 
-**Automated approval routing is optional.** The four core services let you
-record decisions directly. For unattended routing, the `flow-runner`
-profile adds a fifth service. Configure a workspace service credential,
-a model provider, a published approval rule, a driver skill for that
-document type and an enabled subscription. The
+**Automated approval routing is optional.** An approver uses `oryh-approve`
+to record a decision. For unattended routing, the `flow-runner` profile
+adds a fifth service. The public release includes rule templates. Supply
+a driver skill for the document type, a published approval flow, an enabled
+subscription, a workspace service credential and a model provider. The
 [Flow Runner guide](https://docs.oryh.ai/manual/operations/#run-the-flow-runner)
 shows how to verify that a document actually advances.
 
 ## Documentation
 
-[User manual](https://docs.oryh.ai/manual/) · [Install](https://docs.oryh.ai/manual/install/) · [Connect your agent](https://docs.oryh.ai/manual/connect-agent/) · [Operations](https://docs.oryh.ai/manual/operations/) · [Chinese documentation](https://docs.oryh.ai/zh/)
+Read the guides in [English](https://docs.oryh.ai/) or [Simplified Chinese](https://docs.oryh.ai/zh/).
+
+| Section | Start here |
+|---|---|
+| Getting started | [What is ORYH?](https://docs.oryh.ai/manual/) · [Install](https://docs.oryh.ai/manual/install/) · [First boot](https://docs.oryh.ai/manual/first-boot/) · [Connect an agent](https://docs.oryh.ai/manual/connect-agent/) · [First transaction](https://docs.oryh.ai/start/first-transaction/) |
+| Core concepts | [Business facts](https://docs.oryh.ai/concepts/facts/) · [Agent decisions](https://docs.oryh.ai/concepts/agents/) · [Business rules](https://docs.oryh.ai/concepts/rules/) · [Skills and permissions](https://docs.oryh.ai/concepts/skills/) · [Audit](https://docs.oryh.ai/concepts/audit/) |
+| Business scenarios | [Six worked examples](#what-you-get) · [Daily use by role](https://docs.oryh.ai/manual/daily-use/) |
+| Customization | [Four tutorials](#customize-a-workflow) · [Change a shipping rule](https://docs.oryh.ai/customization/rules/) |
+| Administration | [Workspace setup](https://docs.oryh.ai/manual/workspace/) · [Users and permissions](https://docs.oryh.ai/manual/administration/) · [Security and credentials](https://docs.oryh.ai/admin/security/) · [Operations](https://docs.oryh.ai/manual/operations/) |
+| Technical reference | [Architecture](https://docs.oryh.ai/reference/architecture/) · [REST API](https://docs.oryh.ai/reference/rest/) · [MCP](https://docs.oryh.ai/reference/mcp/) · [Design notes](#design-notes) |
+| Articles | [All articles](https://docs.oryh.ai/writing/) · [Ontology essays](https://docs.oryh.ai/writing/#ontology-essays) · [FDE essays](https://docs.oryh.ai/writing/#fde-essays) |
+
+On a running instance, open `/redoc` for the API reference or `/openapi.json`
+for the contract used by the console.
 
 ### Design notes
 
-- [Business rules](https://docs.oryh.ai/design/business-rules/) and [capabilities and skills](https://docs.oryh.ai/design/capabilities-skills-api/)
-- [Device authorization and credential handling](https://docs.oryh.ai/design/device-flow/)
-- [Customers](https://docs.oryh.ai/design/customers/), [receivables and payables](https://docs.oryh.ai/design/receivables-payables/), [billing accounts](https://docs.oryh.ai/design/billing-accounts/) and [payroll](https://docs.oryh.ai/design/payroll/)
-
-On a running instance, open `/redoc` for the API reference and
-`/openapi.json` for the contract used by the console.
+- [Rule versions and scope](https://docs.oryh.ai/design/business-rules/) · [Device authorization](https://docs.oryh.ai/design/device-flow/) · [Capability map](https://docs.oryh.ai/design/capabilities-skills-api/)
+- [Customers](https://docs.oryh.ai/design/customers/) · [Receivables and payables](https://docs.oryh.ai/design/receivables-payables/) · [Billing accounts](https://docs.oryh.ai/design/billing-accounts/) · [Payroll](https://docs.oryh.ai/design/payroll/)
 
 ## Development
 
