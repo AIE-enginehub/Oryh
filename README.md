@@ -59,14 +59,14 @@ before the first start.
 Run these commands in a fresh terminal on macOS, Linux or WSL.
 
 ```bash
-git clone --depth 1 --branch v2026.12.15 https://github.com/AIE-enginehub/Oryh.git oryh-trial &&
+git clone --depth 1 --branch v2026.12.15.1 https://github.com/AIE-enginehub/Oryh.git oryh-trial &&
 cd oryh-trial && (
 cat > .env <<'EOF'
 ORYH_CONSOLE_PORT=127.0.0.1:8080
 ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
 ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
-ORYH_API_TAG=v2026.12.15
-ORYH_CONSOLE_TAG=v2026.12.15
+ORYH_API_TAG=v2026.12.15.1
+ORYH_CONSOLE_TAG=v2026.12.15.1
 EOF
 docker compose up -d --pull always --no-build --wait
 )
@@ -79,22 +79,25 @@ the generated administrator password privately in the same terminal.
 docker compose logs api | grep -A6 "standalone workspace created"
 ```
 
-Open <http://127.0.0.1:8080/>, sign in as `admin@oryh.local` and change
-the password. The [first-boot log](https://docs.oryh.ai/manual/first-boot/)
-also contains a workspace service key. Keep the log private and use your
-own account to connect your agent. If your release lacks **Change password**,
-use the password reset option on the sign-in page. With the default mail
-backend, read the one-time link privately in `docker compose logs api`.
+Open <http://127.0.0.1:8080/>, sign in as `admin@oryh.local` and select
+**Change password** on the dashboard. The [first-boot log](https://docs.oryh.ai/manual/first-boot/)
+also contains a workspace service key. Keep it private and use your personal
+account to connect your agent.
+
+In a fresh sample workspace, the dashboard shows **3 business records**.
+Select **View sample invoice** to check the **USD 7,400** outstanding for
+Cascade Marine Lab. Return to the dashboard to **Connect an agent** or
+expand **Try a quotation** for a read-only exercise.
 
 Use `docker compose stop` to pause the trial and `docker compose start` to
 resume it. In a new terminal, return to `oryh-trial`. Compose reads the
 pinned images and loopback address from `.env`. The [installation guide](https://docs.oryh.ai/manual/install/)
 also covers [building from source](https://docs.oryh.ai/manual/install/#build-from-source).
 
-If your checkout already includes [trial.env](trial.env), you can copy it
-to a new `.env` to use these prebuilt images. Keep any existing `.env`
-and local changes intact. To try changes in your own source tree, use the
-separate source build instructions above.
+The settings above match [trial.env](trial.env). Keep any existing `.env`
+and local changes intact. To check the running release, open
+[the API description](http://127.0.0.1:8080/openapi.json) and look for
+`2026.12.15.1` in `info.version`.
 
 ## Connect your agent
 
@@ -125,7 +128,7 @@ Open the link in your browser. Check that the device name and short code
 match what the agent showed you before approving. Then
 [check the connection](#check-the-connection).
 
-In `v2026.12.15`, the bootstrap and personal skill bundles contain no device
+In `v2026.12.15.1`, the bootstrap and personal skill bundles contain no device
 key. The connection helper stores credentials in a separate private profile.
 Use `oryh-skill-sync` to refresh skills without changing device access.
 Upgrading from `v2026.12.12`? [Migrate your old bundle](docs/device-flow.md#migration-and-revocation)
@@ -196,7 +199,7 @@ requires operations and finance review. No approval is started by this preview.
 
 ## What you get
 
-The [v2026.12.15 release](https://github.com/AIE-enginehub/Oryh/releases/tag/v2026.12.15)
+The [v2026.12.15.1 release](https://github.com/AIE-enginehub/Oryh/releases/tag/v2026.12.15.1)
 includes [39 skills organized by role](https://docs.oryh.ai/manual/daily-use/).
 Each scenario below includes a prompt and a way to check the result.
 
@@ -244,13 +247,13 @@ Use the same [release tag](https://github.com/AIE-enginehub/Oryh/releases)
 for the Compose checkout and images. The prebuilt API and console images
 support Linux AMD64 and ARM64. [Back up the database](https://docs.oryh.ai/manual/operations/#back-up)
 before an upgrade. Migrations run at startup. Review the
-[v2026.12.15 upgrade checks](docs/manual/operations.md#upgrade) for stock
+[v2026.12.15.1 upgrade checks](docs/manual/operations.md#upgrade) for stock
 transfers, store reports and device credentials before restarting.
 
 <details>
 <summary>Pin the prebuilt images in .env</summary>
 
-For a checkout of `v2026.12.15`, save these settings beside `docker-compose.yml`.
+For a checkout of `v2026.12.15.1`, save these settings beside `docker-compose.yml`.
 Use a fresh shell so earlier exports do not override the file.
 
 ```dotenv
@@ -258,9 +261,9 @@ ORYH_CONSOLE_PORT=127.0.0.1:8080
 ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
 ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
 ORYH_RUNNER_IMAGE=ghcr.io/aie-enginehub/oryh-flow-runner
-ORYH_API_TAG=v2026.12.15
-ORYH_CONSOLE_TAG=v2026.12.15
-ORYH_RUNNER_TAG=v2026.12.15
+ORYH_API_TAG=v2026.12.15.1
+ORYH_CONSOLE_TAG=v2026.12.15.1
+ORYH_RUNNER_TAG=v2026.12.15.1
 ```
 
 Run `docker compose up -d --pull always --no-build --wait` for the four

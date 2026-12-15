@@ -36,10 +36,17 @@ Take one before every upgrade. Test a restore before you need one.
 ## Upgrade
 
 Back up the database. If it still contains legacy inventory snapshots, follow
-the [inventory snapshot retirement guide](https://github.com/AIE-enginehub/Oryh/blob/v2026.12.15/docs/development/retire-inventory-snapshots.md)
+the [inventory snapshot retirement guide](https://github.com/AIE-enginehub/Oryh/blob/v2026.12.15.1/docs/development/retire-inventory-snapshots.md)
 before upgrading. The migration stops if the legacy table contains rows.
 
-### From v2026.12.12 to v2026.12.15
+### Upgrade the prebuilt images to v2026.12.15.1
+
+The update from `v2026.12.15` keeps schema revision `0138`. After backing
+up, follow the image update steps below. Keep your existing database and
+device profiles. After startup, compare a known invoice balance in the list
+and detail views. Sample shortcuts appear only in a seeded workspace.
+
+#### Additional checks for v2026.12.12
 
 Pause writers, including any automation. Restore a backup into an isolated
 PostgreSQL instance and rehearse the upgrade there first. The API applies
@@ -63,20 +70,23 @@ If a check fails, preserve the original records, resolve the discrepancy
 and repeat the rehearsal. Do not skip or stamp migrations. For rollback,
 restore the pre-upgrade backup and the previous checkout and images together.
 
+#### Update the images
+
 Use the same Compose project and data volume. Fetch the tag in the existing
 checkout, preserve local configuration, and set `ORYH_API_TAG`,
-`ORYH_CONSOLE_TAG` and, if used, `ORYH_RUNNER_TAG` to `v2026.12.15`.
+`ORYH_CONSOLE_TAG` and, if used, `ORYH_RUNNER_TAG` to `v2026.12.15.1`.
 Use the [matching GHCR image names](../../README.md#running-it) and remove
 any stale shell overrides before starting the services.
 
 ```bash
-git fetch origin tag v2026.12.15
-git switch --detach v2026.12.15
+git fetch origin tag v2026.12.15.1
+git switch --detach v2026.12.15.1
 docker compose up -d --pull always --no-build --wait
 ```
 
-Before resuming writes, verify API version `2026.12.15` in `/openapi.json`,
-check a known transfer and report, and update integrations:
+Before resuming writes, verify API version `2026.12.15.1` in `/openapi.json`,
+then check a known record. When upgrading from `v2026.12.12`, also review
+transfers and reports and update integrations:
 
 - Use `store_id` or `store_code` for daily reports. Writers need
   `store_report.record`. Revisions replace the whole report. Read totals

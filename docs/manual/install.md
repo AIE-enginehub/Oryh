@@ -16,14 +16,14 @@ only on this computer. To start with your own company, [disable sample
 data](#the-first-workspace) before the first `docker compose up`.
 
 ```bash
-git clone --depth 1 --branch v2026.12.15 https://github.com/AIE-enginehub/Oryh.git oryh-trial &&
+git clone --depth 1 --branch v2026.12.15.1 https://github.com/AIE-enginehub/Oryh.git oryh-trial &&
 cd oryh-trial && (
 cat > .env <<'EOF'
 ORYH_CONSOLE_PORT=127.0.0.1:8080
 ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
 ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
-ORYH_API_TAG=v2026.12.15
-ORYH_CONSOLE_TAG=v2026.12.15
+ORYH_API_TAG=v2026.12.15.1
+ORYH_CONSOLE_TAG=v2026.12.15.1
 EOF
 docker compose up -d --pull always --no-build --wait
 )
@@ -61,8 +61,8 @@ Run `docker compose ps`. All four services should report healthy.
 
 Open <http://127.0.0.1:8080/>. The default administrator is `admin@oryh.local`.
 Read the [first-boot log](first-boot.md) privately and change the generated
-password after signing in. The log also contains a service key. Never paste it
-into a chat or support request.
+password with **Change password** on the dashboard. The log also contains
+a service key. Keep it out of chat and support requests.
 
 ```bash
 docker compose logs api | grep -A6 "standalone workspace created"
@@ -70,9 +70,17 @@ docker compose logs api | grep -A6 "standalone workspace created"
 
 ## Explore the demo workspace
 
-First boot loads the fictional Northwind Instruments dataset automatically.
-Use it to inspect records and business rules in the console. To
-perform work interactively, [connect your local agent](connect-agent.md).
+Check `info.version` in <http://127.0.0.1:8080/openapi.json>. For the prebuilt
+trial it should be `2026.12.15.1`. If PostgreSQL reports `No space left on device`,
+check the Docker disk image as well as free space on the host.
+
+A fresh Northwind Instruments workspace shows **3 business records**.
+Choose **View sample invoice** on the dashboard. Invoice `INV-000001` for
+Cascade Marine Lab has **USD 7,400** outstanding. Return to the dashboard
+and [connect an agent](connect-agent.md). Expand **Try a quotation** for
+a read-only preview. After saving a draft, refresh the quotation list or
+wait up to 15 seconds with the list visible.
+
 To let a server-side agent advance queued approvals, configure the
 [Flow Runner](operations.md#run-the-flow-runner). The sample data includes an
 approval rule, and the Flow Runner also needs a driver skill and a subscription.

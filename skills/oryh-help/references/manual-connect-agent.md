@@ -79,7 +79,7 @@ approve only if they match.
 
 The workspace selects skills using your permissions and the intended
 audience. The bootstrap contains no key.
-In `v2026.12.15`, personal bundles contain no device key. The connection
+In `v2026.12.15.1`, personal bundles contain no device key. The connection
 helper stores credentials outside the skills directory. Downloading a new
 bundle does not revoke any existing device.
 

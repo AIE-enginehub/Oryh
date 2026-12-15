@@ -18,9 +18,9 @@ Creating and submitting a payment needs `payment.record`. Advancing it needs `pa
 
 A workspace's own tenant service credential can bypass ordinary role checks and reach sensitive records. Reserve it for trusted automation and recovery. The hosted flow agent is a distinct principal with fixed grants and attribution. Hosted routing skills are separate from the self-hosted runner setup.
 
-## Skill distribution in v2026.12.15 {#system-capability-api-skill-map}
+## Skill distribution in v2026.12.15.1 {#system-capability-api-skill-map}
 
-These are the 39 [public skill manifests](https://github.com/AIE-enginehub/Oryh/tree/v2026.12.15/skills). Alternatives qualify independently. “None declared” still leaves authentication, audience and API checks in place. The bootstrap is available before login.
+These are the 39 [public skill manifests](https://github.com/AIE-enginehub/Oryh/tree/v2026.12.15.1/skills). Alternatives qualify independently. “None declared” still leaves authentication, audience and API checks in place. The bootstrap is available before login.
 
 | Skill | Declared distribution requirement |
 |---|---|
