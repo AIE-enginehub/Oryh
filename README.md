@@ -326,7 +326,7 @@ can author their own approval skills.
 
 ## Community and licence
 
-[Discord](https://discord.gg/dH38JwJUe) · [X](https://x.com/OryhAI) · [YouTube](https://www.youtube.com/@Oryhai) · [Contributing](CONTRIBUTING.md) · [Security reports](SECURITY.md)
+[Discord](https://discord.gg/gtYHvKFXTu) · [X](https://x.com/OryhAI) · [YouTube](https://www.youtube.com/@Oryhai) · [Contributing](CONTRIBUTING.md) · [Security reports](SECURITY.md)
 
 The code is licensed under [Apache-2.0](LICENSE). See
 [TRADEMARK.md](TRADEMARK.md) for the name and logo.
