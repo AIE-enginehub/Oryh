@@ -105,7 +105,7 @@ export function LoginPage() {
 
           {mode === "reset" && resetPassword.isSuccess ? (
             <>
-              <div className="form-success" role="status">{t("resetEmailSent")}</div>
+              <div className="form-success" role="status">{t(resetPassword.data.console_delivery ? "resetConsole" : "resetEmailSent")}</div>
               <button className="button primary login-submit" type="button" onClick={showLogin}>
                 {t("backToSignIn")}
               </button>

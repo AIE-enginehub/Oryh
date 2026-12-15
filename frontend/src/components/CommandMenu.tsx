@@ -1,3 +1,4 @@
+import { BUILTIN_TYPE_LABELS } from "../objectLabels";
 import { zhCN } from "../locales/zh-CN/console";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -37,7 +38,12 @@ export function CommandMenu({ groups, mode, onClose }: CommandMenuProps) {
         })),
     [groups, mode, t, text],
   );
-  const matches = entries.filter((item) =>
+  const objects = mode === "navigate" && query.trim() && entries.find((entry) => entry.href === "/objects");
+  const types = objects ? Object.entries(BUILTIN_TYPE_LABELS).map(([type, labels]) => {
+    const href = `/objects?kind=builtin&object_type=${type}`;
+    return { ...objects, title: text(...labels), href, to: href, description: labels };
+  }) : [];
+  const matches = [...types, ...entries].filter((item) =>
     `${item.title} ${item.description.join(" ")} ${item.href} ${item.createLabel?.join(" ") ?? ""}`
       .toLocaleLowerCase()
       .includes(query.trim().toLocaleLowerCase()),

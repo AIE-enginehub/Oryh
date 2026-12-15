@@ -169,6 +169,8 @@ def test_quotation_full_lifecycle_with_derived_pricing_facts(client: TestClient)
     ).json()["data"]
     assert detail["computed_total"] == 200 * 108.0
     assert detail["unpriced_item_count"] == 1
+    listed, = client.get("/api/v1/sales-quotations", headers=api_key_headers()).json()["data"]
+    assert listed["unpriced_item_count"] == detail["revisions"][0]["unpriced_item_count"] == 1
     assert [item["line_no"] for item in detail["items"]] == [1, 2, 3]
     assert detail["items"][0]["product"]["list_price"] == 120.0
     assert [r["revision_no"] for r in detail["revisions"]] == [1]
@@ -570,6 +572,9 @@ def test_adjustments_shape_the_total_and_ride_revisions(client: TestClient) -> N
     assert detail["computed_total"] == 1000.0
     assert detail["adjustments_total"] == 79.5  # +130 − 0.5 − 50
     assert detail["adjusted_total"] == 1079.5
+    rows = client.get("/api/v1/sales-quotations", headers=api_key_headers()).json()["data"]
+    assert next(row for row in rows if row["id"] == quotation["id"])["adjusted_total"] == 1079.5
+    assert detail["revisions"][0]["adjusted_total"] == 1079.5
     # set, not order: rows born in the same second tie on created_at
     assert {a["adjustment_type"] for a in detail["adjustments"]} == {"tax", "rounding", "promotion"}
 
@@ -630,3 +635,17 @@ def test_adjustments_shape_the_total_and_ride_revisions(client: TestClient) -> N
         f"/api/v1/sales-quotations/{revision['id']}/detail", headers=api_key_headers()
     ).json()["data"]
     assert final["adjustments_total"] == 79.5
+
+
+def test_sales_summaries_distinguish_free_unpriced_and_empty_documents(client: TestClient) -> None:
+    employee_id = create_employee(client)
+    empty = create_quotation(client, employee_id)
+    free = create_quotation(client, employee_id)
+    missing = create_quotation(client, employee_id)
+    create_item(client, free["id"], unit_price=0, is_gift=True)
+    create_item(client, missing["id"])
+    rows = client.get("/api/v1/sales-quotations", headers=api_key_headers()).json()["data"]
+    amounts = {row["id"]: (row["adjusted_total"], row["unpriced_item_count"]) for row in rows}
+    assert amounts[empty["id"]] == (None, 0)
+    assert amounts[free["id"]] == (0, 0)
+    assert amounts[missing["id"]] == (None, 1)

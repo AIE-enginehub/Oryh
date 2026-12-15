@@ -156,6 +156,8 @@ export type SalesQuotation = {
   project_id: string | null;
   source_report_text: string | null;
   total_amount: number | null;
+  adjusted_total?: number | null;
+  unpriced_item_count?: number;
   custom_fields: Record<string, unknown>;
   created_at: string;
   updated_at: string | null;
@@ -166,6 +168,7 @@ export type SalesOrder = {
   employee_id: string;
   title: string;
   order_no: string;
+  order_kind?: "order" | "return";
   order_date: string | null;
   promised_date: string | null;
   customer_id: string | null;
@@ -189,6 +192,8 @@ export type SalesOrder = {
   project_id: string | null;
   source_report_text: string | null;
   total_amount: number | null;
+  adjusted_total?: number | null;
+  unpriced_item_count?: number;
   custom_fields: Record<string, unknown>;
   created_at: string;
   updated_at: string | null;
@@ -214,6 +219,8 @@ export type Invoice = {
   currency: string;
   total_amount: number | null;
   tax_amount: number | null;
+  billed_total?: number;
+  outstanding_amount?: number;
   applied_amount: number;
   tax_invoice_code: string | null;
   tax_invoice_number: string | null;
@@ -561,6 +568,9 @@ type SalesQuotationDetailResponse = {
   approval_records: ApprovalRecord[];
   attachments: Attachment[];
   computed_total: number;
+  adjusted_total?: number;
+  adjustments_total?: number;
+  adjustments?: unknown[];
   unpriced_item_count: number;
   pending_sku_count: number;
   revisions: SalesQuotation[];
@@ -572,6 +582,9 @@ type SalesOrderDetailResponse = {
   approval_records: ApprovalRecord[];
   attachments: Attachment[];
   computed_total: number;
+  adjusted_total?: number;
+  adjustments_total?: number;
+  adjustments?: unknown[];
   unpriced_item_count: number;
   pending_sku_count: number;
   quotation: SalesQuotation | null;
@@ -630,8 +643,8 @@ export type ObjectDetail = ObjectDisplayNames & {
   attachments: Attachment[];
   expenseTotals: { totalAmount: number; totalTaxAmount: number } | null;
   purchaseTotals: { estimatedTotal: number; unpricedItemCount: number; pendingSkuCount: number } | null;
-  salesQuotationTotals: { computedTotal: number; unpricedItemCount: number; pendingSkuCount: number } | null;
-  salesOrderTotals: { computedTotal: number; unpricedItemCount: number; pendingSkuCount: number } | null;
+  salesQuotationTotals: { computedTotal: number; adjustmentsTotal?: number; unpricedItemCount: number; pendingSkuCount: number } | null;
+  salesOrderTotals: { computedTotal: number; adjustmentsTotal?: number; unpricedItemCount: number; pendingSkuCount: number } | null;
   revisions: SalesQuotation[];
   quotationLink: SalesQuotation | null;
   links: BusinessObjectLink[];
@@ -1083,12 +1096,18 @@ async function getPrimaryDetail(entityType: ObjectEntityType, recordId: string, 
   if (entityType === "sales_quotation") {
     const detail = await apiRequest<SalesQuotationDetailResponse>(apiUrl(`/sales-quotations/${id}/detail`, { include_deleted: true }));
     return {
-      subject: { entityType, record: detail.quotation }, objectType: entityType,
+      subject: { entityType, record: {
+        ...detail.quotation,
+        adjusted_total: detail.items.length || detail.adjustments?.length
+          ? detail.adjusted_total ?? detail.computed_total : null,
+        unpriced_item_count: detail.unpriced_item_count,
+      } }, objectType: entityType,
       heading: `${detail.quotation.quote_number} · ${detail.quotation.title}`,
       timesheetEntries: [], expenseItems: [], purchaseItems: [], salesQuotationItems: detail.items, salesOrderItems: [], attachments: detail.attachments,
       approvals: detail.approval_records, expenseTotals: null, purchaseTotals: null,
       salesQuotationTotals: {
         computedTotal: detail.computed_total,
+        adjustmentsTotal: detail.adjustments_total,
         unpricedItemCount: detail.unpriced_item_count,
         pendingSkuCount: detail.pending_sku_count,
       },
@@ -1098,12 +1117,18 @@ async function getPrimaryDetail(entityType: ObjectEntityType, recordId: string, 
   if (entityType === "sales_order") {
     const detail = await apiRequest<SalesOrderDetailResponse>(apiUrl(`/sales-orders/${id}/detail`, { include_deleted: true }));
     return {
-      subject: { entityType, record: detail.order }, objectType: entityType,
+      subject: { entityType, record: {
+        ...detail.order,
+        adjusted_total: detail.items.length || detail.adjustments?.length
+          ? detail.adjusted_total ?? detail.computed_total : null,
+        unpriced_item_count: detail.unpriced_item_count,
+      } }, objectType: entityType,
       heading: `${detail.order.order_no} · ${detail.order.title}`,
       timesheetEntries: [], expenseItems: [], purchaseItems: [], salesQuotationItems: [], salesOrderItems: detail.items, attachments: detail.attachments,
       approvals: detail.approval_records, expenseTotals: null, purchaseTotals: null, salesQuotationTotals: null,
       salesOrderTotals: {
         computedTotal: detail.computed_total,
+        adjustmentsTotal: detail.adjustments_total,
         unpricedItemCount: detail.unpriced_item_count,
         pendingSkuCount: detail.pending_sku_count,
       },
@@ -1113,7 +1138,12 @@ async function getPrimaryDetail(entityType: ObjectEntityType, recordId: string, 
   if (entityType === "invoice") {
     const detail = await apiRequest<InvoiceDetailResponse>(apiUrl(`/invoices/${id}/detail`, { include_deleted: true }));
     return {
-      subject: { entityType, record: detail.invoice }, objectType: entityType,
+      subject: { entityType, record: {
+        ...detail.invoice,
+        billed_total: detail.billed_total,
+        applied_amount: detail.applied_amount,
+        outstanding_amount: detail.outstanding_amount,
+      } }, objectType: entityType,
       heading: `${detail.invoice.invoice_no} · ${detail.invoice.title}`,
       timesheetEntries: [], expenseItems: [], purchaseItems: [], salesQuotationItems: [], salesOrderItems: [], attachments: [],
       approvals: detail.approval_records, expenseTotals: null, purchaseTotals: null, salesQuotationTotals: null,

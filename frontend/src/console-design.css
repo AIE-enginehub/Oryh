@@ -326,3 +326,41 @@
   .workspace-refresh { position: absolute; top: -5px; right: 0; }
   .workspace-refresh small { display: none; }
 }
+
+.workspace-password-hint, .trial-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.workspace-password-hint, .workspace-trial, .password-panel {
+  padding: 18px 22px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.workspace-password-hint {
+  justify-content: space-between;
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+.workspace-trial h2, .password-panel h2 { margin: 0; font-size: 18px; }
+.workspace-trial p, .password-panel p { color: var(--muted); margin: 6px 0 14px; }
+.workspace-trial details { margin-top: 14px; }
+.workspace-trial summary { color: var(--accent-deep); cursor: pointer; font-weight: 650; }
+.workspace-trial blockquote {
+  margin: 0 0 10px;
+  padding: 12px 16px;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--canvas);
+  user-select: all;
+}
+.password-panel { max-width: 560px; }
+.password-panel .field { display: grid; gap: 6px; margin-bottom: 16px; }
+.password-panel input {
+  min-width: 0;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}

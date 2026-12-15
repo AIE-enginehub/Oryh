@@ -97,6 +97,9 @@ def test_device_flow_happy_path(client: TestClient) -> None:
     bundle = client.get("/api/v1/my/skill-bundle", headers={"X-API-Key": key})
     assert bundle.status_code == 200
     archive = zipfile.ZipFile(io.BytesIO(bundle.content))
+    for name in archive.namelist():
+        body = archive.read(name)
+        assert not any(secret.encode() in body for secret in (key, result["refresh_token"])), name
     roots = {name.split("/")[0] for name in archive.namelist()}
     # the company's own directory, plus the shared bootstrap skill that belongs
     # to the machine rather than to any one employer
@@ -243,3 +246,19 @@ def test_login_next_is_console_only(client: TestClient) -> None:
     )
     assert legacy_target.status_code == 303
     assert legacy_target.headers["location"] == "/console/dashboard"
+
+
+def test_chinese_connector_and_device_pages(client: TestClient, monkeypatch) -> None:
+    monkeypatch.setattr(settings, "locale", "zh")
+    connect = client.get("/web/connect")
+    assert _ZH_TEXT['TEXT_E4E27D494BA2F4E0'] in connect.text
+    assert "unzip oryh-connect.zip -d ~/.agents/skills" in connect.text
+    assert "Connect an agent" in client.get("/web/connect?lang=en").text
+    ctx = provision_member(client)
+    web_login(client, ctx["email"], ctx["password"])
+    grant = start_flow(client)
+    page = client.get(f"/web/device?lang=zh&code={grant['user_code']}")
+    assert _ZH_TEXT['TEXT_A3915496C72BCFBD'] in page.text and grant["user_code"] in page.text
+    denied = client.post("/web/device/deny?lang=zh", data={"code": grant["user_code"]})
+    assert _ZH_TEXT['TEXT_EDA858CE72759F76'] in denied.text
+    assert _ZH_TEXT['TEXT_C4BBF560F7250BBB'] in client.get(f"/web/device?code={grant['user_code']}").text

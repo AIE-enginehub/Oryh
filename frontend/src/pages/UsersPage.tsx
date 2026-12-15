@@ -118,7 +118,8 @@ function saveDownload(download: FileDownload): void {
 
 export function UsersPage() {
   const { bootstrap } = useOutletContext<ConsoleContext>();
-  const { text } = useI18n();
+  const { t, text } = useI18n();
+  const resetLabel = bootstrap.console_delivery ? t("resetConsoleTitle") : text(zhCN.pagesUsersPage.sendResetEmail, "Send reset email");
   const queryClient = useQueryClient();
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState<StatusFilter>("");
@@ -256,10 +257,10 @@ export function UsersPage() {
         kind: "password-reset",
         tone: result.email_sent ? "success" : "warning",
         url: null,
-        title: result.email_sent
+        title: result.email_sent && bootstrap.console_delivery ? t("resetConsoleDone") : result.email_sent
           ? zhCN.pagesUsersPage.title(`${text(zhCN.pagesUsersPage.passwordResetEmailSent, "Password reset email sent")}`, `${result.user.email}`)
           : zhCN.pagesUsersPage.title(`${text(zhCN.pagesUsersPage.resetLinkCreatedButEmailDeliveryFailed, "Reset link created, but email delivery failed")}`, `${result.user.email}`),
-        message: result.email_sent
+        message: result.email_sent && bootstrap.console_delivery ? t("resetConsoleAdmin") : result.email_sent
           ? text(zhCN.pagesUsersPage.theUserCanSetANewPasswordUsingThe, "The user can set a new password using the one-time link in the email. Existing sessions will end after the reset.")
           : text(zhCN.pagesUsersPage.theCurrentPasswordAndSessionsRemainValidCheckThe, "The current password and sessions remain valid. Check the email configuration before sending again; another send will invalidate this link."),
       });
@@ -525,7 +526,7 @@ export function UsersPage() {
                     <td><strong>{userRole ? roleLabel(userRole, text) : user.role}</strong><small>{text(zhCN.pagesUsersPage.workspaceRole, "Workspace role")}</small></td>
                     <td>{linkedEmployee ? <><strong>{linkedEmployee.name}</strong><small>{linkedEmployee.employee_code || text(zhCN.pagesUsersPage.noEmployeeID, "No employee ID")}</small></> : user.employee_id ? <span className="mono-cell">{user.employee_id}</span> : <span className="muted-value">{text(zhCN.pagesUsersPage.notLinked, "Not linked")}</span>}</td>
                     <td><UserStatusBadge status={user.status} /></td>
-                    <td className="row-actions"><button className="text-action" type="button" onClick={() => openEdit(user)}>{text(zhCN.pagesUsersPage.edit, "Edit")}</button>{canReinvite && <button className="text-action" type="button" disabled={oneTimeCredentialPending} onClick={() => resendUserInvitation(user)}>{resend.isPending && resend.variables?.id === user.id ? text(zhCN.pagesUsersPage.sending, "Sending…") : user.status === "invited" ? text(zhCN.pagesUsersPage.resendInvitation, "Resend invitation") : text(zhCN.pagesUsersPage.restoreInvitation, "Restore invitation")}</button>}{user.status === "active" && <button className="text-action" type="button" disabled={oneTimeCredentialPending} onClick={() => openPasswordReset(user)}>{passwordReset.isPending && passwordReset.variables?.id === user.id ? text(zhCN.pagesUsersPage.sending, "Sending…") : text(zhCN.pagesUsersPage.sendResetEmail, "Send reset email")}</button>}{user.status === "active" && canIssueSkillBundles && <button className="text-action" type="button" onClick={() => { bundle.reset(); setBundleError(null); setBundleNotice(null); setBundleTarget(user); }}>{text(zhCN.pagesUsersPage.generateSkillBundle, "Generate Skill bundle")}</button>}</td>
+                    <td className="row-actions"><button className="text-action" type="button" onClick={() => openEdit(user)}>{text(zhCN.pagesUsersPage.edit, "Edit")}</button>{canReinvite && <button className="text-action" type="button" disabled={oneTimeCredentialPending} onClick={() => resendUserInvitation(user)}>{resend.isPending && resend.variables?.id === user.id ? text(zhCN.pagesUsersPage.sending, "Sending…") : user.status === "invited" ? text(zhCN.pagesUsersPage.resendInvitation, "Resend invitation") : text(zhCN.pagesUsersPage.restoreInvitation, "Restore invitation")}</button>}{user.status === "active" && <button className="text-action" type="button" disabled={oneTimeCredentialPending} onClick={() => openPasswordReset(user)}>{passwordReset.isPending && passwordReset.variables?.id === user.id ? text(zhCN.pagesUsersPage.sending, "Sending…") : resetLabel}</button>}{user.status === "active" && canIssueSkillBundles && <button className="text-action" type="button" onClick={() => { bundle.reset(); setBundleError(null); setBundleNotice(null); setBundleTarget(user); }}>{text(zhCN.pagesUsersPage.generateSkillBundle, "Generate Skill bundle")}</button>}</td>
                   </tr>
                 );
               })}</tbody>
@@ -563,10 +564,10 @@ export function UsersPage() {
 
       <ConfirmDialog
         open={resetTarget !== null}
-        title={text(zhCN.pagesUsersPage.sendAPasswordResetEmailTo(`${resetTarget?.name || resetTarget?.email || zhCN.pagesUsersPage.user}`), `Send a password reset email to “${resetTarget?.name || resetTarget?.email || "user"}”?`)}
-        description={text(zhCN.pagesUsersPage.theSystemWillGenerateANewOneTimeReset(`${resetTarget?.email || zhCN.pagesUsersPage.message}`, `${resetTarget?.id === bootstrap.user.id ? zhCN.pagesUsersPage.message2 : ""}`), `The system will generate a new one-time reset link and send it to ${resetTarget?.email || "the user's email address"}. The current password and sessions remain valid until the reset is completed; then all old sessions will end. Sending again invalidates the previous reset link.${resetTarget?.id === bootstrap.user.id ? " This is the current account." : ""}`)}
+        title={bootstrap.console_delivery ? `${resetLabel} · ${resetTarget?.email}` : text(zhCN.pagesUsersPage.sendAPasswordResetEmailTo(`${resetTarget?.name || resetTarget?.email || zhCN.pagesUsersPage.user}`), `Send a password reset email to “${resetTarget?.name || resetTarget?.email || "user"}”?`)}
+        description={bootstrap.console_delivery ? t("resetConsoleConfirm") : text(zhCN.pagesUsersPage.theSystemWillGenerateANewOneTimeReset(`${resetTarget?.email || zhCN.pagesUsersPage.message}`, `${resetTarget?.id === bootstrap.user.id ? zhCN.pagesUsersPage.message2 : ""}`), `The system will generate a new one-time reset link and send it to ${resetTarget?.email || "the user's email address"}. The current password and sessions remain valid until the reset is completed; then all old sessions will end. Sending again invalidates the previous reset link.${resetTarget?.id === bootstrap.user.id ? " This is the current account." : ""}`)}
         kicker={text(zhCN.pagesUsersPage.accountSecurity, "Account security")}
-        confirmLabel={text(zhCN.pagesUsersPage.sendResetEmail, "Send reset email")}
+        confirmLabel={resetLabel}
         busyLabel={text(zhCN.pagesUsersPage.sending2, "Sending…")}
         scrimLabel={text(zhCN.pagesUsersPage.cancelPasswordResetEmail, "Cancel password reset email")}
         busy={oneTimeCredentialPending}

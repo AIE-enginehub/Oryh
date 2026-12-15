@@ -33,7 +33,7 @@ export {
 type AppShellProps = { bootstrap: BootstrapData; children: ReactNode };
 
 export function AppShell({ bootstrap, children }: AppShellProps) {
-  const { t, text } = useI18n();
+  const { t, text, language } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
   const [command, setCommand] = useState<"navigate" | "create" | null>(null);
   const sidebar = useRef<HTMLElement>(null);
@@ -185,7 +185,7 @@ export function AppShell({ bootstrap, children }: AppShellProps) {
             </div>
           ))}
         </nav>
-        <a className="sidebar-help" href="/web/connect">
+        <a className="sidebar-help" href={`/web/connect?lang=${language === "en" ? "en" : "zh"}`}>
           {text(zhCN.componentsAppShell.guideAgentConnection, "Guide & agent connection")}
           <ArrowSquareOut size={15} aria-hidden />
         </a>

@@ -1,0 +1,7 @@
+{% for client, directory in [("Codex / Copilot CLI", "~/.agents/skills"), ("Claude Code", "~/.claude/skills"), ("Hermes", "~/.hermes/skills")] %}
+  <details>
+    <summary style="cursor:pointer">{{ client }}</summary>
+    <pre style="white-space:pre-wrap;overflow-wrap:anywhere;user-select:all"><code>mkdir -p {{ directory }} &amp;&amp;
+unzip {{ skill_name }}.zip -d {{ directory }}</code></pre>
+  </details>
+{% endfor %}

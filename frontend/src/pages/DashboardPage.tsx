@@ -47,6 +47,8 @@ export function DashboardPage() {
   const dashboard = useQuery({
     queryKey: ["console", "dashboard"],
     queryFn: getDashboard,
+    staleTime: 0,
+    refetchOnWindowFocus: "always",
     retry: (failureCount, error) =>
       !(error instanceof ApiError && error.status < 500) && failureCount < 1,
   });
@@ -62,7 +64,7 @@ export function DashboardPage() {
       key: "objects",
       label: text(zhCN.pagesDashboardPage.businessRecords, "Business records"),
       icon: Files,
-      note: text(zhCN.pagesDashboardPage.businessObjectsOnRecord, "Business objects on record"),
+      note: text(zhCN.pagesDashboardPage.businessObjectsOnRecord, "Visible, non-deleted built-in and custom records"),
       href: canReadObjects ? "/objects" : undefined,
     },
     {
@@ -125,6 +127,26 @@ export function DashboardPage() {
           )}
         </div>
       </header>
+      {bootstrap.initial_password && <div className="workspace-password-hint">
+        <span>{t("initialPassword")}</span>
+        <Link className="workspace-text-link" to="/account/password">{t("changePassword")}</Link>
+      </div>}
+      {canReadObjects && dashboard.data?.sample_invoice_id && (
+        <section className="workspace-card workspace-trial" aria-labelledby="trial-title">
+          <h2 id="trial-title">{t("firstTrial")}</h2>
+          <p>{t("sampleRead")}</p>
+          <div className="trial-actions">
+            <Link className="button primary" to={`/objects/invoice/${encodeURIComponent(dashboard.data.sample_invoice_id)}?kind=builtin&object_type=invoice`}>{t("sampleInvoice")}</Link>
+            <a className="button" href={`/web/connect?lang=${language === "en" ? "en" : "zh"}`}>{t("sampleConnect")}</a>
+          </div>
+          <details>
+            <summary>{t("sampleQuote")}</summary>
+            <p>{t("sampleReadOnly")}</p>
+            <blockquote>{t("samplePrompt")}</blockquote>
+            <Link className="workspace-text-link" to="/objects?kind=builtin&object_type=sales_quotation">{t("viewQuotes")}</Link>
+          </details>
+        </section>
+      )}
       <section className="workspace-overview" aria-labelledby="metrics-title">
         <div className="workspace-section-label">
           <h3 id="metrics-title">{t("tenantOperations")}</h3>
@@ -348,6 +370,7 @@ export function DashboardPage() {
             {(
               [
                 ["sales_quotation", text(zhCN.pagesDashboardPage.salesQuotations, "Sales quotations")],
+                ["invoice", text(zhCN.pagesObjectsPage.message6, "Invoices")],
                 ["purchase_request", text(zhCN.pagesDashboardPage.purchaseRequests, "Purchase requests")],
                 ["expense_claim", text(zhCN.pagesDashboardPage.expenseClaims, "Expense claims")],
               ] as const
@@ -375,7 +398,7 @@ export function DashboardPage() {
           </p>
         </div>
         <div className="workspace-agent-actions">
-          <a href="/web/connect">{t("connectAgentGuide")}</a>
+          <a href={`/web/connect?lang=${language === "en" ? "en" : "zh"}`}>{t("connectAgentGuide")}</a>
           <a className="button" href="/api/v1/connect-skill" download>
             {t("downloadConnectorSkill")}
           </a>

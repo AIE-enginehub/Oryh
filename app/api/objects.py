@@ -32,6 +32,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.visibility import scoped
+from app.api.common.documents import hide_payroll_payments
 from app.api.common import (
     named_read,
     reads_with_employee_names,
@@ -792,6 +793,8 @@ def get_object_directory(
 
     def visible_count(model, *conditions) -> int:
         stmt = select(func.count()).select_from(model).where(model.tenant_id == tenant_id, *conditions)
+        if model is Payment:
+            stmt = hide_payroll_payments(stmt, actor)
         return db.scalar(scoped(db, stmt, model)) or 0
 
     builtin_counts = {

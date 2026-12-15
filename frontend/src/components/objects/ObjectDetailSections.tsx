@@ -8,8 +8,9 @@ import {
   type ObjectDetail,
 } from "../../api/objects";
 import { useI18n } from "../../i18n";
+import { detailTypeTitle } from "../../objectLabels";
 import { ruleKindLabel } from "../rules";
-import { formatDate, formatDateTime, formatMoney, ObjectStatus } from "./ObjectRecordTable";
+import { formatDate, formatDateTime, formatMoney, invoiceDirectionLabel, ObjectStatus, SalesAmount, salesAmount } from "./ObjectRecordTable";
 
 type LocalText = (chinese: string, english: string) => string;
 
@@ -58,6 +59,14 @@ const FIELD_LABELS: Record<string, [string, string]> = {
   shipped_at: [zhCN.componentsObjectsObjectDetailSections.message42, "Shipped at"],
   signed_at: [zhCN.componentsObjectsObjectDetailSections.message43, "Signed at"],
   project_id: [zhCN.componentsObjectsObjectDetailSections.message44, "Project ID"],
+  invoice_no: [zhCN.componentsObjectsObjectRecordTable.invoiceNo, "Invoice no."],
+  counterparty_name_snapshot: [zhCN.componentsObjectsObjectRecordTable.counterparty, "Counterparty"],
+  direction: [zhCN.componentsObjectsObjectRecordTable.direction, "Direction"],
+  invoice_date: [zhCN.componentsObjectsObjectDetailSections.invoiceDate, "Invoice date"],
+  invoice_type: [zhCN.componentsObjectsObjectDetailSections.invoiceType, "Invoice type"],
+  tax_invoice_number: [zhCN.componentsObjectsObjectDetailSections.taxInvoiceNumber, "Tax invoice number"],
+  tax_amount: [zhCN.componentsObjectsObjectDetailSections.tax, "Tax amount"],
+  due_date: [zhCN.componentsObjectsObjectDetailSections.dueDate, "Due date"],
   total_amount: [zhCN.componentsObjectsObjectDetailSections.message45, "Total amount"],
   currency: [zhCN.componentsObjectsObjectDetailSections.currency, "Currency"],
   start_at: [zhCN.componentsObjectsObjectDetailSections.started, "Start time"],
@@ -111,10 +120,11 @@ function fieldLabel(key: string, text: LocalText): string {
 
 function displayValue(key: string, value: unknown, detail: ObjectDetail, text: LocalText, locale: string): ReactNode {
   if (value == null || value === "") return <span className="muted-value">—</span>;
+  if (key === "direction" && detail.subject.entityType === "invoice") return invoiceDirectionLabel(String(value), text);
   if (key === "status" && typeof value === "string") return <ObjectStatus status={value} translate={detail.entityKind === "builtin"} />;
   if (typeof value === "string") {
     if (key === "employee_id" || key === "booked_by_employee_id") {
-      return <><strong>{detail.employees[value] || value}</strong>{detail.employees[value] && <small className="object-inline-id">{value}</small>}</>;
+      return <strong>{detail.employees[value] || value}</strong>;
     }
     if (key === "created_by" || key === "deleted_by" || key === "cancelled_by") {
       return detail.actors[value] || value;
@@ -128,20 +138,49 @@ function displayValue(key: string, value: unknown, detail: ObjectDetail, text: L
 }
 
 export function ObjectRecordDetail({ detail }: { detail: ObjectDetail }) {
-  const { language, text } = useI18n();
-  const record = detail.subject.record as unknown as Record<string, unknown>;
-  const fields = Object.entries(record).filter(([key]) => !JSON_FIELDS.has(key));
-  const jsonFields = Object.entries(record).filter(([key]) => JSON_FIELDS.has(key));
+  const { language, text, t } = useI18n();
+  const { subject } = detail;
+  const record = subject.record as unknown as Record<string, unknown>;
+  const invoice = subject.entityType === "invoice" ? subject.record : null;
+  const sale = subject.entityType === "sales_quotation" || subject.entityType === "sales_order" ? subject.record : null;
+  const important: ReactNode[] = [];
+  const extra: ReactNode[] = [];
+  const jsonFields: [string, unknown][] = [];
+  for (const [key, value] of Object.entries(record)) {
+    if (JSON_FIELDS.has(key)) {
+      if (value && Object.keys(value).length) jsonFields.push([key, value]);
+      else extra.push(<div key={key}><dt>{key}</dt><dd>{JSON.stringify(value)}</dd></div>);
+      continue;
+    }
+    if (invoice && ["billed_total", "applied_amount", "outstanding_amount"].includes(key)) continue;
+    if (sale && ["adjusted_total", "unpriced_item_count"].includes(key)) continue;
+    const employee = (key === "employee_id" || key === "booked_by_employee_id") && detail.employees[String(value)];
+    if (employee) extra.push(<div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>);
+    const declared = (invoice || sale) && key === "total_amount";
+    const technical = key === "id" || (key.endsWith("_id") && !employee)
+      || ((invoice || sale) && !FIELD_LABELS[key]) || declared || value == null || value === "";
+    (technical ? extra : important).push(<div key={key}>
+      <dt>{declared ? text(zhCN.componentsObjectsObjectDetailSections.declaredTotal, "Declared header amount") : fieldLabel(key, text)}</dt>
+      <dd>{displayValue(key, value, detail, text, language)}</dd>
+    </div>);
+  }
   return (
     <Section title={text(zhCN.componentsObjectsObjectDetailSections.recordInformation, "Record information")} className="object-record-detail">
       <dl className="object-kv-grid">
-        {fields.map(([key, value]) => <div key={key}>
-          <dt>{fieldLabel(key, text)}</dt>
-          <dd>{displayValue(key, value, detail, text, language)}</dd>
-        </div>)}
+        {invoice && <>
+          <div><dt>{text(zhCN.componentsObjectsObjectRecordTable.amount, "Amount")}</dt><dd><strong>{formatMoney(invoice.billed_total ?? invoice.total_amount, invoice.currency, language)}</strong></dd></div>
+          <div><dt>{t("outstanding")}</dt><dd><strong>{formatMoney(invoice.outstanding_amount, invoice.currency, language)}</strong></dd></div>
+          <div><dt>{text(zhCN.componentsObjectsObjectRecordTable.applied, "Applied")}</dt><dd>{formatMoney(invoice.applied_amount, invoice.currency, language)}</dd></div>
+        </>}
+        {sale && <div><dt>{text(zhCN.componentsObjectsObjectRecordTable.total, "Total")}</dt><dd><strong><SalesAmount record={sale} /></strong></dd></div>}
+        {important}
       </dl>
+      {extra.length > 0 && <details className="object-json-block">
+        <summary>{t("technicalFields")}</summary>
+        <dl className="object-kv-grid">{extra}</dl>
+      </details>}
       {jsonFields.map(([key, value]) => (
-        <details className="object-json-block" key={key} open={Boolean(value && Object.keys(value as object).length)}>
+        <details className="object-json-block" key={key} open>
           <summary>{fieldLabel(key, text)}</summary>
           <pre>{JSON.stringify(value, null, 2)}</pre>
         </details>
@@ -253,11 +292,11 @@ function PurchaseLines({ detail }: { detail: ObjectDetail }) {
 }
 
 function SalesQuotationLines({ detail }: { detail: ObjectDetail }) {
-  const { language, text } = useI18n();
+  const { language, text, t } = useI18n();
   if (detail.entityType !== "sales_quotation") return null;
   const record = detail.subject.entityType === "sales_quotation" ? detail.subject.record : null;
   const currency = record?.currency || "CNY";
-  const documentTotal = record?.total_amount ?? null;
+  const documentTotal = record && salesAmount(record);
   const totals = detail.salesQuotationTotals;
   return <>
     <Section title={text(zhCN.componentsObjectsObjectDetailSections.quotationLines, "Quotation lines")} count={detail.salesQuotationItems.length}>
@@ -265,7 +304,7 @@ function SalesQuotationLines({ detail }: { detail: ObjectDetail }) {
         <div className="table-scroll"><table className="data-table object-detail-table">
           <thead><tr><th>{text(zhCN.componentsObjectsObjectDetailSections.product, "Product")}</th><th>SKU</th><th>{text(zhCN.componentsObjectsObjectDetailSections.specification, "Specification")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.quantity, "Quantity")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.unit, "Unit")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.listPrice, "List price")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.unitPrice, "Unit price")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.taxRate, "Tax rate")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.amount, "Amount")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.leadTime, "Lead time")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.comment, "Notes")}</th></tr></thead>
           <tbody>{detail.salesQuotationItems.map((item) => {
-            const lineTotal = item.is_gift ? 0 : (item.amount ?? (item.unit_price == null ? null : item.unit_price * item.quantity));
+            const lineTotal = item.amount ?? (item.unit_price != null ? item.unit_price * item.quantity : item.is_gift ? 0 : null);
             return <tr key={item.id}>
               <td><strong>{item.product?.name || item.product_name_snapshot || "—"}</strong>{item.is_gift && <small className="object-gift-tag">{text(zhCN.componentsObjectsObjectDetailSections.gift, "Gift")}</small>}{item.product?.product_code && <small>{item.product.product_code}</small>}{item.product_id && <small className="object-inline-id">{item.product_id}</small>}</td>
               <td>{item.sku ? <><strong className="mono-cell">{item.sku.sku_code || item.sku.id}</strong>{Object.keys(item.sku.variant_attrs).length > 0 && <small className="object-variant-list">{variantSummary(item.sku.variant_attrs)}</small>}</> : !item.sku_id && item.sku_pending ? <span className="object-pending-sku">{text(zhCN.componentsObjectsObjectDetailSections.sKUPending, "SKU pending")}</span> : item.sku_id ? <><span className="mono-cell">{item.sku_id}</span><small>{text(zhCN.componentsObjectsObjectDetailSections.sKUCatalogInformationUnavailable, "SKU catalog information unavailable")}</small></> : "—"}</td><td>{item.spec || item.product?.spec || "—"}</td><td>{item.quantity}</td><td>{item.unit || item.product?.unit || "—"}</td>
@@ -276,7 +315,8 @@ function SalesQuotationLines({ detail }: { detail: ObjectDetail }) {
           })}</tbody>
           {totals && <tfoot>
             <tr><td colSpan={8}>{text(zhCN.componentsObjectsObjectDetailSections.lineTotal, "Line total")}</td><td><strong>{formatMoney(totals.computedTotal, currency, language)}</strong>{(totals.unpricedItemCount > 0 || totals.pendingSkuCount > 0) && <small>{totals.unpricedItemCount > 0 && text(zhCN.componentsObjectsObjectDetailSections.unpricedLines(`${totals.unpricedItemCount}`), `${totals.unpricedItemCount} unpriced lines`)}{totals.pendingSkuCount > 0 && text(zhCN.componentsObjectsObjectDetailSections.sKUsPending(`${totals.pendingSkuCount}`), ` · ${totals.pendingSkuCount} SKUs pending`)}</small>}</td><td colSpan={2} /></tr>
-            {documentTotal != null && <tr><td colSpan={8}>{text(zhCN.componentsObjectsObjectDetailSections.documentTotal, "Document total")}</td><td><strong>{formatMoney(documentTotal, currency, language)}</strong>{Math.abs(documentTotal - totals.computedTotal) > 0.005 && <small>{text(zhCN.componentsObjectsObjectDetailSections.differsFromLineTotalRoundingNegotiated, "Differs from line total (rounding / negotiated)")}</small>}</td><td colSpan={2} /></tr>}
+            {!!totals.adjustmentsTotal && <tr><td colSpan={8}>{t("adjustments")}</td><td>{formatMoney(totals.adjustmentsTotal, currency, language)}</td><td colSpan={2} /></tr>}
+            {documentTotal != null && <tr><td colSpan={8}>{text(zhCN.componentsObjectsObjectDetailSections.documentTotal, "Document total")}</td><td><strong>{formatMoney(documentTotal, currency, language)}</strong>{Math.abs(documentTotal - totals.computedTotal - (totals.adjustmentsTotal ?? 0)) > 0.005 && <small>{text(zhCN.componentsObjectsObjectDetailSections.differsFromLineTotalRoundingNegotiated, "Differs from line total (rounding / negotiated)")}</small>}</td><td colSpan={2} /></tr>}
           </tfoot>}
         </table></div>}
     </Section>
@@ -298,7 +338,7 @@ function SalesQuotationRevisions({ detail }: { detail: ObjectDetail }) {
           <td><ObjectStatus status={revision.status} /></td>
           <td>{formatDate(revision.quote_date, language)}</td>
           <td>{formatDate(revision.valid_until, language)}</td>
-          <td>{formatMoney(revision.total_amount, revision.currency, language)}</td>
+          <td><SalesAmount record={revision} /></td>
           <td className="row-actions">{revision.id === currentId ? <span className="muted-value">{text(zhCN.componentsObjectsObjectDetailSections.thisOne, "This one")}</span> : <Link className="text-action" to={`/objects/sales_quotation/${encodeURIComponent(revision.id)}?kind=builtin&object_type=sales_quotation`}>{text(zhCN.componentsObjectsObjectDetailSections.view, "View")}</Link>}</td>
         </tr>)}</tbody>
       </table></div>}
@@ -306,11 +346,11 @@ function SalesQuotationRevisions({ detail }: { detail: ObjectDetail }) {
 }
 
 function SalesOrderLines({ detail }: { detail: ObjectDetail }) {
-  const { language, text } = useI18n();
-  if (detail.entityType !== "sales_order") return null;
-  const record = detail.subject.entityType === "sales_order" ? detail.subject.record : null;
+  const { language, text, t } = useI18n();
+  if (detail.subject.entityType !== "sales_order") return null;
+  const record = detail.subject.record;
   const currency = record?.currency || "CNY";
-  const documentTotal = record?.total_amount ?? null;
+  const documentTotal = record && salesAmount(record);
   const totals = detail.salesOrderTotals;
   return <>
     <Section title={text(zhCN.componentsObjectsObjectDetailSections.orderLines, "Order lines")} count={detail.salesOrderItems.length}>
@@ -318,7 +358,7 @@ function SalesOrderLines({ detail }: { detail: ObjectDetail }) {
         <div className="table-scroll"><table className="data-table object-detail-table">
           <thead><tr><th>{text(zhCN.componentsObjectsObjectDetailSections.product, "Product")}</th><th>SKU</th><th>{text(zhCN.componentsObjectsObjectDetailSections.specification, "Specification")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.quantity, "Quantity")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.unit, "Unit")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.listPrice, "List price")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.unitPrice, "Unit price")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.taxRate, "Tax rate")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.amount, "Amount")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.promised, "Promised")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.comment, "Notes")}</th></tr></thead>
           <tbody>{detail.salesOrderItems.map((item) => {
-            const lineTotal = item.is_gift ? 0 : (item.amount ?? (item.unit_price == null ? null : item.unit_price * item.quantity));
+            const lineTotal = item.amount ?? (item.unit_price != null ? item.unit_price * item.quantity : item.is_gift ? 0 : null);
             return <tr key={item.id}>
               <td><strong>{item.product?.name || item.product_name_snapshot || "—"}</strong>{item.is_gift && <small className="object-gift-tag">{text(zhCN.componentsObjectsObjectDetailSections.gift, "Gift")}</small>}{item.product?.product_code && <small>{item.product.product_code}</small>}{item.product_id && <small className="object-inline-id">{item.product_id}</small>}</td>
               <td>{item.sku ? <><strong className="mono-cell">{item.sku.sku_code || item.sku.id}</strong>{Object.keys(item.sku.variant_attrs).length > 0 && <small className="object-variant-list">{variantSummary(item.sku.variant_attrs)}</small>}</> : !item.sku_id && item.sku_pending ? <span className="object-pending-sku">{text(zhCN.componentsObjectsObjectDetailSections.sKUPending, "SKU pending")}</span> : item.sku_id ? <><span className="mono-cell">{item.sku_id}</span><small>{text(zhCN.componentsObjectsObjectDetailSections.sKUCatalogInformationUnavailable, "SKU catalog information unavailable")}</small></> : "—"}</td><td>{item.spec || item.product?.spec || "—"}</td><td>{item.quantity}</td><td>{item.unit || item.product?.unit || "—"}</td>
@@ -329,7 +369,8 @@ function SalesOrderLines({ detail }: { detail: ObjectDetail }) {
           })}</tbody>
           {totals && <tfoot>
             <tr><td colSpan={8}>{text(zhCN.componentsObjectsObjectDetailSections.lineTotal2, "Line total")}</td><td><strong>{formatMoney(totals.computedTotal, currency, language)}</strong>{(totals.unpricedItemCount > 0 || totals.pendingSkuCount > 0) && <small>{totals.unpricedItemCount > 0 && text(zhCN.componentsObjectsObjectDetailSections.unpricedLines(`${totals.unpricedItemCount}`), `${totals.unpricedItemCount} unpriced lines`)}{totals.pendingSkuCount > 0 && text(zhCN.componentsObjectsObjectDetailSections.sKUsPending(`${totals.pendingSkuCount}`), ` · ${totals.pendingSkuCount} SKUs pending`)}</small>}</td><td colSpan={2} /></tr>
-            {documentTotal != null && <tr><td colSpan={8}>{text(zhCN.componentsObjectsObjectDetailSections.documentTotal, "Document total")}</td><td><strong>{formatMoney(documentTotal, currency, language)}</strong>{Math.abs(documentTotal - totals.computedTotal) > 0.005 && <small>{text(zhCN.componentsObjectsObjectDetailSections.differsFromLineTotalRoundingNegotiated, "Differs from line total (rounding / negotiated)")}</small>}</td><td colSpan={2} /></tr>}
+            {!!totals.adjustmentsTotal && <tr><td colSpan={8}>{t("adjustments")}</td><td>{formatMoney(totals.adjustmentsTotal, currency, language)}</td><td colSpan={2} /></tr>}
+            {documentTotal != null && <tr><td colSpan={8}>{text(zhCN.componentsObjectsObjectDetailSections.documentTotal, "Document total")}</td><td><strong>{formatMoney(documentTotal, currency, language)}</strong>{Math.abs(documentTotal - totals.computedTotal - (totals.adjustmentsTotal ?? 0)) > 0.005 && <small>{text(zhCN.componentsObjectsObjectDetailSections.differsFromLineTotalRoundingNegotiated, "Differs from line total (rounding / negotiated)")}</small>}</td><td colSpan={2} /></tr>}
           </tfoot>}
         </table></div>}
     </Section>
@@ -339,7 +380,7 @@ function SalesOrderLines({ detail }: { detail: ObjectDetail }) {
 
 function SalesOrderQuotationLink({ detail }: { detail: ObjectDetail }) {
   const { language, text } = useI18n();
-  if (detail.entityType !== "sales_order") return null;
+  if (detail.subject.entityType !== "sales_order") return null;
   const order = detail.subject.entityType === "sales_order" ? detail.subject.record : null;
   const quotation = detail.quotationLink;
   return <Section
@@ -355,7 +396,7 @@ function SalesOrderQuotationLink({ detail }: { detail: ObjectDetail }) {
           <div><dt>{text(zhCN.componentsObjectsObjectDetailSections.reason, "Reason")}</dt><dd>{quotation.title}</dd></div>
           <div><dt>{text(zhCN.componentsObjectsObjectDetailSections.customer, "Customer")}</dt><dd>{quotation.customer_name_snapshot || "—"}</dd></div>
           <div><dt>{text(zhCN.componentsObjectsObjectDetailSections.status, "Status")}</dt><dd><ObjectStatus status={quotation.status} /></dd></div>
-          <div><dt>{text(zhCN.componentsObjectsObjectDetailSections.quoteTotal, "Quote total")}</dt><dd>{formatMoney(quotation.total_amount, quotation.currency, language)}</dd></div>
+          <div><dt>{text(zhCN.componentsObjectsObjectDetailSections.quoteTotal, "Quote total")}</dt><dd><SalesAmount record={quotation} /></dd></div>
           <div><dt>{text(zhCN.componentsObjectsObjectDetailSections.validUntil, "Valid until")}</dt><dd>{formatDate(quotation.valid_until, language)}</dd></div>
         </dl>}
   </Section>;
@@ -381,7 +422,8 @@ function BusinessObjectLinks({ detail }: { detail: ObjectDetail }) {
 
 function RuleHistory({ detail }: { detail: ObjectDetail }) {
   const { language, text } = useI18n();
-  return <Section title={text(zhCN.componentsObjectsObjectDetailSections.businessRules(`${detail.objectType}`), `${detail.objectType} business rules`)} count={detail.rules.length} description={text(zhCN.componentsObjectsObjectDetailSections.agentsReadTheVersionInForceSupersededVersionsRemain, "Agents read the version in force; superseded versions remain so past decisions stay traceable.")}>
+  const label = detailTypeTitle(detail, text);
+  return <Section title={text(zhCN.componentsObjectsObjectDetailSections.businessRules(label), `Business rules · ${label}`)} count={detail.rules.length} description={text(zhCN.componentsObjectsObjectDetailSections.agentsReadTheVersionInForceSupersededVersionsRemain, "Agents read the version in force; superseded versions remain so past decisions stay traceable.")}>
     {detail.rules.length === 0 ? <EmptySection>{text(zhCN.componentsObjectsObjectDetailSections.noBusinessRuleHasBeenPublishedForThisType, "No business rule has been published for this type.")}</EmptySection> :
       <div className="table-scroll"><table className="data-table object-detail-table">
         <thead><tr><th>{text(zhCN.componentsObjectsObjectDetailSections.kind, "Kind")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.name, "Name")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.revision, "Version")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.status, "Status")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.inForce, "In force")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.rule, "Rule")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.publishedBy, "Published by")}</th><th>{text(zhCN.componentsObjectsObjectDetailSections.published, "Published")}</th></tr></thead>

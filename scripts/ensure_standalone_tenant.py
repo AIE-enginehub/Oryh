@@ -34,6 +34,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.security import hash_password
 from app.models import ApiKey, Tenant, User, generate_api_key, hash_api_key
+from app.services.audit import record_audit
 from app.services.provisioning import provision_tenant_defaults
 from app.services.tenants import derive_tenant_slug
 
@@ -79,6 +80,10 @@ def ensure_standalone_tenant(db: Session) -> dict | None:
     provision_tenant_defaults(db, tenant.id)
     if seed_sample:
         populate_sample_workspace(db, tenant.id)
+    if generated_password:
+        db.flush()
+        record_audit(db, tenant_id=tenant.id, entity_type="user", entity_id=admin.id,
+                     action="user.initial_password_generated", actor="standalone")
     db.commit()
 
     return {

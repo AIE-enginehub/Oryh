@@ -49,7 +49,9 @@ it and it is not echoed.
 ## Sign in
 
 Open <http://127.0.0.1:8080/> (or your `ORYH_BASE_URL`) and sign in as the
-administrator. Change the password immediately if it was generated.
+administrator. Select **Change password**, enter the current password and confirm
+the new one. Other browser sessions will need to sign in again. Older releases
+without this action can use the reset link described below.
 
 The default Northwind Instruments workspace contains fictional employees,
 customers, documents and published rules. If you set

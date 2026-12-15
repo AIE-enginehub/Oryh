@@ -81,7 +81,7 @@ describe("object browser", () => {
     renderRoute("/objects?kind=business_object&object_type=contract&page=1", <ObjectsPage />);
 
     expect(await screen.findByText(zhCN.pagesObjectsPage.title)).toBeInTheDocument();
-    expect(screen.getAllByText(zhCN.pagesObjectsPage.userUser1).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(zhCN.pagesObjectsPage.userUser1)).length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: zhCN.pagesObjectsPage.name })).toHaveAttribute("href", expect.stringContaining("/objects/business_object/object-1"));
 
     await user.type(screen.getByRole("searchbox", { name: zhCN.pagesObjectsPage.name2 }), zhCN.pagesObjectsPage.message);
@@ -119,13 +119,14 @@ describe("object browser", () => {
       created_at: "2026-07-21T08:00:00Z", updated_at: null,
     };
     api.listObjectRecords.mockResolvedValue({
-      data: [{ entityType: "sales_quotation", record: quotation }],
+      data: [{ entityType: "sales_quotation", record: { ...quotation, total_amount: null, adjusted_total: 16800 } }],
       meta: { total: 1, page: 1, page_size: 20, pages: 1 },
     });
     api.resolveObjectListDisplayNames.mockResolvedValue({ employees: { "employee-1": zhCN.pagesObjectsPage.employee1 }, actors: {} });
     renderRoute("/objects?kind=builtin&object_type=sales_quotation&page=1", <ObjectsPage />);
 
     expect(await screen.findByText("QT-000123")).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector(".object-type-item.selected b")).toHaveTextContent("1"));
     expect(screen.getByText(zhCN.pagesObjectsPage.customerNameSnapshot)).toBeInTheDocument();
     expect(screen.getByText(zhCN.pagesObjectsPage.message5)).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: zhCN.pagesObjectsPage.name7 })).toBeInTheDocument();
@@ -133,6 +134,12 @@ describe("object browser", () => {
     await waitFor(() => expect(api.listObjectRecords).toHaveBeenCalledWith(expect.objectContaining({
       entityType: "sales_quotation", objectType: "sales_quotation", page: 1,
     })));
+
+    api.listObjectRecords.mockResolvedValue({ data: [], meta: { total: 0, page: 1, page_size: 20, pages: 1 } });
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText(zhCN.pagesObjectsPage.state), "draft");
+    await waitFor(() => expect(screen.queryByText("QT-000123")).not.toBeInTheDocument());
+    expect(document.querySelector(".object-type-item.selected b")).toHaveTextContent("1");
   });
 
   it("lists sales orders with order no, customer, amount and tracking columns", async () => {
@@ -147,7 +154,7 @@ describe("object browser", () => {
       created_at: "2026-07-22T08:00:00Z", updated_at: null,
     };
     api.listObjectRecords.mockResolvedValue({
-      data: [{ entityType: "sales_order", record: order }],
+      data: [{ entityType: "sales_order", record: { ...order, adjusted_total: 17000 } }],
       meta: { total: 1, page: 1, page_size: 20, pages: 1 },
     });
     api.resolveObjectListDisplayNames.mockResolvedValue({ employees: { "employee-1": zhCN.pagesObjectsPage.employee1 }, actors: {} });

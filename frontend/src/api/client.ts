@@ -754,6 +754,10 @@ export function browserLogin(input: LoginInput): Promise<BrowserLoginData> {
   });
 }
 
+export function changePassword(input: components["schemas"]["ChangePasswordRequest"]) {
+  return jsonRequest<BrowserLoginData>("/api/v1/auth/browser/change-password", "POST", input);
+}
+
 export function requestOwnPasswordReset(
   input: PasswordResetRequestInput,
 ): Promise<PasswordResetRequestRead> {

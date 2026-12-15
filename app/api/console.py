@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from app.api.deps import Actor, get_actor
 from app.db.session import get_db
 from app.models import Tenant, User
-from app.services.console import dashboard_counts
+from app.services.console import dashboard_counts, sample_invoice_id, uses_initial_password
+from app.core.config import settings
 
 
 router = APIRouter(prefix="/console", tags=["console"])
@@ -37,6 +38,8 @@ class ConsoleBootstrapData(BaseModel):
     role: str
     permissions: list[str]
     employee_id: str | None = None
+    console_delivery: bool | None = None
+    initial_password: bool | None = None
 
 
 class ConsoleBootstrapResponse(BaseModel):
@@ -54,6 +57,7 @@ class ConsoleDashboardCounts(BaseModel):
 
 class ConsoleDashboardData(BaseModel):
     counts: ConsoleDashboardCounts
+    sample_invoice_id: str | None = None
 
 
 class ConsoleDashboardResponse(BaseModel):
@@ -69,7 +73,7 @@ def require_user_actor(actor: Actor) -> None:
         )
 
 
-@router.get("/bootstrap", response_model=ConsoleBootstrapResponse)
+@router.get("/bootstrap", response_model=ConsoleBootstrapResponse, response_model_exclude_unset=True)
 def bootstrap(
     actor: Annotated[Actor, Depends(get_actor)],
     db: Annotated[Session, Depends(get_db)],
@@ -85,7 +89,13 @@ def bootstrap(
             detail="authenticated console identity no longer exists",
         )
 
+    hints = {}
+    if settings.email_backend == "console":
+        hints["console_delivery"] = True
+    if settings.resolved_edition == "standalone" and uses_initial_password(db, user):
+        hints["initial_password"] = True
     return ConsoleBootstrapResponse(
+        meta=ConsoleMeta(),
         data=ConsoleBootstrapData(
             user=ConsoleUserIdentity(id=user.id, email=user.email, name=user.name),
             tenant=ConsoleTenantIdentity(
@@ -96,15 +106,17 @@ def bootstrap(
             role=actor.role,
             permissions=sorted(actor.permissions),
             employee_id=actor.employee_id,
+            **hints,
         )
     )
 
 
-@router.get("/dashboard", response_model=ConsoleDashboardResponse)
+@router.get("/dashboard", response_model=ConsoleDashboardResponse, response_model_exclude_none=True)
 def dashboard(
     actor: Annotated[Actor, Depends(get_actor)],
     db: Annotated[Session, Depends(get_db)],
 ) -> ConsoleDashboardResponse:
     require_user_actor(actor)
-    counts = ConsoleDashboardCounts(**dashboard_counts(db, actor.tenant_id))
-    return ConsoleDashboardResponse(data=ConsoleDashboardData(counts=counts))
+    counts = ConsoleDashboardCounts(**dashboard_counts(db, actor))
+    example = sample_invoice_id(db, actor) if settings.resolved_edition == "standalone" and actor.role == "admin" else None
+    return ConsoleDashboardResponse(data=ConsoleDashboardData(counts=counts, sample_invoice_id=example))

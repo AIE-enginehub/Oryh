@@ -156,3 +156,56 @@ def test_demo_setting_does_not_seed_an_existing_workspace(monkeypatch) -> None:
             assert ensure_standalone_tenant(db) is None
             assert db.scalar(select(func.count()).select_from(Product)) == 0
             assert db.scalar(select(Tenant.name)) == "Existing Company"
+
+
+def test_first_run_dashboard_and_document_amounts(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "edition", "standalone")
+    monkeypatch.setattr(settings, "standalone_seed_sample", True)
+    monkeypatch.setattr(settings, "standalone_admin_password", "")
+    with make_stack() as (client, _engine):
+        with client.session_factory() as db:
+            created = ensure_standalone_tenant(db)
+        assert client.post("/api/v1/auth/browser/login", json={
+            "email": created["admin_email"], "password": created["admin_password"],
+        }).status_code == 200
+
+        def read(path):
+            response = client.get(f"/api/v1/{path}")
+            assert response.status_code == 200
+            return response.json()["data"]
+
+        assert read("console/bootstrap")["initial_password"] is True
+        dashboard = read("console/dashboard")
+        assert dashboard["counts"]["objects"] == 3
+        invoice, = read("invoices?outstanding=true")
+        assert dashboard["sample_invoice_id"] == invoice["id"]
+        assert invoice["total_amount"] is None
+        for row in (invoice, read(f"invoices/{invoice['id']}/detail")):
+            assert row["billed_total"] == row["outstanding_amount"] == 7400
+            assert row["applied_amount"] == 0
+
+        quote, = read("sales-quotations")
+        assert quote["total_amount"] == quote["adjusted_total"] == 11200
+        draft = client.post("/api/v1/sales-quotations", headers={"X-CSRF-Token": client.cookies["oryh_csrf"]}, json={
+            "employee_id": read("console/bootstrap")["employee_id"],
+            "customer_id": invoice["customer_id"], "title": "Cascade kit trial 01", "currency": "USD",
+            "items": [{"line_no": 1, "product_name_snapshot": "Portable Calibration Kit",
+                       "quantity": 2, "unit_price": 1250}],
+        })
+        assert draft.status_code == 201
+        draft_id = draft.json()["data"]["id"]
+        assert read("console/dashboard")["counts"]["objects"] == 4
+        assert next(row for row in read("object-directory") if row["object_type"] == "sales_quotation")["count"] == 2
+        listed = next(row for row in read("sales-quotations") if row["id"] == draft_id)
+        detail = read(f"sales-quotations/{draft_id}/detail")
+        assert listed["total_amount"] is None and listed["unpriced_item_count"] == 0
+        assert listed["adjusted_total"] == detail["adjusted_total"] == detail["revisions"][0]["adjusted_total"] == 2500
+        assert client.post("/api/v1/auth/browser/change-password",
+                           headers={"X-CSRF-Token": client.cookies["oryh_csrf"]},
+                           json={"current_password": created["admin_password"], "new_password": "new-test-pass"}).status_code == 200
+        assert not read("console/bootstrap").get("initial_password")
+        with client.session_factory() as db:
+            db.get(Invoice, invoice["id"]).deleted_at = datetime.now(timezone.utc)
+            db.commit()
+        assert read("console/dashboard")["counts"]["objects"] == 3
+        assert not read("console/dashboard").get("sample_invoice_id")

@@ -145,6 +145,12 @@ Everything else comes from conversation: who the customer is, what to quote, at 
    One transaction: a bad line rolls the whole quotation back, so a retry
    never finds a half-built draft. The response echoes the lines as they
    landed — that IS the material for the pre-submit read-back.
+   For a saved draft, report its number, status, currency and declared total
+   or the adjusted line total. Flag any unpriced lines. If the principal can
+   browse business objects in the console, include a link using the saved
+   quotation ID and the configured console origin:
+   `{{ORYH_BASE_URL}}/console/objects/sales_quotation/{id}?kind=builtin&object_type=sales_quotation`.
+   Keep credentials out of the URL. A preview alone has no saved record.
    (`POST /sales-quotation-items` still exists for adding a line to an
    existing `draft`/`returned` quotation — a 409 there means revise instead.)
 7. **Submit**: `POST /sales-quotations/{id}/submit` — only after the pre-submit read-back below got an explicit yes. Idempotent while already `submitted`: it returns the existing document without another submission fact or approval round. Internal approval (if the tenant requires any) runs from here; a tenant with no rules gets it finalized by the flow agent without human nodes.

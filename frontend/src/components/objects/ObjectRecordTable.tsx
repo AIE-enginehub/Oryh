@@ -1,7 +1,7 @@
 import { zhCN } from "../../locales/zh-CN/console";
 import { Link } from "react-router-dom";
 
-import type { ObjectDisplayNames, ObjectListRecord } from "../../api/objects";
+import type { ObjectDisplayNames, ObjectListRecord, SalesOrder, SalesQuotation } from "../../api/objects";
 import { useI18n } from "../../i18n";
 
 // A lookup, not a ternary chain. The chain fell through to "payslip" for
@@ -84,6 +84,21 @@ export function formatMoney(value: number | null | undefined, currency: string, 
   }
 }
 
+type Sale = SalesOrder | SalesQuotation;
+
+export function salesAmount(record: Sale) {
+  return record.total_amount ?? (record.unpriced_item_count ? null : record.adjusted_total);
+}
+
+export function SalesAmount({ record }: { record: Sale }) {
+  const { language, t } = useI18n();
+  const amount = salesAmount(record);
+  return <>
+    {(amount != null || !record.unpriced_item_count) && formatMoney(amount, record.currency, language)}
+    {!!record.unpriced_item_count && <small>{t("unpriced")} ({record.unpriced_item_count})</small>}
+  </>;
+}
+
 function detailUrl(item: ObjectListRecord, objectType: string): string {
   const search = new URLSearchParams({
     kind: item.entityType === "business_object" ? "business_object" : "builtin",
@@ -103,7 +118,7 @@ type ObjectRecordTableProps = ObjectDisplayNames & {
 };
 
 export function ObjectRecordTable({ records, objectType, employees, actors }: ObjectRecordTableProps) {
-  const { language, text } = useI18n();
+  const { language, text, t } = useI18n();
   const entityType = records[0]?.entityType;
   if (!entityType) return null;
 
@@ -187,7 +202,7 @@ export function ObjectRecordTable({ records, objectType, employees, actors }: Ob
               <td><strong className="mono-cell">{record.quote_number}</strong>{record.revision_no > 1 && <small>{text(zhCN.componentsObjectsObjectRecordTable.rev(`${record.revision_no}`), `Rev ${record.revision_no}`)}</small>}</td>
               <td>{record.customer_name_snapshot || "—"}</td>
               <td><strong>{record.title}</strong></td>
-              <td>{formatMoney(record.total_amount, record.currency, language)}</td>
+              <td><SalesAmount record={record} /></td>
               <td>{formatDate(record.valid_until, language)}</td>
               <td><ObjectStatus status={record.status} /></td>
               <td className="row-actions"><Link className="text-action" to={detailUrl(item, objectType)}>{text(zhCN.componentsObjectsObjectRecordTable.viewDetails, "View details")}</Link></td>
@@ -209,7 +224,7 @@ export function ObjectRecordTable({ records, objectType, employees, actors }: Ob
             return <tr key={record.id}>
               <td><strong className="mono-cell">{record.order_no}</strong>{record.source_quote_number && <small>{text(zhCN.componentsObjectsObjectRecordTable.quote(`${record.source_quote_number}`), `Quote ${record.source_quote_number}`)}</small>}</td>
               <td>{record.customer_name_snapshot || "—"}</td>
-              <td>{formatMoney(record.total_amount, record.currency, language)}</td>
+              <td><SalesAmount record={record} /></td>
               <td><ObjectStatus status={record.status} /></td>
               <td>{formatDate(record.promised_date, language)}</td>
               <td className="mono-cell">{record.logistics_tracking_no || "—"}</td>
@@ -231,12 +246,12 @@ export function ObjectRecordTable({ records, objectType, employees, actors }: Ob
             const record = item.record;
             return <tr key={record.id}>
               <td><strong className="mono-cell">{record.invoice_no}</strong>{record.tax_invoice_number && <small className="mono-cell">{record.tax_invoice_number}</small>}</td>
-              <td>{invoiceDirectionLabel(record.direction, text)}</td>
+              <td className="invoice-direction">{invoiceDirectionLabel(record.direction, text)}</td>
               <td>{record.counterparty_name_snapshot || "—"}</td>
-              {/* a payslip declares no total of its own — net pay is the sum of its
-                  lines, so the header has nothing to show here */}
-              <td>{record.direction === "payroll" ? "—" : formatMoney(record.total_amount, record.currency, language)}</td>
-              <td>{formatMoney(record.applied_amount, record.currency, language)}</td>
+              <td>{formatMoney(record.billed_total ?? record.total_amount, record.currency, language)}</td>
+              <td>{formatMoney(record.applied_amount, record.currency, language)}
+                {record.outstanding_amount != null && <small>{t("outstanding")} {formatMoney(record.outstanding_amount, record.currency, language)}</small>}
+              </td>
               <td>{record.direction === "payroll" ? formatDate(record.period_end, language) : formatDate(record.due_date, language)}</td>
               <td><ObjectStatus status={record.status} /></td>
               <td className="row-actions"><Link className="text-action" to={detailUrl(item, objectType)}>{text(zhCN.componentsObjectsObjectRecordTable.viewDetails, "View details")}</Link></td>

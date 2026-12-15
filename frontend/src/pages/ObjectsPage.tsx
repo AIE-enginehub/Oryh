@@ -1,5 +1,6 @@
+import { BUILTIN_TYPE_LABELS } from "../objectLabels";
 import { zhCN } from "../locales/zh-CN/console";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 
@@ -8,6 +9,8 @@ import {
   getObjectDirectory,
   listObjectRecords,
   resolveObjectListDisplayNames,
+  type BuiltinObjectType,
+  type ObjectDirectory,
   type ObjectEntityKind,
   type ObjectEntityType,
   type ObjectTypeSummary,
@@ -41,20 +44,8 @@ function selectionFromParams(kind: string | null, objectType: string): {
 
 type LocalText = (chinese: string, english: string) => string;
 
-const BUILTIN_TYPE_LABELS: Partial<Record<ObjectEntityType, [string, string]>> = {
-  timesheet_header: [zhCN.pagesObjectsPage.title4, "Timesheets"],
-  expense_claim: [zhCN.pagesObjectsPage.title3, "Expense claims"],
-  purchase_request: [zhCN.pagesObjectsPage.title42, "Purchase requests"],
-  sales_quotation: [zhCN.pagesObjectsPage.title5, "Sales quotations"],
-  sales_order: [zhCN.pagesObjectsPage.title6, "Sales orders"],
-  invoice: [zhCN.pagesObjectsPage.message6, "Invoices"],
-  payment: [zhCN.pagesObjectsPage.message7, "Payments"],
-  billing_account: [zhCN.pagesObjectsPage.message8, "Billing accounts"],
-  resource_booking: [zhCN.pagesObjectsPage.title7, "Resource bookings"],
-};
-
 function typeTitle(type: ObjectTypeSummary, text: LocalText): string {
-  const labels = type.entityKind === "builtin" ? BUILTIN_TYPE_LABELS[type.objectType as ObjectEntityType] : undefined;
+  const labels = type.entityKind === "builtin" ? BUILTIN_TYPE_LABELS[type.objectType as BuiltinObjectType] : undefined;
   return labels ? text(...labels) : type.title;
 }
 
@@ -90,7 +81,8 @@ function syntheticType(kind: ObjectEntityKind, objectType: string, description: 
 }
 
 export function ObjectsPage() {
-  const { language, text } = useI18n();
+  const { language, text, t } = useI18n();
+  const cache = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const objectType = searchParams.get("object_type")?.trim() ?? "";
   const selection = selectionFromParams(searchParams.get("kind"), objectType);
@@ -104,10 +96,16 @@ export function ObjectsPage() {
   useEffect(() => setKeywordDraft(keyword), [keyword]);
 
   const directory = useQuery({
+    staleTime: 0,
+    refetchOnWindowFocus: "always",
     queryKey: ["objects", "directory", language],
     queryFn: () => getObjectDirectory(language),
   });
   const records = useQuery({
+    staleTime: 0,
+    refetchOnWindowFocus: "always",
+    // A local agent may write while the console stays visible alongside it.
+    refetchInterval: 15_000,
     queryKey: ["objects", "records", selection?.entityType, objectType, { keyword, status, page }],
     queryFn: () => listObjectRecords({
       entityType: selection!.entityType,
@@ -142,6 +140,19 @@ export function ObjectsPage() {
     }
     return types;
   }, [directory.data?.types, objectType, selection, text]);
+
+  // Both built-in queries include archived rows. Custom counts are live-only.
+  // Cache the count so applying a filter or switching types cannot undo it.
+  const total = records.data?.meta.total;
+  useEffect(() => {
+    if (selection?.entityKind !== "builtin" || total == null || keyword || status || records.isFetching) return;
+    const entry = directory.data?.types.find((type) => type.entityKind === "builtin" && type.objectType === objectType);
+    if (!entry || entry.count === total) return;
+    cache.setQueryData<ObjectDirectory>(["objects", "directory", language], (current) => current && {
+      ...current,
+      types: current.types.map((type) => type === entry ? { ...type, count: total } : type),
+    });
+  }, [cache, directory.data, keyword, language, objectType, records.isFetching, selection?.entityKind, status, total]);
 
   const selectedType = availableTypes.find((type) =>
     type.entityKind === selection?.entityKind && type.objectType === objectType) ?? null;
@@ -190,7 +201,6 @@ export function ObjectsPage() {
     <div className="objects-page" data-testid="objects-page">
       <header className="page-intro">
         <div>
-          <span className="eyebrow">Object registry</span>
           <h2>{text(zhCN.pagesObjectsPage.businessObjects, "Business objects")}</h2>
           <p>{text(zhCN.pagesObjectsPage.browseBuiltInRecordsAndCustomObjectsInOne, "Browse built-in records and custom objects in one place, then inspect business rules, approvals, to-dos, and audit history.")}</p>
         </div>
@@ -246,7 +256,7 @@ export function ObjectsPage() {
           ) : (
             <section className="data-panel object-record-panel" aria-label={text(zhCN.pagesObjectsPage.records(`${selectedType ? typeTitle(selectedType, text) : objectType}`), `${selectedType ? typeTitle(selectedType, text) : objectType} records`)}>
               <header className="object-workspace-header">
-                <div><span className="eyebrow">{selection.entityKind === "builtin" ? "Built-in entity" : "Business object"}</span><h3>{selectedType ? typeTitle(selectedType, text) : objectType}</h3><code>{objectType}</code></div>
+                <div><span className="eyebrow">{selection.entityKind === "builtin" ? text(zhCN.pagesObjectDetailPage.builtInEntity, "Built-in entity") : text(zhCN.pagesObjectDetailPage.customObject, "Custom object")}</span><h3>{selectedType ? typeTitle(selectedType, text) : objectType}</h3><code>{objectType}</code></div>
                 <span className="object-record-count">{records.data ? text(zhCN.pagesObjectsPage.records2(`${records.data.meta.total}`), `${records.data.meta.total} records`) : text(zhCN.pagesObjectsPage.counting, "Counting…")}</span>
               </header>
               <form className="object-filter-bar" onSubmit={submitFilters}>
@@ -257,12 +267,13 @@ export function ObjectsPage() {
                   {status && !selectedType?.statuses.includes(status) && <option value={status}>{selectedType?.entityKind === "builtin" ? builtinStatusLabel(status, text) : status}</option>}
                 </select></label>
                 <button className="button" type="submit">{text(zhCN.pagesObjectsPage.filter, "Filter")}</button>
+                <button className="button quiet" type="button" disabled={records.isFetching || directory.isFetching}
+                  onClick={() => { void directory.refetch(); void records.refetch(); }}>{t("refresh")}</button>
                 {(keyword || status) && <button className="button quiet" type="button" onClick={() => {
                   setKeywordDraft("");
                   setSearchParams({ kind: selection.entityKind, object_type: objectType, page: "1" });
                 }}>{text(zhCN.pagesObjectsPage.clear, "Clear")}</button>}
               </form>
-              {records.isFetching && !records.isPending && <div className="object-refreshing" role="status">{text(zhCN.pagesObjectsPage.updatingResults, "Updating results…")}</div>}
               {displayNames.isError && <div className="object-refreshing" role="status">{text(zhCN.pagesObjectsPage.nameResolutionIsTemporarilyUnavailableRecordIDsAreShown, "Name resolution is temporarily unavailable; record IDs are shown instead.")}</div>}
               <ListState
                 loading={records.isPending}

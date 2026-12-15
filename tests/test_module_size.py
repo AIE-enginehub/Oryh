@@ -20,7 +20,7 @@ BASELINE = {
     "app/schemas.py": 6980,
     "app/models.py": 5449,
     "app/api/master_data.py": 3783,
-    "app/api/billing.py": 3708,
+    "app/api/billing.py": 3673,
 }
 
 

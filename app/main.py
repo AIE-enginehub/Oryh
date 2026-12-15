@@ -101,9 +101,13 @@ def _json_safe(value):
 async def _validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
     from fastapi.encoders import jsonable_encoder
 
+    errors = exc.errors()
+    if request.url.path == f"{API_PREFIX}/auth/browser/change-password":
+        # Missing-field errors can include the entire body, including both passwords.
+        errors = [{k: error[k] for k in ("loc", "msg", "type")} for error in errors]
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        content={"detail": _json_safe(jsonable_encoder(exc.errors()))},
+        content={"detail": _json_safe(jsonable_encoder(errors))},
     )
 app.add_middleware(RequestBaseUrlMiddleware)
 app.add_middleware(LegacyWebUsageMiddleware)

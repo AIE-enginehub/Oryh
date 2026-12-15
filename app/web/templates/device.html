@@ -15,11 +15,11 @@
   <p class="muted">Approving gives this device its own access credential with your role's permissions and installs your personal skill bundle on it. Only approve if you started this from your own agent just now.</p>
   <p>Code: <code>{{ auth.user_code }}</code></p>
   <div class="row">
-    <form method="post" action="/web/device/approve">
+    <form method="post" action="/web/device/approve?lang=en">
       <input type="hidden" name="code" value="{{ auth.user_code }}">
       <button type="submit">Authorize</button>
     </form>
-    <form method="post" action="/web/device/deny">
+    <form method="post" action="/web/device/deny?lang=en">
       <input type="hidden" name="code" value="{{ auth.user_code }}">
       <button type="submit" class="plain">Deny</button>
     </form>
@@ -28,11 +28,12 @@
   <h1>Connect a device</h1>
   <p class="muted">Enter the code shown by your agent (e.g. WorkBuddy) to connect it to your ORYH account.</p>
   <form method="get" action="/web/device">
+    <input type="hidden" name="lang" value="en">
     <label for="code">Device code</label>
     <input id="code" name="code" required maxlength="16" placeholder="XXXX-XXXX" value="{{ code or '' }}" autocomplete="off">
     <button type="submit">Continue</button>
   </form>
-  <p class="muted">Agent doesn't have a code to show you yet? <a href="/web/connect">Get the oryh-connect skill</a> first.</p>
+  <p class="muted">Agent doesn't have a code to show you yet? <a href="/web/connect?lang=en">Get the oryh-connect skill</a> first.</p>
   {% endif %}
 </div>
 {% endblock %}

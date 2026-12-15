@@ -88,6 +88,10 @@ Optional string query: `kind`, `entity_kind`, `object_type`, `name`, `code`, `ca
 
 ## GET /business-rules/{rule_id}/attachments/{attachment_id}/content — Get Business Rule Attachment
 
+## GET /console/bootstrap — Bootstrap
+
+## GET /console/dashboard — Dashboard
+
 ## GET /customer-products — List Customer Products
 Shared query: `product_id`, `customer_id`, `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`, `currency`
 Optional string query: `customer_product_code`

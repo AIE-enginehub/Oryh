@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.config import settings
 from app.core.permissions import DEFAULT_ROLE_PERMISSIONS
 from app.core.security import hash_token
 from app.models import (
@@ -140,7 +141,8 @@ def user_headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {SESSION_TOKEN}"}
 
 
-def test_bootstrap_returns_authenticated_user_and_tenant_context(client: TestClient) -> None:
+def test_bootstrap_returns_authenticated_user_and_tenant_context(client: TestClient, monkeypatch) -> None:
+    monkeypatch.setattr(settings, "email_backend", "console")
     response = client.get("/api/v1/console/bootstrap", headers=user_headers())
 
     assert response.status_code == 200
@@ -158,6 +160,7 @@ def test_bootstrap_returns_authenticated_user_and_tenant_context(client: TestCli
             },
             "role": "admin",
             "permissions": sorted(DEFAULT_ROLE_PERMISSIONS["admin"]),
+            "console_delivery": True,
             "employee_id": EMPLOYEE_ID,
         },
         "meta": {},

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}连接设备{% endblock %}
+{% block content %}
+<div class="card auth-card">
+  {% if result == "approved" %}
+  <h1>设备连接成功</h1>
+  <div class="notice">已授权 {{ client_name or "你的智能体" }} 以 {{ user.name or user.email }} 的身份操作。</div>
+  <p class="muted">现在可以关闭页面并返回智能体，等待安装完成。你可以在<a href="/console/api-keys">访问凭证</a>中管理或撤销设备授权。</p>
+  {% elif result == "denied" %}
+  <h1>已拒绝连接</h1>
+  <p class="muted">未向设备授予权限，可以关闭此页面。</p>
+  {% elif auth %}
+  <h1>连接设备</h1>
+  <p><strong>{{ auth.client_name or "智能体" }}</strong> 请求使用以下身份在 ORYH 中操作 <strong>{{ user.name or user.email }}</strong>。</p>
+  <p class="muted">授权后，该设备会获得具备你当前角色权限的独立访问凭证并安装个人技能包。请仅在你刚刚发起连接，且设备名称和设备码均一致时授权。</p>
+  <p>设备码 <code>{{ auth.user_code }}</code></p>
+  <div class="row">
+    <form method="post" action="/web/device/approve?lang=zh">
+      <input type="hidden" name="code" value="{{ auth.user_code }}">
+      <button type="submit">确认授权</button>
+    </form>
+    <form method="post" action="/web/device/deny?lang=zh">
+      <input type="hidden" name="code" value="{{ auth.user_code }}">
+      <button type="submit" class="plain">拒绝</button>
+    </form>
+  </div>
+  {% else %}
+  <h1>连接设备</h1>
+  <p class="muted">输入智能体显示的设备码，将设备连接到你的 ORYH 账号。</p>
+  <form method="get" action="/web/device">
+    <input type="hidden" name="lang" value="zh">
+    <label for="code">设备码</label>
+    <input id="code" name="code" required maxlength="16" placeholder="XXXX-XXXX" value="{{ code or '' }}" autocomplete="off">
+    <button type="submit">继续</button>
+  </form>
+  <p class="muted">没有设备码？请先 <a href="/web/connect?lang=zh">获取连接技能</a>。</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -123,6 +123,9 @@ def test_a_partial_receipt_settles_part_of_an_invoice(client: TestClient) -> Non
     detail = client.get(f"/api/v1/invoices/{invoice['id']}/detail", headers=HEADERS).json()["data"]
     assert detail["applied_amount"] == 4000.0
     assert detail["outstanding_amount"] == 6000.0
+    listed, = client.get("/api/v1/invoices?outstanding=true", headers=HEADERS).json()["data"]
+    for field in ("billed_total", "applied_amount", "outstanding_amount"):
+        assert listed[field] == detail[field]
     # still submitted — partial settlement is not a state
     assert detail["invoice"]["status"] == "submitted"
     assert len(detail["applications"]) == 1

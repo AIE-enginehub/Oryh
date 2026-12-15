@@ -47,6 +47,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app.core.line_math import derive_line_amount
 from app.api.common.charging import order_live_total
+from app.api.common.documents import handles_money, hide_payroll_payments
 from app.api.common import (
     save_rows,
     ListFilters,
@@ -97,7 +98,7 @@ from app.api.common import (
 )
 from app.api.family_routes import Verb, register_document_verbs
 from app.api.registry import ORDER_BY, PAGE, SIZE, ListResource, register
-from app.api.deps import Actor, attributed, get_actor, has_permission, require_permission
+from app.api.deps import Actor, attributed, get_actor, require_permission
 from app.db.session import get_db
 from app.models import (
     Attachment,
@@ -120,6 +121,7 @@ from app.models import (
     Vendor,
 )
 from app.schemas import (
+    ListEnvelope,
     ApplyPaymentEnvelope,
     ApplyPaymentRequest,
     ApplyPaymentResult,
@@ -152,7 +154,6 @@ from app.schemas import (
     InvoiceItemEnvelope,
     InvoiceItemListEnvelope,
     InvoiceItemRead,
-    InvoiceListEnvelope,
     InvoiceOrderMatchLineRead,
     InvoiceOrderMatchRead,
     InvoiceRead,
@@ -192,6 +193,14 @@ from app.services.state_machines import (
 )
 
 router = APIRouter()
+
+
+class InvoiceListRead(InvoiceRead):
+    billed_total: float
+    outstanding_amount: float
+
+
+InvoiceListEnvelope = ListEnvelope[InvoiceListRead]
 
 
 CONTRACT_SIDE_BY_INVOICE_DIRECTION = {"sales": "sales", "purchase": "purchase"}
@@ -266,78 +275,6 @@ def ensure_payment_visible(db: Session, actor: Actor, payment: Payment) -> None:
         and not handles_money(actor)
     ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment not found")
-
-
-def hide_payroll_payments(stmt, actor: Actor):
-    """A payment that settles a payslip carries the net pay as its amount, so
-    the invoice gate would be pointless without this one.
-
-    Two clauses, because the first one alone had a window in it that the
-    live test environment walked straight through. Settlement is what
-    makes a payout *provably* payroll, but the payout exists before it is
-    settled — created, submitted, approved, paid, and only then applied. For
-    that whole stretch it sat in plain view of every colleague, carrying the
-    payee's name and their net pay, and only became confidential after the
-    money had already moved.
-
-    So the second clause gates on the payment itself: money that names another
-    employee as payee is that person's business, whether or not anything has
-    been applied to it yet. It exempts the money handlers, because a cashier
-    processing reimbursement payouts and salary disbursements has to see what they are paying — the
-    exemption is the job, not a hole. Everyone else sees their own payouts and
-    the company's ordinary customer and supplier payments.
-
-    The first clause keeps its full strength, money handlers included: once a
-    payout is applied to somebody's payslip, its amount IS their net pay and
-    nothing below `payroll.read` reads it.
-    """
-    if may_read_payroll(actor):
-        return stmt
-    own = own_employee_id(actor)
-    settles_payroll = (
-        select(PaymentApplication.id)
-        .join(Invoice, PaymentApplication.invoice_id == Invoice.id)
-        .where(
-            PaymentApplication.tenant_id == actor.tenant_id,
-            PaymentApplication.payment_id == Payment.id,
-            Invoice.direction == "payroll",
-            *([] if own is None else [Invoice.payee_employee_id != own]),
-        )
-        .exists()
-    )
-    stmt = stmt.where(~settles_payroll)
-    if handles_money(actor):
-        return stmt
-    return stmt.where(
-        or_(
-            Payment.payee_employee_id.is_(None),
-            *([] if own is None else [Payment.payee_employee_id == own]),
-        )
-    )
-
-
-def handles_money(actor: Actor) -> bool:
-    """Whether this credential's job is moving money. A cashier recording a payout,
-    an accountant matching it, and the approver deciding whether it goes at all have to
-    see payments made to people; an ordinary employee has no such reason.
-
-    `payment.advance` is here because approving a payout you cannot see is not
-    a weaker version of the job, it is none of it: the queue came back empty,
-    so a workspace whose workflow definition routed payroll disbursement through payment
-    approval had a step nobody — human or flow agent — could ever reach. The
-    exemption is the duty, same as for the other two.
-
-    It is a real widening, and worth naming: whoever may approve payouts can
-    read an unsettled payroll payout's amount, which is somebody's net pay.
-    Two things bound it. The first clause of `hide_payroll_payments` keeps its
-    full strength regardless — once applied to a payslip, the amount IS net pay
-    and only `payroll.read` sees it. And this reaches the payout alone; the
-    payslip behind it, with its line-by-line social insurance/individual income tax breakdown, stays shut."""
-    return (
-        has_permission(actor, "payment.record")
-        or has_permission(actor, "payment.apply")
-        or has_permission(actor, "payment.advance")
-    )
 
 
 def ensure_unsettled_fields(document, updates: dict, fields: tuple[str, ...]) -> None:
@@ -729,6 +666,34 @@ def ensure_payslip_line_explains_itself(direction: str, notes, pay_history_id) -
 # --- invoices: one family, both directions -----------------------------------
 
 
+def invoice_summaries(db: Session, tenant_id: str, rows) -> list[dict]:
+    """Compute balances for the visible page without fetching every invoice detail."""
+    ids = [row.id for row in rows if row.total_amount is None]
+    sums = dict(db.execute(
+        select(InvoiceItem.invoice_id, func.sum(invoice_line_value()))
+        .where(
+            InvoiceItem.tenant_id == tenant_id,
+            InvoiceItem.invoice_id.in_(ids),
+            InvoiceItem.deleted_at.is_(None),
+        )
+        .group_by(InvoiceItem.invoice_id)
+    ).all()) if ids else {}
+    result = []
+    for row in rows:
+        billed = float(row.total_amount if row.total_amount is not None else sums.get(row.id) or 0)
+        result.append({
+            **InvoiceRead.model_validate(row).model_dump(by_alias=True),
+            "billed_total": billed,
+            "outstanding_amount": round(billed - float(row.applied_amount or 0), 2),
+        })
+    return result
+
+
+def invoice_line_value():
+    """SQL equivalent of invoice_line_amount, including legacy quantity-only calculations."""
+    return func.coalesce(InvoiceItem.amount, InvoiceItem.quantity * InvoiceItem.unit_price)
+
+
 @router.get("/invoices", response_model=InvoiceListEnvelope, response_model_exclude_unset=True)
 def list_invoices(
     actor: Annotated[Actor, Depends(get_actor)],
@@ -784,7 +749,7 @@ def list_invoices(
         # the billed amount is the declared total when there is one, else the
         # live line sum — the same rule /detail reports, expressed in SQL
         line_sum = (
-            select(func.coalesce(func.sum(InvoiceItem.amount), 0))
+            select(func.coalesce(func.sum(invoice_line_value()), 0))
             .where(
                 InvoiceItem.tenant_id == tenant_id,
                 InvoiceItem.invoice_id == Invoice.id,
@@ -833,7 +798,7 @@ def list_invoices(
         order_by=(Invoice.created_at.desc(), Invoice.id.desc()),
         pagination=page_only_pagination(page, size, default=50),
         sort=order_by,
-        read_model=InvoiceRead,
+        render=lambda rows: invoice_summaries(db, tenant_id, rows),
         extra=extra,
     )
 

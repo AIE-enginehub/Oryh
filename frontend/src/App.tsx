@@ -28,6 +28,7 @@ import {
 } from "./components/AppShell";
 import { canReadBooks } from "./access";
 import { DashboardPage } from "./pages/DashboardPage";
+import { PasswordPage } from "./pages/PasswordPage";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 
@@ -265,6 +266,7 @@ function ConsoleRoutes() {
       <Route element={<SessionBoundary />}>
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/account/password" element={<PasswordPage />} />
         <Route element={<AccessBoundary />}>
           <Route path="/users" element={<UsersPage />} />
           <Route path="/roles" element={<RolesPage />} />

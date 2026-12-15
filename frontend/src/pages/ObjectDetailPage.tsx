@@ -1,3 +1,4 @@
+import { detailTypeTitle } from "../objectLabels";
 import { zhCN } from "../locales/zh-CN/console";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -39,6 +40,8 @@ export function ObjectDetailPage() {
   const validEntityType = isObjectEntityType(entityType) ? entityType : null;
   const decodedRecordId = recordId ? decodeURIComponent(recordId) : "";
   const detail = useQuery({
+    staleTime: 0,
+    refetchOnWindowFocus: "always",
     queryKey: ["objects", "detail", validEntityType, decodedRecordId, language],
     queryFn: () => getObjectDetail(validEntityType!, decodedRecordId, language),
     enabled: validEntityType !== null && decodedRecordId !== "",
@@ -67,9 +70,7 @@ export function ObjectDetailPage() {
       <header className="object-detail-intro">
         <div>
           <Link className="object-back-link" to={backTo}>{text(zhCN.pagesObjectDetailPage.backToObjectRecords, "← Back to object records")}</Link>
-          <span className="eyebrow">Object trace</span>
           <h2>{detail.data?.heading || text(zhCN.pagesObjectDetailPage.loadingObject, "Loading object…")}</h2>
-          <p><code>{validEntityType}</code><span>·</span><code>{decodedRecordId}</code></p>
         </div>
       </header>
 
@@ -84,7 +85,7 @@ export function ObjectDetailPage() {
         {detail.data && <div className="object-detail-stack">
           <section className="object-detail-summary" aria-label={text(zhCN.pagesObjectDetailPage.objectSummary, "Object summary")}>
             <div><span>{text(zhCN.pagesObjectDetailPage.currentStatus, "Current status")}</span><ObjectStatus status={recordStatus(detail.data)} translate={detail.data.entityKind === "builtin"} /></div>
-            <div><span>{text(zhCN.pagesObjectDetailPage.objectType, "Object type")}</span><strong>{detail.data.objectType}</strong><small>{detail.data.entityKind === "builtin" ? text(zhCN.pagesObjectDetailPage.builtInEntity, "Built-in entity") : text(zhCN.pagesObjectDetailPage.customObject, "Custom object")}</small></div>
+            <div><span>{text(zhCN.pagesObjectDetailPage.objectType, "Object type")}</span><strong>{detailTypeTitle(detail.data, text)}</strong><small>{detail.data.entityKind === "builtin" ? text(zhCN.pagesObjectDetailPage.builtInEntity, "Built-in entity") : text(zhCN.pagesObjectDetailPage.customObject, "Custom object")}</small></div>
             <div><span>{text(zhCN.pagesObjectDetailPage.ownerCreator, "Owner / Creator")}</span><strong>{recordOwner(detail.data)}</strong></div>
             <div><span>{text(zhCN.pagesObjectDetailPage.lastUpdated, "Last updated")}</span><strong>{recordUpdated(detail.data, language)}</strong></div>
           </section>

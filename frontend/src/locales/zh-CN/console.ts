@@ -148,6 +148,11 @@ export const zhCN = {
     dismissUpdate: "关闭操作提示" as const,
   },
   componentsObjectsObjectDetailSections: {
+    invoiceDate: "开票日期" as const,
+    invoiceType: "发票类型" as const,
+    taxInvoiceNumber: "税务发票号码" as const,
+    dueDate: "到期日" as const,
+    declaredTotal: "原始表头金额" as const,
     message: "记录 ID" as const,
     objectType: "对象类型" as const,
     title: "标题" as const,
@@ -566,6 +571,7 @@ export const zhCN = {
     message2: "正在载入控制台" as const,
   },
   navigation: {
+    changePassword: "更改当前账号的登录密码",
     financialStatements: "利润表、资产负债表与现金收支汇总" as const,
     message: "工作台" as const,
     message2: "业务概况与常用入口" as const,
@@ -729,7 +735,7 @@ export const zhCN = {
   },
   pagesDashboardPage: {
     businessRecords: "业务记录" as const,
-    businessObjectsOnRecord: "未删除的业务对象" as const,
+    businessObjectsOnRecord: "可见且未删除的内置与自定义记录" as const,
     openToDos: "未完成待办" as const,
     workAwaitingCompletion: "等待处理的工作项" as const,
     overdueToDos: "逾期待办" as const,

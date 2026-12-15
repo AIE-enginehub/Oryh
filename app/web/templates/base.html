@@ -199,8 +199,8 @@
       <a href="/console/dashboard"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>{{ zh_web.open_console if locale == 'zh' else 'Open the console' }}</a>
 
       <div class="group">{{ zh_web.devices if locale == 'zh' else 'Devices' }}</div>
-      <a href="/web/connect" class="{{ 'active' if path == '/web/connect' }}"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg>{{ zh_web.connect_skill if locale == 'zh' else 'Get the connect skill' }}</a>
-      <a href="/web/device" class="{{ 'active' if path == '/web/device' }}"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 18h6"/></svg>{{ zh_web.authorize_device if locale == 'zh' else 'Authorize a device' }}</a>
+      <a href="/web/connect?lang={{ locale }}" class="{{ 'active' if path == '/web/connect' }}"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg>{{ zh_web.connect_skill if locale == 'zh' else 'Get the connect skill' }}</a>
+      <a href="/web/device?lang={{ locale }}" class="{{ 'active' if path == '/web/device' }}"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 18h6"/></svg>{{ zh_web.authorize_device if locale == 'zh' else 'Authorize a device' }}</a>
     </nav>
     <div class="who">
       <div class="avatar">{{ (nav_name or actor.role)[:1] | upper }}</div>

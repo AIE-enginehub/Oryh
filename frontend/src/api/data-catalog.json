@@ -5932,6 +5932,14 @@
           "name": "updated_at",
           "type": "string",
           "format": "date-time"
+        },
+        {
+          "name": "adjusted_total",
+          "type": "number"
+        },
+        {
+          "name": "unpriced_item_count",
+          "type": "integer"
         }
       ],
       "create": [
@@ -6720,6 +6728,14 @@
           "name": "updated_at",
           "type": "string",
           "format": "date-time"
+        },
+        {
+          "name": "adjusted_total",
+          "type": "number"
+        },
+        {
+          "name": "unpriced_item_count",
+          "type": "integer"
         }
       ],
       "create": [
@@ -11687,6 +11703,14 @@
           "name": "updated_at",
           "type": "string",
           "format": "date-time"
+        },
+        {
+          "name": "billed_total",
+          "type": "number"
+        },
+        {
+          "name": "outstanding_amount",
+          "type": "number"
         }
       ],
       "create": [

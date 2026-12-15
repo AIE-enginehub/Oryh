@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}连接智能体{% endblock %}
+{% block pgtitle %}连接智能体{% endblock %}
+{% block pgsub %}<div class="sub">为本机智能体安装连接技能。</div>{% endblock %}
+{% block content %}
+<div class="card auth-card" style="max-width:560px">
+  <h1>{{ skill_name }}</h1>
+  <p>工作区地址 <code>{{ base_url }}</code></p>
+  <p class="muted">请先核对地址。连接包只适用于当前部署，不包含密码、访问凭证、身份信息或公司数据。切换环境时请重新下载。</p>
+  <a class="btn pri" href="/api/v1/connect-skill" download style="margin:16px 0;text-decoration:none">下载 {{ skill_name }}.zip</a>
+  <h2>安装连接技能</h2>
+  <p class="muted">在 macOS、Linux 或 WSL 的下载目录中，选择你的智能体，执行对应命令。如果工作区使用本机地址，请在运行 ORYH 的电脑上安装。</p>
+  {% include "_connect_commands.html" %}
+  <p class="muted">开启新会话，告诉智能体“{{ zh_web.connect_request }}”。在浏览器中核对设备名称和设备码，确认是你本人发起后再授权。智能体随后会自动安装个人技能包。</p>
+  {% if edition == "cloud" %}<p><a href="/docs#install">ORYH 用户指南</a></p>{% endif %}
+  <p class="muted">连接后可以问“只读核对当前工作区和账号。列出一张未结销售发票的编号、客户、币种和余额。没有可见发票就说明情况，不修改数据。”</p>
+  {% if actor %}
+  <p class="muted">每台设备使用独立凭证，可在<a href="/console/api-keys">访问凭证</a>中管理或撤销授权。</p>
+  {% else %}
+  <p class="muted">智能体打开授权页面后，请先<a href="/console/login">登录</a>。</p>
+  {% endif %}
+</div>
+{% endblock %}

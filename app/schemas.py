@@ -3284,6 +3284,7 @@ class PasswordResetRequest(RequestModel):
 
 class PasswordResetRequestRead(BaseModel):
     message: str
+    console_delivery: bool | None = None
 
 
 PasswordResetRequestEnvelope = Envelope[PasswordResetRequestRead]
@@ -4735,7 +4736,12 @@ class SalesQuotationRead(APIModel):
     updated_at: datetime | None = None
 
 
-SalesQuotationListEnvelope = ListEnvelope[SalesQuotationRead]
+class SalesQuotationListRead(SalesQuotationRead):
+    adjusted_total: float | None
+    unpriced_item_count: int
+
+
+SalesQuotationListEnvelope = ListEnvelope[SalesQuotationListRead]
 
 
 class SalesQuotationItemBase(RequestModel):
@@ -5374,9 +5380,6 @@ class InvoiceRead(APIModel):
     )
     created_at: datetime
     updated_at: datetime
-
-
-InvoiceListEnvelope = ListEnvelope[InvoiceRead]
 
 
 InvoiceEnvelope = Envelope[InvoiceRead]
@@ -6022,7 +6025,7 @@ class SalesQuotationDetailRead(BaseModel):
     attachments: list[AttachmentRead]
     # every revision sharing this quote_number, oldest first — the negotiation
     # trail is a fact agents reason over
-    revisions: list[SalesQuotationRead]
+    revisions: list[SalesQuotationListRead]
     # F-38: the approval facts of the revisions this one superseded — a
     # condition attached to v1 is read here when v2 is quoted and ordered
     prior_approval_records: list[ApprovalRecordRead] = Field(default_factory=list)
@@ -6153,9 +6156,6 @@ class SalesOrderRead(APIModel):
     )
     created_at: datetime
     updated_at: datetime | None = None
-
-
-SalesOrderListEnvelope = ListEnvelope[SalesOrderRead]
 
 
 SalesOrderItemAttributionStatus = Literal["attributed", "unattributed"]
@@ -6443,7 +6443,7 @@ class SalesOrderDetailRead(BaseModel):
     approval_records: list[ApprovalRecordRead]
     attachments: list[AttachmentRead]
     # the won quotation this order fulfils, when linked — the closure fact
-    quotation: SalesQuotationRead | None = None
+    quotation: SalesQuotationListRead | None = None
     # present only when a quotation is linked: there is no baseline otherwise,
     # and a drift of 0 against nothing would be a lie
     quote_drift: QuoteDriftRead | None = None

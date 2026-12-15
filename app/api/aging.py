@@ -8,9 +8,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.billing import handles_money
 from app.api.common import envelope
-from app.api.common.documents import may_read_payroll
+from app.api.common.documents import handles_money, may_read_payroll
 from app.api.deps import Actor, get_actor
 from app.api.visibility import FAMILY_BY_MODEL, SHARED_BY_MODEL, _scopes_held, can_read_all
 from app.core.business_date import business_today

@@ -20,7 +20,7 @@ from datetime import date, datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
-from sqlalchemy import String, cast, func, select
+from sqlalchemy import String, case, cast, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -100,6 +100,7 @@ from app.models import (
     Todo,
 )
 from app.schemas import (
+    ListEnvelope,
     SaveSalesQuotationRequest,
     SaveSalesOrderRequest,
     SavedLinesEnvelope,
@@ -140,7 +141,6 @@ from app.schemas import (
     SalesOrderItemEnvelope,
     SalesOrderItemListEnvelope,
     SalesOrderItemRead,
-    SalesOrderListEnvelope,
     SalesOrderRead,
     SalesQuotationAdjustmentEnvelope,
     SalesQuotationAdjustmentListEnvelope,
@@ -177,6 +177,14 @@ from app.services.state_machines import (
 )
 
 router = APIRouter()
+
+
+class SalesOrderListRead(SalesOrderRead):
+    adjusted_total: float | None
+    unpriced_item_count: int
+
+
+SalesOrderListEnvelope = ListEnvelope[SalesOrderListRead]
 
 
 # the header facts a rule's scope reads
@@ -375,6 +383,49 @@ def bulk_import_sales_orders(
     return _run_document_import(db=db, actor=actor, family="order", payload=payload)
 
 
+def sales_summaries(db: Session, tenant_id: str, rows, *, orders: bool = False) -> list[dict]:
+    """Batch the same live lines and adjustments used by detail, including prior revisions.
+
+    Keep the negotiated header independent. A line-less draft without a price
+    is distinct from a zero-valued gift or a fully discounted quotation.
+    """
+    if not rows:
+        return []
+    if orders:
+        item, adjustment, read = SalesOrderItem, SalesOrderAdjustment, SalesOrderRead
+        parent, adjusted_parent = item.order_id, adjustment.order_id
+    else:
+        item, adjustment, read = SalesQuotationItem, SalesQuotationAdjustment, SalesQuotationRead
+        parent, adjusted_parent = item.quotation_id, adjustment.quotation_id
+    ids = [row.id for row in rows]
+    amount = func.coalesce(item.amount, item.unit_price * item.quantity, case((item.is_gift, 0)))
+    lines = {
+        key: (total, unpriced)
+        for key, total, unpriced in db.execute(
+            select(parent, func.sum(amount), func.count() - func.count(amount))
+            .where(item.tenant_id == tenant_id, parent.in_(ids), item.deleted_at.is_(None))
+            .group_by(parent)
+        )
+    }
+    adjustments = dict(db.execute(
+        select(adjusted_parent, func.sum(adjustment.amount))
+        .where(adjustment.tenant_id == tenant_id, adjusted_parent.in_(ids), adjustment.deleted_at.is_(None))
+        .group_by(adjusted_parent)
+    ).all())
+    result = []
+    for row in rows:
+        subtotal, missing = lines.get(row.id, (None, 0))
+        adjusted = None
+        if subtotal is not None or row.id in adjustments:
+            adjusted = float(subtotal or 0) + float(adjustments.get(row.id, 0))
+        result.append({
+            **read.model_validate(row).model_dump(by_alias=True),
+            "adjusted_total": adjusted,
+            "unpriced_item_count": missing,
+        })
+    return result
+
+
 @router.get("/sales-quotations", response_model=SalesQuotationListEnvelope, response_model_exclude_unset=True)
 def list_sales_quotations(
     tenant_id: Annotated[str, Depends(get_tenant_id)],
@@ -428,7 +479,7 @@ def list_sales_quotations(
         order_by=(SalesQuotation.created_at.desc(), SalesQuotation.id.desc()),
         pagination=requested_pagination(page, size),
         sort=order_by,
-        read_model=SalesQuotationRead,
+        render=lambda rows: sales_summaries(db, tenant_id, rows),
         extra=extra,
     )
 
@@ -939,7 +990,7 @@ def get_sales_quotation_detail(
         items=detail_items,
         approval_records=[ApprovalRecordRead.model_validate(record) for record in approvals],
         attachments=[AttachmentRead.model_validate(attachment) for attachment in attachments],
-        revisions=[SalesQuotationRead.model_validate(revision) for revision in revisions],
+        revisions=sales_summaries(db, tenant_id, revisions),
         # F-38: a condition an approver attached to v1 ("include a four-hour after-sales response time in the contract")
         # must survive into v2 and the order — the prior trail is read here
         prior_approval_records=[
@@ -1047,7 +1098,7 @@ def list_sales_orders(
         order_by=(SalesOrder.created_at.desc(), SalesOrder.id.desc()),
         pagination=requested_pagination(page, size),
         sort=order_by,
-        read_model=SalesOrderRead,
+        render=lambda rows: sales_summaries(db, tenant_id, rows, orders=True),
         extra=extra,
     )
 
@@ -1927,7 +1978,7 @@ def get_sales_order_detail(
         fulfilment=[FulfilmentLineRead(**line) for line in fulfilment_lines(db, tenant_id, order, items)],
         approval_records=[ApprovalRecordRead.model_validate(record) for record in approvals],
         attachments=[AttachmentRead.model_validate(attachment) for attachment in attachments],
-        quotation=SalesQuotationRead.model_validate(quotation) if quotation is not None else None,
+        quotation=sales_summaries(db, tenant_id, [quotation])[0] if quotation is not None else None,
         quote_drift=quote_drift(
             db, tenant_id, quotation, computed_total + adjustments_total, order.total_amount
         ),

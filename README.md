@@ -59,13 +59,17 @@ before the first start.
 Run these commands in a fresh terminal on macOS, Linux or WSL.
 
 ```bash
-git clone --depth 1 --branch v2026.12.15 https://github.com/AIE-enginehub/Oryh.git oryh-trial
-cd oryh-trial
-export ORYH_CONSOLE_PORT=127.0.0.1:8080
-export ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
-export ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
-export ORYH_API_TAG=v2026.12.15 ORYH_CONSOLE_TAG=v2026.12.15
+git clone --depth 1 --branch v2026.12.15 https://github.com/AIE-enginehub/Oryh.git oryh-trial &&
+cd oryh-trial && (
+cat > .env <<'EOF'
+ORYH_CONSOLE_PORT=127.0.0.1:8080
+ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
+ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
+ORYH_API_TAG=v2026.12.15
+ORYH_CONSOLE_TAG=v2026.12.15
+EOF
 docker compose up -d --pull always --no-build --wait
+)
 ```
 
 Run `docker compose ps` to check that all four services are healthy. Read
@@ -78,12 +82,19 @@ docker compose logs api | grep -A6 "standalone workspace created"
 Open <http://127.0.0.1:8080/>, sign in as `admin@oryh.local` and change
 the password. The [first-boot log](https://docs.oryh.ai/manual/first-boot/)
 also contains a workspace service key. Keep the log private and use your
-own account to connect your agent.
+own account to connect your agent. If your release lacks **Change password**,
+use the password reset option on the sign-in page. With the default mail
+backend, read the one-time link privately in `docker compose logs api`.
 
 Use `docker compose stop` to pause the trial and `docker compose start` to
-resume it. Keep the same terminal open or save the exported settings in
-`oryh-trial/.env`. The [installation guide](https://docs.oryh.ai/manual/install/)
+resume it. In a new terminal, return to `oryh-trial`. Compose reads the
+pinned images and loopback address from `.env`. The [installation guide](https://docs.oryh.ai/manual/install/)
 also covers [building from source](https://docs.oryh.ai/manual/install/#build-from-source).
+
+If your checkout already includes [trial.env](trial.env), you can copy it
+to a new `.env` to use these prebuilt images. Keep any existing `.env`
+and local changes intact. To try changes in your own source tree, use the
+separate source build instructions above.
 
 ## Connect your agent
 
@@ -172,6 +183,16 @@ Next, preview a quotation in the sample company.
 The sample price is USD 1,250 per kit, for a total of **USD 2,500** before
 adjustments. Follow [Your first transaction](https://docs.oryh.ai/start/first-transaction/)
 to check for duplicates, save a single draft and read it back by ID.
+
+Try one more read-only question in the local workspace. It uses the
+sample pricing rules and needs only the existing Main Warehouse.
+
+> Compare 8% and 9% discounts on those two kits. Show both totals, the
+> reviewers and the effective rule versions. Do not change or send the quote.
+
+Under the sample `SALES-DISC-01` policy and quotation approval flow (both v1),
+8% gives **USD 2,300** with Daniel Cho reviewing. At 9%, **USD 2,275**
+requires operations and finance review. No approval is started by this preview.
 
 ## What you get
 

@@ -34,6 +34,7 @@ from app.models import (
     hash_api_key,
 )
 from app.schemas import (
+    RequestModel,
     TokenRefreshRequest,
     AcceptInvitationRequest,
     InvitationUserEnvelope,
@@ -55,6 +56,11 @@ from app.services.audit import record_audit
 logger = logging.getLogger("oryh.auth")
 
 router = APIRouter(prefix="/auth")
+
+
+class ChangePasswordRequest(RequestModel):
+    current_password: str = Field(min_length=1, max_length=200, repr=False)
+    new_password: str = Field(min_length=8, max_length=200, repr=False)
 
 
 class BrowserLoginData(BaseModel):
@@ -285,6 +291,7 @@ def login(
     "/password-reset-email",
     status_code=status.HTTP_202_ACCEPTED,
     response_model=PasswordResetRequestEnvelope,
+    response_model_exclude_none=True,
 )
 def request_self_service_password_reset(
     payload: PasswordResetRequest,
@@ -301,7 +308,14 @@ def request_self_service_password_reset(
 
     require_same_origin(request)
     response.headers["Cache-Control"] = "no-store"
-    result = envelope({"message": PASSWORD_RESET_REQUEST_MESSAGE})
+    console_delivery = settings.email_backend == "console"
+    result = envelope({
+        "message": (
+            "if an active account exists for this email, check the API service log for the reset link"
+            if console_delivery else PASSWORD_RESET_REQUEST_MESSAGE
+        ),
+        "console_delivery": console_delivery,
+    })
 
     user = db.scalar(select(User).where(User.email == payload.email))
     if user is None:
@@ -370,6 +384,10 @@ def browser_login(
 ):
     require_same_origin(request)
     user = authenticate_user(db, payload, request)
+    return finish_browser_login(db, user, response)
+
+
+def finish_browser_login(db: Session, user: User, response: Response):
     session_token, session = start_session(db, user)
     csrf_token = generate_token()
     db.commit()
@@ -384,6 +402,50 @@ def browser_login(
             "user": UserRead.model_validate(user).model_dump(),
         }
     )
+
+
+@router.post("/browser/change-password", response_model=BrowserLoginEnvelope)
+def change_password(
+    payload: ChangePasswordRequest,
+    request: Request,
+    response: Response,
+    actor: Annotated[Actor, Depends(get_actor)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    """Rotate the current browser user's password and invalidate all previous sessions."""
+    require_same_origin(request)
+    # Only the cookie branch of get_actor verifies double-submit CSRF.
+    if actor.kind != "user" or request.headers.get("authorization") or request.headers.get("x-api-key"):
+        raise HTTPException(403, "a browser session is required")
+    user = db.scalar(
+        select(User).where(User.id == actor.user_id, User.tenant_id == actor.tenant_id)
+        .with_for_update().execution_options(populate_existing=True)
+    )
+    if user is None or user.status != "active":
+        raise HTTPException(401, "invalid or expired session")
+    try:
+        authenticate_user(db, LoginRequest(email=user.email, password=payload.current_password), request)
+    except HTTPException as exc:
+        if exc.status_code != 401:
+            raise
+        raise HTTPException(400, "current password is incorrect") from None
+    if payload.current_password == payload.new_password:
+        raise HTTPException(422, "choose a different password")
+
+    user.password_hash = hash_password(payload.new_password)
+    user.invite_token_hash = None
+    user.invite_expires_at = None
+    revoke_login_sessions(db, user.id)
+    record_audit(db, tenant_id=user.tenant_id, action="user.password_changed",
+                 entity_type="user", entity_id=user.id, actor=actor.label)
+    return finish_browser_login(db, user, response)
+
+
+def revoke_login_sessions(db: Session, user_id: str) -> None:
+    for session in db.scalars(
+        select(UserSession).where(UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
+    ):
+        session.revoked_at = utc_now()
 
 
 @router.get("/browser/csrf", response_model=BrowserCsrfEnvelope)
@@ -552,11 +614,7 @@ def accept_invitation(
     user.email_verified_at = utc_now()
     user.invite_token_hash = None
     user.invite_expires_at = None
-    old_sessions = db.scalars(
-        select(UserSession).where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None))
-    ).all()
-    for old_session in old_sessions:
-        old_session.revoked_at = utc_now()
+    revoke_login_sessions(db, user.id)
     session_token, session = start_session(db, user)
     db.commit()
     db.refresh(session)

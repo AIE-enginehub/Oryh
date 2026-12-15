@@ -17,7 +17,7 @@ export const zhCN = {
     name12: "重置密码" as const,
     message2: "密码" as const,
     message3: "邮箱地址" as const,
-    name13: "发送重置链接" as const,
+    name13: "申请重置链接" as const,
     message4: "如果该邮箱对应可用账号" as const,
     name14: "返回登录" as const,
     name15: "页面不存在" as const,

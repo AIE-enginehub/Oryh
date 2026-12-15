@@ -70,6 +70,7 @@ describe("tenant console shell", () => {
             user: { id: "user-en", email: "english@acme.example", name: "English User" },
             tenant: { id: "tenant-1", name: "Acme Corp", email_domain: "acme.example" },
             role: "admin",
+            initial_password: true,
             permissions: ["users.manage", "master_data.manage"],
             employee_id: null,
           },
@@ -78,7 +79,7 @@ describe("tenant console shell", () => {
       }
       if (path.startsWith("/api/v1/todos")) return Promise.resolve(jsonResponse({ data: [], meta: { total: 0, page: 1, page_size: 5, pages: 1 } }));
       return Promise.resolve(jsonResponse({
-        data: { counts: { users: 3, todos_open: 2, todos_overdue: 1, objects: 4, skills: 5 } },
+        data: { sample_invoice_id: "example-1", counts: { users: 3, todos_open: 2, todos_overdue: 1, objects: 4, skills: 5 } },
         meta: {},
       }));
     }));
@@ -87,6 +88,15 @@ describe("tenant console shell", () => {
 
     expect(await screen.findByRole("heading", { name: "Workspace overview" })).toBeInTheDocument();
     expect(screen.getByText("Active users")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "View sample invoice" })).toHaveAttribute(
+      "href", "/objects/invoice/example-1?kind=builtin&object_type=invoice",
+    );
+    expect(screen.getByText(/Replace the generated password/)).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.keyboard("{Control>}k{/Control}");
+    await user.type(await screen.findByRole("combobox", { name: "Search pages or actions" }), "invoice");
+    expect(screen.getByRole("option", { name: /Invoices/ })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
     expect(screen.getByRole("heading", { name: "Everyday data" })).toBeInTheDocument();
     expect(screen.queryByText(zhCN.app.message)).not.toBeInTheDocument();
   });
@@ -119,9 +129,13 @@ describe("tenant console shell", () => {
     const download = screen.getByRole("link", { name: zhCN.app.name4() });
     expect(download).toHaveAttribute("href", "/api/v1/connect-skill");
     expect(download).toHaveAttribute("download");
-    expect(screen.getByRole("link", { name: zhCN.app.name5 })).toHaveAttribute("href", "/web/connect");
+    expect(screen.getByRole("link", { name: zhCN.app.name5 })).toHaveAttribute("href", "/web/connect?lang=zh");
     // a plain member sees no management shortcuts, so the download must not be gated behind one
     expect(screen.queryByRole("link", { name: zhCN.app.name6() })).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.keyboard("{Control>}k{/Control}");
+    await user.keyboard("invoice");
+    expect(screen.queryByRole("option", { name: /invoice/i })).not.toBeInTheDocument();
   });
 
   it("redirects an unauthenticated browser session to login", async () => {
@@ -139,6 +153,19 @@ describe("tenant console shell", () => {
     expect(screen.queryByText(/PostgreSQL/i)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: zhCN.app.name10 })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: zhCN.app.name11 })).not.toBeInTheDocument();
+  });
+
+  it("explains where a self-hosted reset is delivered", async () => {
+    window.localStorage.setItem("oryh.console.language", "en");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
+      data: { console_delivery: true }, meta: {},
+    }, 202)));
+    const user = userEvent.setup();
+    renderApp("/login?mode=reset");
+    await user.type(screen.getByRole("textbox"), "trial@example.com");
+    await user.click(screen.getByRole("button", { name: "Request reset link" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(/API service log/);
+    expect(screen.queryByText(/check your inbox/i)).not.toBeInTheDocument();
   });
 
   it("requests a private password-reset email from the login page", async () => {

@@ -315,6 +315,8 @@ def test_order_adjustments_shape_the_total(client: TestClient) -> None:
     assert detail["computed_total"] == 1000.0
     assert detail["adjustments_total"] == -20.0
     assert detail["adjusted_total"] == 980.0
+    listed, = client.get("/api/v1/sales-orders", headers=api_key_headers()).json()["data"]
+    assert listed["adjusted_total"] == 980 and listed["unpriced_item_count"] == 0
     assert {a["adjustment_type"] for a in detail["adjustments"]} == {"shipping", "discount"}
 
     # submitted → adjustments lock with the document

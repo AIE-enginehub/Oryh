@@ -248,3 +248,48 @@ def test_browser_auth_openapi_has_concrete_response_contracts(client: TestClient
     ]["schema"]
     assert login_schema["$ref"].endswith("/BrowserLoginEnvelope")
     assert csrf_schema["$ref"].endswith("/BrowserCsrfEnvelope")
+
+
+def test_browser_password_change_requires_session_csrf_and_current_password(client: TestClient) -> None:
+    identity = register_and_verify(client)
+    client.cookies.clear()
+    assert browser_login(client).status_code == 200
+    path = "/api/v1/auth/browser/change-password"
+    before = client.cookies["oryh_session"]
+    csrf = {"X-CSRF-Token": client.cookies["oryh_csrf"]}
+    change = {"current_password": "s3cret-pass", "new_password": "new-private-pass"}
+    assert client.post(path, json=change).status_code == 403
+    assert client.post(path, headers={"X-API-Key": identity["plain_text_api_key"]}, json=change).status_code == 403
+    assert client.post(path, headers={**csrf, "Origin": "https://other.example"}, json=change).status_code == 403
+    invalid = client.post(path, headers=csrf, json={"current_password": change["current_password"]})
+    assert invalid.status_code == 422 and change["current_password"] not in invalid.text
+    assert client.post(path, headers=csrf, json={**change, "current_password": "wrong"}).status_code == 400
+    assert client.post(path, headers=csrf, json={**change, "new_password": "s3cret-pass"}).status_code == 422
+    assert client.cookies["oryh_session"] == before
+
+    outbox.clear()
+    request = client.post("/api/v1/auth/password-reset-email", json={"email": "alice@acme-corp.com"})
+    assert request.status_code == 202
+    reset = extract_token(outbox.messages[-1].body)
+    response = client.post(path, headers=csrf, json=change)
+    assert response.status_code == 200
+    assert all(value not in response.text for value in change.values())
+    assert client.cookies["oryh_session"] != before
+    assert client.cookies["oryh_csrf"] != csrf["X-CSRF-Token"]
+    assert client.get("/api/v1/auth/me").status_code == 200
+    for token in (identity["session_token"], before):
+        assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+    assert client.post("/api/v1/auth/invitations/accept", json={"token": reset, "password": "must-not-win"}).status_code == 400
+    assert browser_login(client).status_code == 401
+    assert client.post("/api/v1/auth/browser/login", json={
+        "email": "alice@acme-corp.com", "password": change["new_password"],
+    }).status_code == 200
+
+
+def test_reset_delivery_hint_is_independent_of_account_existence(client: TestClient, monkeypatch) -> None:
+    register_and_verify(client)
+    monkeypatch.setattr(settings, "email_backend", "console")
+    results = [client.post("/api/v1/auth/password-reset-email", json={"email": email}).json()["data"]
+               for email in ("alice@acme-corp.com", "missing@example.com")]
+    assert results[0] == results[1]
+    assert results[0]["console_delivery"] is True

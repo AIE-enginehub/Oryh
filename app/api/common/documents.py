@@ -38,6 +38,7 @@ from app.models import (
     Lead,
     Opportunity,
     Payment,
+    PaymentApplication,
     Picklist,
     PurchaseOrder,
     PurchaseRequest,
@@ -402,7 +403,7 @@ def visible_payroll_filter(actor: Actor):
     Returned as a clause rather than applied here because it has to be threaded
     into several queries — and the whole value of this gate is that no path
     around it exists. Every read that could surface a payslip, or a payment that
-    settles one, goes through this or `billing.py`'s `hide_payroll_payments`.
+    settles one, goes through this or `hide_payroll_payments`.
 
     Everyone sees their own payslip. That is not a concession: an employee who
     cannot see what they were paid has no way to check it."""
@@ -412,6 +413,78 @@ def visible_payroll_filter(actor: Actor):
     if own is None:
         return Invoice.direction != "payroll"
     return or_(Invoice.direction != "payroll", Invoice.payee_employee_id == own)
+
+
+def hide_payroll_payments(stmt, actor: Actor):
+    """A payment that settles a payslip carries the net pay as its amount, so
+    the invoice gate would be pointless without this one.
+
+    Two clauses, because the first one alone had a window in it that the
+    live test environment walked straight through. Settlement is what
+    makes a payout *provably* payroll, but the payout exists before it is
+    settled — created, submitted, approved, paid, and only then applied. For
+    that whole stretch it sat in plain view of every colleague, carrying the
+    payee's name and their net pay, and only became confidential after the
+    money had already moved.
+
+    So the second clause gates on the payment itself: money that names another
+    employee as payee is that person's business, whether or not anything has
+    been applied to it yet. It exempts the money handlers, because a cashier
+    processing reimbursement payouts and salary disbursements has to see what they are paying — the
+    exemption is the job, not a hole. Everyone else sees their own payouts and
+    the company's ordinary customer and supplier payments.
+
+    The first clause keeps its full strength, money handlers included: once a
+    payout is applied to somebody's payslip, its amount IS their net pay and
+    nothing below `payroll.read` reads it.
+    """
+    if may_read_payroll(actor):
+        return stmt
+    own = own_employee_id(actor)
+    settles_payroll = (
+        select(PaymentApplication.id)
+        .join(Invoice, PaymentApplication.invoice_id == Invoice.id)
+        .where(
+            PaymentApplication.tenant_id == actor.tenant_id,
+            PaymentApplication.payment_id == Payment.id,
+            Invoice.direction == "payroll",
+            *([] if own is None else [Invoice.payee_employee_id != own]),
+        )
+        .exists()
+    )
+    stmt = stmt.where(~settles_payroll)
+    if handles_money(actor):
+        return stmt
+    return stmt.where(
+        or_(
+            Payment.payee_employee_id.is_(None),
+            *([] if own is None else [Payment.payee_employee_id == own]),
+        )
+    )
+
+
+def handles_money(actor: Actor) -> bool:
+    """Whether this credential's job is moving money. A cashier recording a payout,
+    an accountant matching it, and the approver deciding whether it goes at all have to
+    see payments made to people; an ordinary employee has no such reason.
+
+    `payment.advance` is here because approving a payout you cannot see is not
+    a weaker version of the job, it is none of it: the queue came back empty,
+    so a workspace whose workflow definition routed payroll disbursement through payment
+    approval had a step nobody — human or flow agent — could ever reach. The
+    exemption is the duty, same as for the other two.
+
+    It is a real widening, and worth naming: whoever may approve payouts can
+    read an unsettled payroll payout's amount, which is somebody's net pay.
+    Two things bound it. The first clause of `hide_payroll_payments` keeps its
+    full strength regardless — once applied to a payslip, the amount IS net pay
+    and only `payroll.read` sees it. And this reaches the payout alone; the
+    payslip behind it, with its line-by-line social insurance/individual income tax breakdown, stays shut."""
+    return (
+        has_permission(actor, "payment.record")
+        or has_permission(actor, "payment.apply")
+        or has_permission(actor, "payment.advance")
+    )
 
 
 def require_family_permission(actor: Actor, family: DocumentFamily, document) -> None:

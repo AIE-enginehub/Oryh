@@ -73,6 +73,12 @@ export const navigation: NavigationGroup[] = [
           "Review decisions and approval history",
         ],
       },
+      {
+        label: "changePassword",
+        href: "/account/password",
+        icon: Key,
+        description: [zhCN.navigation.changePassword, "Update your login password"],
+      },
     ],
   },
   {

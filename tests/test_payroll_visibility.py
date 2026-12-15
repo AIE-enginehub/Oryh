@@ -127,6 +127,15 @@ def test_a_credential_without_the_grant_sees_only_its_own(workspace: dict) -> No
     # and the gate hides payroll only — ordinary documents are unaffected
     assert workspace["sales"]["id"] in listed
 
+    # A directory or dashboard must not count the colleague's payslip or payout.
+    payments = ids(client.get("/api/v1/payments", headers=outsider))
+    directory = client.get("/api/v1/object-directory", headers=outsider).json()["data"]
+    counts = {row["object_type"]: row["count"] for row in directory}
+    assert counts["invoice"] == len(listed)
+    assert counts["payment"] == len(payments)
+    dashboard = client.get("/api/v1/console/dashboard", headers=outsider).json()["data"]
+    assert dashboard["counts"]["objects"] == len(listed) + len(payments)
+
 
 def test_fetching_someone_elses_payslip_is_404_not_403(workspace: dict) -> None:
     """403 would confirm that Bob has a payslip for this period, which is most

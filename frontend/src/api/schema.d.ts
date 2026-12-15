@@ -795,6 +795,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/browser/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Password
+         * @description Rotate the current browser user's password and invalidate all previous sessions.
+         */
+        post: operations["change_password_api_v1_auth_browser_change_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/browser/csrf": {
         parameters: {
             query?: never;
@@ -11821,6 +11841,13 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /** ChangePasswordRequest */
+        ChangePasswordRequest: {
+            /** Current Password */
+            current_password: string;
+            /** New Password */
+            new_password: string;
+        };
         /**
          * ChargedDocumentRead
          * @description One document still drawing on an account's credit: a charged order not
@@ -11955,8 +11982,12 @@ export interface components {
         };
         /** ConsoleBootstrapData */
         ConsoleBootstrapData: {
+            /** Console Delivery */
+            console_delivery?: boolean | null;
             /** Employee Id */
             employee_id?: string | null;
+            /** Initial Password */
+            initial_password?: boolean | null;
             /** Permissions */
             permissions: string[];
             /** Role */
@@ -11985,6 +12016,8 @@ export interface components {
         /** ConsoleDashboardData */
         ConsoleDashboardData: {
             counts: components["schemas"]["ConsoleDashboardCounts"];
+            /** Sample Invoice Id */
+            sample_invoice_id?: string | null;
         };
         /** ConsoleDashboardResponse */
         ConsoleDashboardResponse: {
@@ -18535,6 +18568,107 @@ export interface components {
              */
             updated_at: string;
         };
+        /** InvoiceListRead */
+        InvoiceListRead: {
+            /** Applied Amount */
+            applied_amount: number;
+            /** Attachment Id */
+            attachment_id?: string | null;
+            /** Billed Total */
+            billed_total: number;
+            /** Billing Account Id */
+            billing_account_id?: string | null;
+            /** Contract Id */
+            contract_id?: string | null;
+            /** Cost Center Id */
+            cost_center_id?: string | null;
+            /** Counterparty Name Snapshot */
+            counterparty_name_snapshot?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Custom Fields */
+            custom_fields: {
+                [key: string]: unknown;
+            };
+            /** Customer Id */
+            customer_id?: string | null;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "sales" | "purchase" | "payroll" | "reimbursement";
+            /** Due Date */
+            due_date?: string | null;
+            /** Employee Id */
+            employee_id: string;
+            /** Expense Claim Id */
+            expense_claim_id?: string | null;
+            /** Extracted Fields */
+            extracted_fields: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: string;
+            /** Invoice Date */
+            invoice_date?: string | null;
+            /**
+             * Invoice Kind
+             * @default invoice
+             */
+            invoice_kind: string;
+            /** Invoice No */
+            invoice_no: string;
+            /** Invoice Type */
+            invoice_type?: string | null;
+            /** Issued At */
+            issued_at?: string | null;
+            /** Original Invoice Id */
+            original_invoice_id?: string | null;
+            /** Outstanding Amount */
+            outstanding_amount: number;
+            /** Payee Employee Id */
+            payee_employee_id?: string | null;
+            /** Period End */
+            period_end?: string | null;
+            /** Period Start */
+            period_start?: string | null;
+            /** Project Id */
+            project_id?: string | null;
+            /** Purchase Order Id */
+            purchase_order_id?: string | null;
+            /** Remarks */
+            remarks?: string | null;
+            /** Sales Order Id */
+            sales_order_id?: string | null;
+            /** Source Report Text */
+            source_report_text?: string | null;
+            /** Status */
+            status: string;
+            /** Submitted At */
+            submitted_at?: string | null;
+            /** Tax Amount */
+            tax_amount?: number | null;
+            /** Tax Invoice Code */
+            tax_invoice_code?: string | null;
+            /** Tax Invoice Number */
+            tax_invoice_number?: string | null;
+            /** Title */
+            title: string;
+            /** Total Amount */
+            total_amount?: number | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Vendor Id */
+            vendor_id?: string | null;
+        };
         /** InvoiceOffsetRead */
         InvoiceOffsetRead: {
             /** Amount */
@@ -19326,16 +19460,16 @@ export interface components {
             data: components["schemas"]["InvoiceItemRead"][];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
+        /** ListEnvelope[InvoiceListRead] */
+        ListEnvelope_InvoiceListRead_: {
+            /** Data */
+            data: components["schemas"]["InvoiceListRead"][];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
         /** ListEnvelope[InvoiceOffsetRead] */
         ListEnvelope_InvoiceOffsetRead_: {
             /** Data */
             data: components["schemas"]["InvoiceOffsetRead"][];
-            meta?: components["schemas"]["EnvelopeMeta"];
-        };
-        /** ListEnvelope[InvoiceRead] */
-        ListEnvelope_InvoiceRead_: {
-            /** Data */
-            data: components["schemas"]["InvoiceRead"][];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
         /** ListEnvelope[JournalEntryRead] */
@@ -19578,10 +19712,10 @@ export interface components {
             data: components["schemas"]["SalesOrderItemRead"][];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
-        /** ListEnvelope[SalesOrderRead] */
-        ListEnvelope_SalesOrderRead_: {
+        /** ListEnvelope[SalesOrderListRead] */
+        ListEnvelope_SalesOrderListRead_: {
             /** Data */
-            data: components["schemas"]["SalesOrderRead"][];
+            data: components["schemas"]["SalesOrderListRead"][];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
         /** ListEnvelope[SalesQuotationAdjustmentRead] */
@@ -19596,10 +19730,10 @@ export interface components {
             data: components["schemas"]["SalesQuotationItemRead"][];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
-        /** ListEnvelope[SalesQuotationRead] */
-        ListEnvelope_SalesQuotationRead_: {
+        /** ListEnvelope[SalesQuotationListRead] */
+        ListEnvelope_SalesQuotationListRead_: {
             /** Data */
-            data: components["schemas"]["SalesQuotationRead"][];
+            data: components["schemas"]["SalesQuotationListRead"][];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
         /** ListEnvelope[ShipmentItemRead] */
@@ -20024,6 +20158,8 @@ export interface components {
         };
         /** PasswordResetRequestRead */
         PasswordResetRequestRead: {
+            /** Console Delivery */
+            console_delivery?: boolean | null;
             /** Message */
             message: string;
         };
@@ -22382,7 +22518,7 @@ export interface components {
             order: components["schemas"]["SalesOrderRead"];
             /** Pending Sku Count */
             pending_sku_count: number;
-            quotation?: components["schemas"]["SalesQuotationRead"] | null;
+            quotation?: components["schemas"]["SalesQuotationListRead"] | null;
             quote_drift?: components["schemas"]["QuoteDriftRead"] | null;
             /** Revision */
             revision?: string | null;
@@ -22628,6 +22764,101 @@ export interface components {
             /** Updated At */
             updated_at?: string | null;
         };
+        /** SalesOrderListRead */
+        SalesOrderListRead: {
+            /** Adjusted Total */
+            adjusted_total: number | null;
+            /**
+             * Applied Amount
+             * @default 0
+             */
+            applied_amount: number;
+            /** Billing Account Id */
+            billing_account_id?: string | null;
+            /** Contact Name */
+            contact_name?: string | null;
+            /** Contact Phone */
+            contact_phone?: string | null;
+            /** Contract Id */
+            contract_id?: string | null;
+            /** Contract No */
+            contract_no?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Custom Fields */
+            custom_fields: {
+                [key: string]: unknown;
+            };
+            /** Customer Id */
+            customer_id?: string | null;
+            /** Customer Identity Id */
+            customer_identity_id?: string | null;
+            /** Customer Name Snapshot */
+            customer_name_snapshot?: string | null;
+            /** Delivery Terms */
+            delivery_terms?: string | null;
+            /** Employee Id */
+            employee_id?: string | null;
+            /** Id */
+            id: string;
+            /** Logistics Company */
+            logistics_company?: string | null;
+            /** Logistics Tracking No */
+            logistics_tracking_no?: string | null;
+            /** Opportunity Id */
+            opportunity_id?: string | null;
+            /** Order Date */
+            order_date?: string | null;
+            /** Order Kind */
+            order_kind: string;
+            /** Order No */
+            order_no: string;
+            /** Original Order Id */
+            original_order_id?: string | null;
+            /** Payment Terms */
+            payment_terms?: string | null;
+            /** Project Id */
+            project_id?: string | null;
+            /** Promised Date */
+            promised_date?: string | null;
+            /** Quotation Id */
+            quotation_id?: string | null;
+            /** Remarks */
+            remarks?: string | null;
+            /** Ship To Address */
+            ship_to_address?: string | null;
+            /** Shipped At */
+            shipped_at?: string | null;
+            /** Signed At */
+            signed_at?: string | null;
+            /** Source Quote Number */
+            source_quote_number?: string | null;
+            /** Source Report Text */
+            source_report_text?: string | null;
+            /** Status */
+            status: string;
+            /** Store Id */
+            store_id?: string | null;
+            /** Store Name */
+            store_name?: string | null;
+            /** Submitted At */
+            submitted_at?: string | null;
+            /** Supersedes Order Id */
+            supersedes_order_id?: string | null;
+            /** Title */
+            title: string;
+            /** Total Amount */
+            total_amount?: number | null;
+            /** Unpriced Item Count */
+            unpriced_item_count: number;
+            /** Updated At */
+            updated_at?: string | null;
+        };
         /** SalesOrderRead */
         SalesOrderRead: {
             /**
@@ -22774,7 +23005,7 @@ export interface components {
             /** Revision */
             revision?: string | null;
             /** Revisions */
-            revisions: components["schemas"]["SalesQuotationRead"][];
+            revisions: components["schemas"]["SalesQuotationListRead"][];
             /** Unpriced Item Count */
             unpriced_item_count: number;
         };
@@ -22931,6 +23162,76 @@ export interface components {
             unit_price?: number | null;
             /** Updated At */
             updated_at?: string | null;
+        };
+        /** SalesQuotationListRead */
+        SalesQuotationListRead: {
+            /** Adjusted Total */
+            adjusted_total: number | null;
+            /** Closed At */
+            closed_at?: string | null;
+            /** Contact Email */
+            contact_email?: string | null;
+            /** Contact Name */
+            contact_name?: string | null;
+            /** Contact Phone */
+            contact_phone?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Custom Fields */
+            custom_fields: {
+                [key: string]: unknown;
+            };
+            /** Customer Id */
+            customer_id?: string | null;
+            /** Customer Name Snapshot */
+            customer_name_snapshot?: string | null;
+            /** Delivery Terms */
+            delivery_terms?: string | null;
+            /** Employee Id */
+            employee_id: string;
+            /** Id */
+            id: string;
+            /** Opportunity Id */
+            opportunity_id?: string | null;
+            /** Outcome Note */
+            outcome_note?: string | null;
+            /** Payment Terms */
+            payment_terms?: string | null;
+            /** Project Id */
+            project_id?: string | null;
+            /** Quote Date */
+            quote_date?: string | null;
+            /** Quote Number */
+            quote_number: string;
+            /** Remarks */
+            remarks?: string | null;
+            /** Revision No */
+            revision_no: number;
+            /** Revision Of Id */
+            revision_of_id?: string | null;
+            /** Sent At */
+            sent_at?: string | null;
+            /** Source Report Text */
+            source_report_text?: string | null;
+            /** Status */
+            status: string;
+            /** Submitted At */
+            submitted_at?: string | null;
+            /** Title */
+            title: string;
+            /** Total Amount */
+            total_amount?: number | null;
+            /** Unpriced Item Count */
+            unpriced_item_count: number;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Valid Until */
+            valid_until?: string | null;
         };
         /** SalesQuotationRead */
         SalesQuotationRead: {
@@ -29554,6 +29855,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_password_api_v1_auth_browser_change_password_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserLoginEnvelope"];
                 };
             };
             /** @description Validation Error */
@@ -41832,7 +42175,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ListEnvelope_InvoiceRead_"];
+                    "application/json": components["schemas"]["ListEnvelope_InvoiceListRead_"];
                 };
             };
             /** @description Validation Error */
@@ -52113,7 +52456,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ListEnvelope_SalesOrderRead_"];
+                    "application/json": components["schemas"]["ListEnvelope_SalesOrderListRead_"];
                 };
             };
             /** @description Validation Error */
@@ -53297,7 +53640,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ListEnvelope_SalesQuotationRead_"];
+                    "application/json": components["schemas"]["ListEnvelope_SalesQuotationListRead_"];
                 };
             };
             /** @description Validation Error */

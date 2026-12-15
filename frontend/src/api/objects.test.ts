@@ -102,6 +102,23 @@ describe("object API", () => {
     expect(fetchMock.mock.calls[0][0]).toContain("/business-objects/object-1/detail?include_deleted=true");
   });
 
+  it("carries billed and remaining amounts into invoice detail even without a declared total", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+      if (input.startsWith("/api/v1/invoices/invoice-1/detail")) return jsonResponse({
+        invoice: { id: "invoice-1", invoice_no: "INV-000001", title: "Trial", total_amount: null, currency: "USD" },
+        billed_total: 7400,
+        applied_amount: 400,
+        outstanding_amount: 7000,
+        approval_records: [],
+      });
+      return jsonResponse([]);
+    }));
+    const detail = await getObjectDetail("invoice", "invoice-1");
+    expect(detail.subject.record).toMatchObject({
+      total_amount: null, billed_total: 7400, applied_amount: 400, outstanding_amount: 7000,
+    });
+  });
+
   it("maps the sales-quotation detail contract into items, totals and the revision chain", async () => {
     const quotation = {
       id: "quotation-2", employee_id: "employee-1", title: zhCN.apiObjects.title4, quote_number: "QT-000123",
@@ -128,6 +145,8 @@ describe("object API", () => {
         approval_records: [{ id: "approval-1", entity_type: "sales_quotation", entity_id: "quotation-2", round_no: 1, sequence_no: 1, action: "approved", approver_id: "user:user-1", approver_role: "manager", comment: null, source: "web", metadata: {}, acted_at: "2026-07-21T10:00:00Z", created_at: "2026-07-21T10:00:00Z" }],
         attachments: [],
         computed_total: 17000,
+        adjustments_total: -100,
+        adjusted_total: 16900,
         unpriced_item_count: 0,
         pending_sku_count: 0,
         revisions: [quotation, { ...quotation, id: "quotation-1", revision_no: 1, revision_of_id: null, status: "superseded" }],
@@ -145,7 +164,8 @@ describe("object API", () => {
     expect(detail.subject.record.id).toBe("quotation-2");
     expect(detail.salesQuotationItems).toHaveLength(1);
     expect(detail.salesQuotationItems[0].list_price_snapshot).toBe(94.44);
-    expect(detail.salesQuotationTotals).toEqual({ computedTotal: 17000, unpricedItemCount: 0, pendingSkuCount: 0 });
+    expect(detail.subject.record).toMatchObject({ adjusted_total: 16900, unpriced_item_count: 0 });
+    expect(detail.salesQuotationTotals).toEqual({ computedTotal: 17000, adjustmentsTotal: -100, unpricedItemCount: 0, pendingSkuCount: 0 });
     expect(detail.revisions).toHaveLength(2);
     expect(detail.approvals).toHaveLength(1);
     expect(detail.employees["employee-1"]).toBe(zhCN.apiObjects.employee1);

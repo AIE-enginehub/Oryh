@@ -16,17 +16,25 @@ only on this computer. To start with your own company, [disable sample
 data](#the-first-workspace) before the first `docker compose up`.
 
 ```bash
-git clone --depth 1 --branch v2026.12.15 https://github.com/AIE-enginehub/Oryh.git oryh-trial
-cd oryh-trial
-export ORYH_CONSOLE_PORT=127.0.0.1:8080
-export ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
-export ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
-export ORYH_API_TAG=v2026.12.15 ORYH_CONSOLE_TAG=v2026.12.15
+git clone --depth 1 --branch v2026.12.15 https://github.com/AIE-enginehub/Oryh.git oryh-trial &&
+cd oryh-trial && (
+cat > .env <<'EOF'
+ORYH_CONSOLE_PORT=127.0.0.1:8080
+ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
+ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
+ORYH_API_TAG=v2026.12.15
+ORYH_CONSOLE_TAG=v2026.12.15
+EOF
 docker compose up -d --pull always --no-build --wait
+)
 ```
 
-Keep this terminal open. In a new shell, set the same environment variables
-again before running Compose, or save those settings in `oryh-trial/.env`.
+Compose reads the image names, versions and loopback binding from `oryh-trial/.env`
+even in a new terminal. Run later commands in that directory. Environment variables
+exported in your shell take precedence. Check `docker compose config --images`
+and `docker compose port gateway 8080` if the version or address differs.
+Keep this checkout
+for the pinned trial and use a separate directory for source builds.
 
 ### Build from source
 
@@ -36,7 +44,7 @@ if it is already using port 8080.
 ```bash
 git clone https://github.com/AIE-enginehub/Oryh.git
 cd Oryh
-export ORYH_CONSOLE_PORT=127.0.0.1:8080
+printf '%s\n' ORYH_CONSOLE_PORT=127.0.0.1:8080 >> .env
 docker compose up -d --build --wait
 ```
 
@@ -77,7 +85,7 @@ after an edit. A restart preserves your database. The `-v` flag on
 ## Configuration
 
 Configuration lives in a `.env` file next to the compose file. The four core
-services have working defaults, so a local evaluation needs no `.env` file.
+services have defaults. The prebuilt trial uses `.env` to pin both images and the local address.
 `.env.example` documents the full set; these are the ones that matter for a
 real deployment.
 

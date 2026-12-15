@@ -15,6 +15,7 @@ from app.api.deps import Actor, _resolve_session_actor
 from app.core.browser_auth import SESSION_COOKIE, clear_browser_auth_cookies, set_session_cookie
 from app.core.config import settings
 from app.core.legacy_usage import legacy_tenant_successor
+from app.core.request_context import resolved_base_url
 from app.core.security import hash_token
 from app.db.session import get_db
 from app.models import Tenant, User, UserSession
@@ -32,7 +33,7 @@ TEMPLATE_DIR = Path(__file__).parent / "templates"
 
 def page_locale(request: Request) -> str:
     """`zh` or `en`, decided in this order: an explicit `?lang=`, the browser's
-    first preferred language, then the deployment's brand (the China service
+    first preferred language, the configured locale, then the brand (the China service
     is `oryhcn`, and a visitor there who states no preference reads Chinese).
 
     The console shell has always been Chinese; the sign-in and registration
@@ -46,6 +47,8 @@ def page_locale(request: Request) -> str:
     preferred = (request.headers.get("accept-language") or "").split(",")[0].strip().lower()
     if preferred:
         return "zh" if preferred.startswith("zh") else "en"
+    if settings.locale:
+        return settings.locale
     return "zh" if settings.skill_brand == "oryhcn" else "en"
 
 
@@ -120,7 +123,8 @@ def web_root():
 def connect_page(request: Request, actor: WebActor):
     # public even when signed in: this is what you hand to a *new* agent or
     # device, not a per-user download
-    return render("connect.html", request, actor)
+    return render("connect.html", request, actor, base_url=resolved_base_url(),
+                  skill_name=f"{settings.skill_brand}-connect")
 
 
 def safe_next_url(next_url: str) -> str:
@@ -213,17 +217,22 @@ def accept_invite_submit(
     return response
 
 
-def device_login_redirect(code: str) -> RedirectResponse:
+def device_login_redirect(request: Request, code: str) -> RedirectResponse:
     from urllib.parse import quote
 
     target = f"/web/device?code={quote(code)}" if code else "/web/device"
+    locale = page_locale(request)
+    if request.query_params.get("lang"):
+        target += ("&" if code else "?") + f"lang={locale}"
     return RedirectResponse(
-        f"/web/login?next={quote(target)}", status_code=status.HTTP_303_SEE_OTHER
+        f"/web/login?next={quote(target)}&lang={locale}", status_code=status.HTTP_303_SEE_OTHER
     )
 
 
 def render_device(request: Request, actor: Actor, db: Session, **context):
     user = db.get(User, actor.user_id)
+    if context.get("error") and page_locale(request) == "zh":
+        context["error"] = CHINESE_WEB_MESSAGES["device_unavailable"]
     return render("device.html", request, actor, user=user, **context)
 
 
@@ -232,7 +241,7 @@ def device_page(request: Request, actor: WebActor, db: Db, code: str = ""):
     from app.api import device as device_api
 
     if actor is None:
-        return device_login_redirect(code)
+        return device_login_redirect(request, code)
     auth = device_api.find_pending_by_user_code(db, code) if code else None
     error = "No pending connection found for this code — it may have expired. Ask your agent to start again." if code and auth is None else None
     return render_device(request, actor, db, code=code, auth=auth, error=error)
@@ -246,7 +255,7 @@ def device_approve(request: Request, actor: WebActor, db: Db, code: Annotated[st
     from app.services import interactive_keys
 
     if actor is None:
-        return device_login_redirect(code)
+        return device_login_redirect(request, code)
     auth = device_api.find_pending_by_user_code(db, code)
     if auth is None:
         return render_device(
@@ -308,7 +317,7 @@ def device_deny(request: Request, actor: WebActor, db: Db, code: Annotated[str, 
     from app.api import device as device_api
 
     if actor is None:
-        return device_login_redirect(code)
+        return device_login_redirect(request, code)
     auth = device_api.find_pending_by_user_code(db, code)
     if auth is not None:
         auth.status = "denied"
