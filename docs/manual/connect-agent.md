@@ -77,13 +77,13 @@ approve only if they match.
 
 The workspace selects skills using [your permissions and the intended
 audience](../capabilities-skills-api.md). The bootstrap contains no key.
-How the **personal bundle** handles credentials depends on the issuer.
+In `v2026.12.15`, personal bundles contain no device key. The connection
+helper stores credentials outside the skills directory. Downloading a new
+bundle does not revoke any existing device.
 
-- **Public release `v2026.12.12`** — personal skill files can contain a
-  device key. Keep the whole directory private.
-- **Installations that ship `scripts/oryh_connect.py`** — the helper keeps
-  device credentials outside the skills directory. See [device sign-in and
-  migration](../device-flow.md) before upgrading an older installation.
+A `v2026.12.12` bundle can contain a key. Keep it private and follow the
+[device migration instructions](../device-flow.md#migration-and-revocation)
+before replacing it. Verify access on the new device before revoking old keys.
 
 ## Check the connection
 

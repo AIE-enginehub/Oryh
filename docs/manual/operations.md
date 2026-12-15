@@ -36,12 +36,64 @@ Take one before every upgrade. Test a restore before you need one.
 ## Upgrade
 
 Back up the database. If it still contains legacy inventory snapshots, follow
-the [inventory snapshot retirement guide](https://github.com/AIE-enginehub/Oryh/blob/v2026.12.12/docs/development/retire-inventory-snapshots.md)
+the [inventory snapshot retirement guide](https://github.com/AIE-enginehub/Oryh/blob/v2026.12.15/docs/development/retire-inventory-snapshots.md)
 before upgrading. The migration stops if the legacy table contains rows.
+
+### From v2026.12.12 to v2026.12.15
+
+Pause writers, including any automation. Restore a backup into an isolated
+PostgreSQL instance and rehearse the upgrade there first. The API applies
+three migrations on startup, from revision `0135` through `0138`:
+
+- **0136 — stock transfers.** Check for multiple postings of the same
+  transfer line at one stock position in the same direction. A duplicate
+  blocks the new unique index. Review the original movements with the data
+  owner. A compensating movement alone does not remove duplicate index keys.
+- **0137 — transfer requests.** The old `fulfilled_quantity` counter must
+  equal the sum of quantities on all linked transfer lines (zero if none).
+  Resolve discrepancies against the source records before the counter is
+  removed. Sent and received quantities now reflect posted movements.
+- **0138 — store reports.** Review reports without `store_id`. A trimmed
+  name or code must match exactly one store in that tenant without a
+  store/day collision. Missing, ambiguous or conflicting matches stop the
+  upgrade. Confirm the store with the data owner; never guess or discard
+  a revision.
+
+If a check fails, preserve the original records, resolve the discrepancy
+and repeat the rehearsal. Do not skip or stamp migrations. For rollback,
+restore the pre-upgrade backup and the previous checkout and images together.
+
+Use the same Compose project and data volume. Fetch the tag in the existing
+checkout, preserve local configuration, and set `ORYH_API_TAG`,
+`ORYH_CONSOLE_TAG` and, if used, `ORYH_RUNNER_TAG` to `v2026.12.15`.
+Use the [matching GHCR image names](../../README.md#running-it) and remove
+any stale shell overrides before starting the services.
+
+```bash
+git fetch origin tag v2026.12.15
+git switch --detach v2026.12.15
+docker compose up -d --pull always --no-build --wait
+```
+
+Before resuming writes, verify API version `2026.12.15` in `/openapi.json`,
+check a known transfer and report, and update integrations:
+
+- Use `store_id` or `store_code` for daily reports. Writers need
+  `store_report.record`. Revisions replace the whole report. Read totals
+  per currency.
+- Refresh the MCP tool list. Replace deprecated `oryh_request` calls with
+  `oryh_read` for GET or `oryh_write` with an idempotency key for writes.
+- [Migrate existing device bundles](../device-flow.md#migration-and-revocation)
+  with the new bootstrap. Verify the correct workspace and a read-only
+  request, then revoke any replaced device keys. Downloading skills does
+  not revoke old credentials. Check the [runner credential file](#run-the-flow-runner)
+  before restarting optional automation.
+
+### Source checkouts
 
 The following commands apply to a source checkout on a branch. A trial pinned
 to a release tag does not track a branch. When upgrading a tagged installation,
-match the Compose checkout and both image tags to the target release.
+match the Compose checkout and all image tags to the target release.
 
 ```bash
 git pull

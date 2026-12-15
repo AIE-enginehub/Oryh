@@ -59,12 +59,12 @@ before the first start.
 Run these commands in a fresh terminal on macOS, Linux or WSL.
 
 ```bash
-git clone --depth 1 --branch v2026.12.12 https://github.com/AIE-enginehub/Oryh.git oryh-trial
+git clone --depth 1 --branch v2026.12.15 https://github.com/AIE-enginehub/Oryh.git oryh-trial
 cd oryh-trial
 export ORYH_CONSOLE_PORT=127.0.0.1:8080
 export ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
 export ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
-export ORYH_API_TAG=v2026.12.12 ORYH_CONSOLE_TAG=v2026.12.12
+export ORYH_API_TAG=v2026.12.15 ORYH_CONSOLE_TAG=v2026.12.15
 docker compose up -d --pull always --no-build --wait
 ```
 
@@ -114,12 +114,11 @@ Open the link in your browser. Check that the device name and short code
 match what the agent showed you before approving. Then
 [check the connection](#check-the-connection).
 
-The bootstrap contains no key. In `v2026.12.12`, the **personal bundle**
-you receive after authorization can contain a device key. Protect the whole
-directory. Use `oryh-skill-sync` to refresh installed skills. An administrator
-issuing a replacement bundle in this release invalidates the user's previous
-active keys. See [device authorization](https://docs.oryh.ai/design/device-flow/)
-for differences between versions.
+In `v2026.12.15`, the bootstrap and personal skill bundles contain no device
+key. The connection helper stores credentials in a separate private profile.
+Use `oryh-skill-sync` to refresh skills without changing device access.
+Upgrading from `v2026.12.12`? [Migrate your old bundle](docs/device-flow.md#migration-and-revocation)
+before replacing it, then revoke any old embedded keys after reconnecting.
 
 ### Hosted workspace
 
@@ -176,7 +175,7 @@ to check for duplicates, save a single draft and read it back by ID.
 
 ## What you get
 
-The [v2026.12.12 release](https://github.com/AIE-enginehub/Oryh/releases/tag/v2026.12.12)
+The [v2026.12.15 release](https://github.com/AIE-enginehub/Oryh/releases/tag/v2026.12.15)
 includes [39 skills organized by role](https://docs.oryh.ai/manual/daily-use/).
 Each scenario below includes a prompt and a way to check the result.
 
@@ -223,12 +222,14 @@ resets before sharing the workspace.
 Use the same [release tag](https://github.com/AIE-enginehub/Oryh/releases)
 for the Compose checkout and images. The prebuilt API and console images
 support Linux AMD64 and ARM64. [Back up the database](https://docs.oryh.ai/manual/operations/#back-up)
-before an upgrade. Migrations run at startup.
+before an upgrade. Migrations run at startup. Review the
+[v2026.12.15 upgrade checks](docs/manual/operations.md#upgrade) for stock
+transfers, store reports and device credentials before restarting.
 
 <details>
 <summary>Pin the prebuilt images in .env</summary>
 
-For a checkout of `v2026.12.12`, save these settings beside `docker-compose.yml`.
+For a checkout of `v2026.12.15`, save these settings beside `docker-compose.yml`.
 Use a fresh shell so earlier exports do not override the file.
 
 ```dotenv
@@ -236,9 +237,9 @@ ORYH_CONSOLE_PORT=127.0.0.1:8080
 ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
 ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
 ORYH_RUNNER_IMAGE=ghcr.io/aie-enginehub/oryh-flow-runner
-ORYH_API_TAG=v2026.12.12
-ORYH_CONSOLE_TAG=v2026.12.12
-ORYH_RUNNER_TAG=v2026.12.12
+ORYH_API_TAG=v2026.12.15
+ORYH_CONSOLE_TAG=v2026.12.15
+ORYH_RUNNER_TAG=v2026.12.15
 ```
 
 Run `docker compose up -d --pull always --no-build --wait` for the four

@@ -16,9 +16,9 @@ Creating and submitting a payment needs `payment.record`. Advancing it needs `pa
 
 A workspace's own tenant service credential can bypass ordinary role checks and reach sensitive records. Reserve it for trusted automation and recovery. The hosted flow agent is a distinct principal with fixed grants and attribution. Hosted routing skills are separate from the [self-hosted runner setup](manual/operations.md#run-the-flow-runner).
 
-## Skill distribution in v2026.12.12 {#system-capability-api-skill-map}
+## Skill distribution in v2026.12.15 {#system-capability-api-skill-map}
 
-These are the 39 [public skill manifests](https://github.com/AIE-enginehub/Oryh/tree/v2026.12.12/skills). Alternatives qualify independently. “None declared” still leaves authentication, audience and API checks in place. The bootstrap is available before login.
+These are the 39 [public skill manifests](https://github.com/AIE-enginehub/Oryh/tree/v2026.12.15/skills). Alternatives qualify independently. “None declared” still leaves authentication, audience and API checks in place. The bootstrap is available before login.
 
 | Skill | Declared distribution requirement |
 |---|---|
@@ -74,7 +74,7 @@ These are the 39 [public skill manifests](https://github.com/AIE-enginehub/Oryh/
 | `POST /business-rules` and publication | `policy.manage` to draft a policy, `policy.publish` to publish, `workflows.publish` for the other three kinds |
 | `POST /approval-records` | `approval.record` records a decision. Advancing a quotation separately needs `quotation.advance`. |
 | `POST /journal-entries` and `POST /accounting-periods/close` | `ledger.post` and `period.close` respectively. Statements need `ledger.read`. |
-| `GET /store-daily-reports` and related writes | `order.read_all` or equivalent family visibility to read, `order.submit_own` to write on this release. Check the live contract on deployments with `store_report.record`. |
+| `GET /store-daily-reports` and related writes | `store_report.record` permits reading and recording reports. Users who can read all sales orders can also read reports. `order.submit_own` alone no longer grants write access. |
 
 Personal documents can be visible through ownership, routing or the family's `read_all` capability. Shared records have family-specific rules. A summary skill works within that visibility. Read access to another person's payslip requires `payroll.read`.
 

@@ -16,12 +16,12 @@ only on this computer. To start with your own company, [disable sample
 data](#the-first-workspace) before the first `docker compose up`.
 
 ```bash
-git clone --depth 1 --branch v2026.12.12 https://github.com/AIE-enginehub/Oryh.git oryh-trial
+git clone --depth 1 --branch v2026.12.15 https://github.com/AIE-enginehub/Oryh.git oryh-trial
 cd oryh-trial
 export ORYH_CONSOLE_PORT=127.0.0.1:8080
 export ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
 export ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
-export ORYH_API_TAG=v2026.12.12 ORYH_CONSOLE_TAG=v2026.12.12
+export ORYH_API_TAG=v2026.12.15 ORYH_CONSOLE_TAG=v2026.12.15
 docker compose up -d --pull always --no-build --wait
 ```
 

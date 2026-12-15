@@ -10,22 +10,22 @@
 
 Start with [Connect your agent](manual/connect-agent.md). For hosted MCP, use browser OAuth. For a downloaded skill, inspect the bootstrap with `unzip -l oryh-connect.zip` before choosing a procedure.
 
-| Action | [Public v2026.12.12](https://github.com/AIE-enginehub/Oryh/blob/v2026.12.12/docs/device-flow.md) | Installations shipping `scripts/oryh_connect.py` |
+| Action | [Public v2026.12.12](https://github.com/AIE-enginehub/Oryh/blob/v2026.12.12/docs/device-flow.md) | Public v2026.12.15 with `scripts/oryh_connect.py` |
 |---|---|---|
 | Public bootstrap | No personal key | No personal key |
 | Personal bundle | May contain a device key. Protect the entire directory. | Credentials live in a separate private profile. |
 | Device downloads its own bundle | Keeps the existing key | Keeps the existing key |
 | Administrator issues a personal bundle | Invalidates the user's previous active keys | Download alone leaves credentials unchanged |
 
-## Public release procedure
+## Legacy procedure (v2026.12.12)
 
 Install the issuing deployment's `oryh-connect` skill. Ask it to connect this device. The skill starts `POST /api/v1/auth/device/start` and keeps the device code private. Verify the issuer, device and short code in your browser before approving. The approved `POST /api/v1/auth/device/token` response is delivered once. Check the signed-in company after `GET /api/v1/my/skill-bundle`. Use `oryh-skill-sync` to refresh existing skills.
 
-A new device authorization adds a device. Explicitly revoke a lost device in **Settings & automation → Access credentials**. The helper commands below do not ship in this release.
+A new device authorization adds a device. Explicitly revoke a lost device in **Settings & automation → Access credentials**. For older installations, use the migration procedure below with a fresh v2026.12.15 bootstrap.
 
 <a id="distribution-how-people-get-the-bootstrap-skill"></a>
 
-## Alternative flow for deployments with the helper {#the-flow}
+## Connect a device on v2026.12.15 {#the-flow}
 
 The rest of this page applies only when the issuing server supplies `scripts/oryh_connect.py`. Confirm that file exists before running any helper command.
 
@@ -117,6 +117,8 @@ secrets out of skill context, model-visible commands, and normal helper
 output. A process with arbitrary access as the same OS user can still read
 them. Shared machines need separate OS accounts or a sandbox. MCP continues
 to use its own OAuth client.
+
+<a id="migration-and-revocation"></a>
 
 ## Helper migration and revocation {#migration-and-revocation}
 

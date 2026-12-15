@@ -2,7 +2,7 @@
 
 # Daily use
 
-Ask your agent to do a job, then use the record ID it returns to verify the result. This guide covers the 39 [skills in v2026.12.12](https://github.com/AIE-enginehub/Oryh/tree/v2026.12.12/skills). Your bundle depends on your role and the workspace audience for each skill. The server checks every operation separately.
+Ask your agent to do a job, then use the record ID it returns to verify the result. This guide covers the 39 [skills in v2026.12.15](https://github.com/AIE-enginehub/Oryh/tree/v2026.12.15/skills). Your bundle depends on your role and the workspace audience for each skill. The server checks every operation separately.
 
 ## Everyone
 

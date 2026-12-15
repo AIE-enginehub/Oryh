@@ -135,6 +135,11 @@ def test_platform_admin_key_issue_survives_its_audit_row(
     """The admin write itself passes api_keys' platform branch; what used to
     die was the audit_logs row the commit generates. The endpoint must land
     both, and the trail row must actually be there."""
+    from app.core.config import settings
+
+    if settings.resolved_edition != "cloud":
+        pytest.skip("The standalone edition does not mount the platform admin API")
+
     from app.core.security import generate_token, hash_token
     from app.models import Tenant
     from app.saas.models import PlatformAdmin, PlatformSession

@@ -42,7 +42,7 @@ See [workspace setup](workspace.md) for invitations and examples of scoped grant
 
 **Skills** shows who receives each skill. A targeted skill with no recipients reaches no personal bundles. Check the audience as well as the role, then sync an installed bundle. The public release ships rule templates. Hosted approval drivers are maintained separately.
 
-**Access credentials** lets authorized users issue or disable keys. A disabled or inactive user may also explain failed authentication. Revoke a lost device explicitly. In `v2026.12.12`, issuing a replacement personal bundle as an administrator invalidates that user's previous active keys. A device syncing its own bundle keeps its key. See [device authorization](../device-flow.md) before replacing a bundle.
+**Access credentials** lets authorized users issue or disable keys. In `v2026.12.15`, downloading a personal bundle neither issues nor revokes credentials. A disabled or inactive user may also explain failed authentication. Revoke lost devices explicitly. When upgrading from `v2026.12.12`, follow the [device migration procedure](../device-flow.md) and retire old embedded keys after verifying the new connection.
 
 **Flow agent** shows subscriptions and runs. If a subscription is **parked**, repeated runs found waiting documents and moved none. The subscription can still look enabled.
 
