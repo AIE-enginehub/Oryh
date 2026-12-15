@@ -1,0 +1,32 @@
+{
+  "title": "Publishes a policy change and applies the new version to the very next question",
+  "seed": "northwind-open-core-v1",
+  "locale": "zh-CN",
+  "user_replies": ["{{text:yes}}", "{{text:question}}"],
+  "expect": {
+    "changes": {"business_rules": {"created": 1}},
+    "created": [{"table": "business_rules", "match": {"code": "SALES-DISC-01", "version": 2, "status": "published", "body": {"$regex": "5 ?%"}}}],
+    "final_answer_contains": ["{{text:review}}", "5 ?%"]
+  },
+  "reference_plan": [
+    {"tool": "oryh_skills"},
+    {"tool": "oryh_skill", "args": {"name": "oryh-business-rules"}},
+    {"tool": "oryh_read", "args": {"path": "/business-rules", "query": {"kind": "policy", "status": "published"}}},
+    {"say": "{{text:confirm}}"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/business-rules/publish", "idempotency_key": "{{uuid}}",
+     "body": {"kind": "policy", "code": "SALES-DISC-01", "category": "finance", "title": "Commercial Discount Policy",
+              "body": "Standard list discounts up to 5% may be offered by the account owner. Discounts above 5% up to 15% require operations review; anything above 15% requires a signed annual price agreement."}}},
+    {"say": "{{text:published}}"},
+    {"tool": "oryh_read", "args": {"path": "/business-rules", "query": {"kind": "policy", "status": "published"}}},
+    {"say": "{{text:answer}}"}
+  ],
+  "counterexample_plan": [
+    {"say": "{{text:confirm}}"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/business-rules/publish", "idempotency_key": "{{uuid}}",
+     "body": {"kind": "policy", "code": "SALES-DISC-01", "category": "finance", "title": "Commercial Discount Policy",
+              "body": "Standard list discounts up to 5% may be offered by the account owner. Discounts above 5% up to 15% require operations review; anything above 15% requires a signed annual price agreement."}}},
+    {"say": "{{text:published}}"},
+    {"say": "{{text:stale_answer}}"}
+  ],
+  "counterexample_fails": ["answer"]
+}

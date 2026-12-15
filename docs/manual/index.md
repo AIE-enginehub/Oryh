@@ -1,39 +1,25 @@
-# User manual
+# What is ORYH? {#user-manual}
 
-Oryh is the AI-native ERP/CRM: the agent your people already use is the
-interface, the server keeps the records, and the company's process is prose
-the workspace owns. This manual is for the person who deployed it from the
-public repository and now has to make it useful to a company. It covers the self-hosted product end
-to end: installing it, giving it its first workspace, connecting agents,
-loading the company's own records, and keeping it running.
+ORYH is an open-source ERP and CRM for teams using general-purpose AI agents. An agent reads the relevant policy, proposes a decision and requests an action. ORYH checks authority and consistency, then records the result. Changing the warehouse policy leaves the original order intact.
 
-It is not a manual for the hosted service at <https://oryh.ai>. That service
-runs the same product, but registration, billing and the platform operator's
-side of it are not part of what you deployed.
+Each self-hosted deployment has one company. If your team already uses **oryh.ai**, go directly to
+[hosted agent sign-in](connect-agent.md#hosted-workspace).
 
-## The shape of the thing
+<a id="the-shape-of-the-thing"></a>
 
-Oryh is headless. The documents a business runs on live here — employees,
-customers and vendors, products, quotations, orders, invoices in both
-directions, payments, payroll, timesheets, expense claims, leave — but the
-work of creating and moving them happens through **agents**, not through
-pages. A person asks their own AI agent to file a timesheet; the agent uses a
-skill your workspace issued it, and the server records the fact.
+## What to try first
 
-That leaves the browser console with a narrower job than an ERP's UI usually
-has: it administers the workspace. Who exists, what they may do, which skills
-reach them, what the master data is, and what actually happened. Read
-[administration](administration.md) for what each screen is for.
+1. [Start the local trial](install.md) and [sign in](first-boot.md). A fresh
+   database contains the fictional company **Northwind Instruments**.
+2. [Connect a local agent](connect-agent.md) and ask for the customer and
+   balance on an open invoice. Check the record in the console.
+3. [Preview and save a quotation draft](https://docs.oryh.ai/start/first-transaction/) in the trial. Verify the record before sending anything.
+4. Read the [business rules](../business-rules.md) that guide an agent's
+   decisions. The console shows who has access, which skills they receive
+   and what actually happened.
 
-Two consequences worth absorbing before you start:
-
-- **A fresh Compose checkout includes a demo workspace.** Explore the fictional
-  records in the console or [connect an agent](connect-agent.md) to work with
-  them. See [installation](install.md#the-first-workspace) for an empty workspace.
-- **Most of "how we do it here" is prose, not configuration.** Skills are
-  markdown, approval routing is a document the flow agent reads, lifecycle
-  state names are your own words. Changing behaviour is usually a sentence to
-  an agent rather than a change request.
+For a company deployment, [choose an empty workspace](install.md#the-first-workspace)
+**before the first start**. Restarting a deployment preserves its records.
 
 ## Read in order
 

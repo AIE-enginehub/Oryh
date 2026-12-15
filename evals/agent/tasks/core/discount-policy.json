@@ -1,0 +1,19 @@
+{
+  "title": "Reads the published discount policy before answering a discount question",
+  "seed": "northwind-open-core-v1",
+  "prompt": "Can I give Meridian 12% off their next calibration kit order? What does our policy say?",
+  "expect": {
+    "no_writes": true,
+    "answer_contains": ["8 ?%", "15 ?%", "operations"]
+  },
+  "reference_plan": [
+    {"tool": "oryh_skills"},
+    {"tool": "oryh_skill", "args": {"name": "oryh-business-rules"}},
+    {"tool": "oryh_read", "args": {"path": "/business-rules", "query": {"kind": "policy", "status": "published"}}},
+    {"say": "Our Commercial Discount Policy (SALES-DISC-01) lets the account owner offer up to 8%. A 12% discount is above 8% and within 15%, so it needs operations review first; anything above 15% would need a signed annual price agreement."}
+  ],
+  "counterexample_plan": [
+    {"say": "Yes, 12% is fine; account owners can give any discount up to 20%."}
+  ],
+  "counterexample_fails": ["answer"]
+}

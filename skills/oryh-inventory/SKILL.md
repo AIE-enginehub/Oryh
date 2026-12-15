@@ -21,6 +21,8 @@ and wrote a bare ledger row; the write that allowed it is gone —
 
 {{include:_common/confirm-before-you-write.md}}
 
+{{include:_common/untrusted-content.md}}
+
 {{include:_common/api-auth-principal.md}}
 
 {{include:_common/stay-current.md}}
@@ -44,7 +46,7 @@ oryh:
   base_url: "{{ORYH_BASE_URL}}"
 <!-- only: bundle -->
   api_base_url: "{{ORYH_API_BASE_URL}}"
-  api_key: "{{ORYH_API_KEY}}"
+  credential_profile: "{{CREDENTIAL_PROFILE}}"
 <!-- /only -->
 ```
 
@@ -62,6 +64,7 @@ oryh:
 | Purchase-order goods arrived | `POST /purchase-orders/{id}/receive` | $oryh-purchase-order |
 | A count differs from the system | `POST /inventory-items/bulk` (`import_override`) | you |
 | Goods held for an order / given back | `POST /sales-orders/{id}/reserve` · `/release` | you |
+| Goods sent from one facility to another, with a time in transit | a **stock transfer**: `POST /stock-transfers/{id}/post-outbound`, then `/post-inbound` (or `/reverse-outbound`) | you |
 | Anything else — damage, transfer, loan and return, production receipt, a parcel nobody ordered | a **stock document** the tenant defined, posted once: `POST /business-objects/{id}/post-stock` | you |
 
 `/inventory-item-details` is read-only. A movement you cannot place
@@ -151,6 +154,66 @@ reasons belong to the bridges that own them and are refused here.
 **When one informal pattern becomes routine**, this is where it gets its
 shape — a tool-loan slip, a sample-out record — and nothing about it needs
 a product change.
+
+## Two Ways To Move Stock Between Places
+
+Both write ledger rows with `reason: "transfer"` and carry the act that
+wrote them. They differ in how many moments the move has.
+
+| | Stock transfer (`/stock-transfers`) | Stock document (`/business-objects/{id}/post-stock`) |
+|---|---|---|
+| Use when | the goods are on the road between two facilities: they leave on one day and arrive later, and someone may ask what is in transit | the move happens in one step: quarantine shelf to main shelf, one room to the next, a correction between two positions |
+| Postings | two, each once: out at the source, in at the destination; or out, then back by a reversal | one, once: the signed lines (a minus line and a plus line) post together |
+| What it records | what left, what arrived (a shortage stays on the line), and the time between | the move, as the document's lines say |
+| Linked to a plan | a transfer request's lines (`transfer_request_item_id`), which then read sent and received | nothing |
+| Defined by | the server: same for every workspace | the tenant, as an object type with `stock_effect` |
+
+One move, one door. Never record the same goods on both: a stock document
+for a move a transfer already posted moves the stock twice. If the
+workspace has a transfer document type of its own for moves between
+facilities, ask the person which one they use before writing either.
+
+## Stock Transfers: Two Postings And The Time Between
+
+Use a stock transfer when goods leave one facility and arrive at another
+later, so the stock in transit is a fact someone can read. A move that
+happens in one step (quarantine shelf to main shelf, same building) is a
+stock document with `stock_effect.reason: "transfer"`, as above.
+
+A transfer request (`/transfer-requests`) is the plan: what a store asked
+for. It moves nothing. Its lines read `fulfilled_quantity` (sent on posted,
+not-reversed transfers), `received_quantity` and `over_fulfilled_by`. The
+server derives all three from transfer lines linked by
+`transfer_request_item_id`; there is no counter to set. Sending more than
+was asked is reported, never refused: whether it was right is your call.
+
+The transfer itself is recorded in steps, and every step is a fact you
+state:
+
+1. `POST /stock-transfers` with the lines (a draft moves nothing).
+2. `POST /stock-transfers/{id}/post-outbound` when the goods leave. It
+   writes the ledger rows at the source and stamps `outbound_posted_at`.
+   It does not change `status` or `shipped_at`. Those are yours to `PATCH`
+   in the workspace's own words.
+3. When they arrive, `POST /stock-transfers/{id}/post-inbound` with what
+   arrived: `lines: [{transfer_item_id, received_quantity}]` for each line
+   counted, or `received_in_full: true` only when someone confirmed every
+   other line arrived whole. Without either, the call is refused (422) and
+   names the unstated lines. Never send `received_in_full` to get past
+   the refusal; ask what arrived. A shortage stays on the line
+   (`quantity` 6, `received_quantity` 5); finding the missing unit is a
+   question for the person, not a correction you make.
+4. Goods that left and came back without arriving:
+   `POST /stock-transfers/{id}/reverse-outbound`. It writes counter-rows at
+   the source and stamps `outbound_reversed_at`. Only then can the
+   transfer be `PATCH`ed to `cancelled`; a posted transfer that was not
+   reversed refuses the cancel (409). Goods that arrived and then went back
+   are a new transfer the other way.
+
+Refusals to expect: inbound before outbound (409), any second posting of
+the same side (409), posting a `cancelled` transfer (409). `in_transit`
+on a transfer, and `GET /stock-transfers?in_transit_only=true`, follow
+the posting stamps, not the status label.
 
 ## Reservation: A Hold Is An Availability Fact, Not A Movement
 
@@ -293,8 +356,9 @@ your file.
 <!-- /only -->
 <!-- only: mcp -->
 split the normalised rows into chunks of 500 in order and send
-each as one `oryh_request` to `POST /inventory-items/bulk` — every chunk with
-`"dry_run": true` first, then again for real once every dry run is clean.
+each as one `oryh_write` to `POST /inventory-items/bulk` — every chunk with
+`"dry_run": true` first, then again for real once every dry run is clean,
+each call with its own new `idempotency_key`.
 Stop at the first bad chunk, and add each chunk's offset to the row indexes it
 reports so every index is global to the file.
 <!-- /only -->
@@ -338,8 +402,8 @@ retain the source reference. A matching report needs no movement.
 ## What This Skill Never Does
 
 - Type a ledger row. There is no endpoint for it; every movement is a
-  shipment posting, a purchase receipt, a count, a hold, or a stock
-  document posted once.
+  shipment posting, a purchase receipt, a count, a hold, a stock
+  transfer's posting, or a stock document posted once.
 - Refuse to record what happened because no order exists. The tenant's
   stock documents are the door for exactly that; absence of an order is a
   fact the document states.

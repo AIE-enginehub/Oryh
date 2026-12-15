@@ -47,18 +47,20 @@ from app.api.deps import Actor, attributed, get_actor, require_permission
 from app.db.session import get_db
 from app.models import FinAccount, FinAccountTrans, Payment
 from app.schemas import (
-    BulkFinAccountTransImportRequest,
-    CreateFinAccountRequest,
-    CreateFinAccountTransRequest,
-    FinAccountEnvelope,
-    FinAccountListEnvelope,
-    FinAccountRead,
-    FinAccountTransEnvelope,
-    FinAccountTransListEnvelope,
-    FinAccountTransRead,
-    LinkFinAccountTransRequest,
-    UpdateFinAccountRequest,
+    _FinTransAmounts,
+    APIModel,
+    BulkFinAccountTransRow,
+    Envelope,
+    FinAccountBase,
+    FinAccountStatus,
+    FinAccountTransType,
+    ListEnvelope,
+    partial_model,
+    RequestModel,
 )
+from datetime import datetime
+from pydantic import AliasChoices, Field
+from typing import Any, Literal
 from app.services.treasury import (
     line_coverage,
     linkable_payment_states,
@@ -66,6 +68,119 @@ from app.services.treasury import (
     post_fin_account_trans,
 )
 from app.services.type_options import require_type_option
+
+
+# Request and response models of this router (docs/development/router-local-models.md).
+class CreateFinAccountRequest(FinAccountBase):
+    name: str = Field(min_length=1, max_length=200)
+    # lands as the register's FIRST row (trans_type `opening`) — the balance
+    # column is derived and nothing ever edits it
+    opening_balance: float | None = Field(default=None, le=9_999_999_999.99, ge=-9_999_999_999.99)
+    opening_date: date | None = None
+
+
+class UpdateFinAccountRequest(partial_model("UpdateFinAccountRequestFields", FinAccountBase)):
+    # no balance field on purpose: the register is the only way money moves
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class FinAccountRead(APIModel):
+    id: str
+    name: str
+    institution: str | None = None
+    account_number: str | None = None
+    account_type: str
+    currency: str
+    current_balance: float
+    status: FinAccountStatus
+    remarks: str | None = None
+    custom_fields_jsonb: dict[str, Any] = Field(
+        validation_alias=AliasChoices("custom_fields_jsonb", "custom_fields"),
+        serialization_alias="custom_fields",
+    )
+    created_at: datetime
+    updated_at: datetime
+
+
+FinAccountListEnvelope = ListEnvelope[FinAccountRead]
+
+
+FinAccountEnvelope = Envelope[FinAccountRead]
+
+
+class CreateFinAccountTransRequest(_FinTransAmounts):
+    fin_account_id: str
+    # omitted -> derived from the sign (deposit / withdrawal); state it for
+    # fees, interest, transfers, refunds, adjustments
+    trans_type: FinAccountTransType | None = None
+    amount: float = Field(ge=-9_999_999_999.99, le=9_999_999_999.99)
+    gross_amount: float | None = Field(default=None, ge=-9_999_999_999.99, le=9_999_999_999.99)
+    fee_amount: float | None = Field(default=None, ge=-9_999_999_999.99, le=9_999_999_999.99)
+    trans_date: date | None = None
+    counterparty: str | None = Field(default=None, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+    reference_no: str | None = Field(default=None, max_length=128)
+    payment_id: str | None = None
+    entity_type: str | None = Field(default=None, max_length=50)
+    entity_id: str | None = None
+    custom_fields: dict[str, Any] = Field(default_factory=dict)
+
+
+class LinkFinAccountTransRequest(RequestModel):
+    """The ONLY writable part of a register row after it lands: the
+    reconciliation links. Everything else is the bank's fact — a wrong one is
+    corrected by a counter-entry, and any other field here is a 422 by the
+    strict-request rule, which is the immutability teaching itself."""
+
+    payment_id: str | None = None
+    # a batch: the reference_no the settled payments share (payroll run,
+    # payment run) — the members must sum to this line exactly
+    payment_reference_no: str | None = Field(default=None, max_length=100)
+    entity_type: str | None = Field(default=None, max_length=50)
+    entity_id: str | None = None
+
+
+class FinAccountTransRead(APIModel):
+    id: str
+    fin_account_id: str
+    trans_type: str
+    amount: float
+    gross_amount: float | None = None
+    fee_amount: float | None = None
+    trans_date: date | None = None
+    counterparty: str | None = None
+    description: str | None = None
+    reference_no: str | None = None
+    payment_id: str | None = None
+    payment_reference_no: str | None = None
+    # the account's status: `archived` marks the line as history
+    account_status: str | None = None
+    # derived on the link write: how many payments the batch link settles,
+    # and what they sum to (equal to |amount| by construction)
+    payments_settled: int | None = None
+    payments_total: float | None = None
+    entity_type: str | None = None
+    entity_id: str | None = None
+    created_by: str | None = None
+    custom_fields_jsonb: dict[str, Any] = Field(
+        validation_alias=AliasChoices("custom_fields_jsonb", "custom_fields"),
+        serialization_alias="custom_fields",
+    )
+    created_at: datetime
+
+
+FinAccountTransListEnvelope = ListEnvelope[FinAccountTransRead]
+
+
+FinAccountTransEnvelope = Envelope[FinAccountTransRead]
+
+
+class BulkFinAccountTransImportRequest(RequestModel):
+    fin_account_id: str
+    rows: list[BulkFinAccountTransRow] = Field(min_length=1, max_length=500)
+    dry_run: bool = False
+    on_error: Literal["abort", "skip"] = "abort"
+
 
 def require_entity_uuid(entity_id: str | None) -> None:
     """`entity_id` promises resolvability — the column is uuid-typed, and a

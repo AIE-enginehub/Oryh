@@ -34,7 +34,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"     # campaign.manage
+  credential_profile: "{{CREDENTIAL_PROFILE}}"     # campaign.manage
 <!-- /only -->
   employee_id: "{{EMPLOYEE_ID}}"  # the campaign's owner unless another is named
 ```

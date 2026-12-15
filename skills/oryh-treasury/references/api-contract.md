@@ -5,22 +5,26 @@
 Every endpoint this skill names, with the parameters the server actually
 accepts. Paths are relative to the API root. Responses are `{data, meta}` and
 lists page with `page`/`size` (see the conventions in this skill).
+A `{name}` in a path is a required string id unless the endpoint lists it.
+`Shared query:` names parameters defined once in the table below;
+`Optional string query:` names optional string parameters with no notes;
+`Body: Name` names a request body defined once under Shared request bodies.
 
-## DELETE /fin-accounts/{account_id}
-
-Delete Fin Account
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `account_id` | path | string | yes |  |
-
-## DELETE /payments/{payment_id}
-
-Delete Payment
+## Shared query parameters
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `payment_id` | path | string | yes |  |
+| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
+| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
+| `keyword` | query | string | no |  |
+| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
+| `page` | query | integer (≥1) | no |  |
+| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
+| `status` | query | string | no |  |
+
+## DELETE /fin-accounts/{account_id} — Delete Fin Account
+
+## DELETE /payments/{payment_id} — Delete Payment
 
 Body:
 
@@ -29,192 +33,80 @@ Body:
 | `delete_reason` | string (≤2000 chars) | optional |  |
 | `deleted_by` | string (≤100 chars) | optional |  |
 
-## DELETE /type-options/{type_option_id}
+## DELETE /type-options/{type_option_id} — Archive Type Option
 
-Archive Type Option
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `type_option_id` | path | string | yes |  |
-
-## GET /employees
-
-List Employees
+## GET /employees — List Employees
+Shared query: `keyword`, `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `keyword` | query | string | no |  |
-| `status` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `hire_date_from` | query | date | no | rows whose hire_date is on or after this |
 | `hire_date_thru` | query | date | no | rows whose hire_date is on or before this |
 
-## GET /employees/{employee_id}
+## GET /employees/{employee_id} — Get Employee
 
-Get Employee
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | path | string | yes |  |
-
-## GET /fin-account-transactions
-
-List Fin Account Transactions
+## GET /fin-account-transactions — List Fin Account Transactions
+Shared query: `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `fin_account_id`, `trans_type`, `payment_id`, `reference_no`, `entity_id`, `entity_type`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `fin_account_id` | query | string | no |  |
-| `trans_type` | query | string | no |  |
-| `payment_id` | query | string | no |  |
-| `reference_no` | query | string | no |  |
 | `unlinked` | query | boolean | no |  |
 | `include_archived_accounts` | query | boolean | no |  |
 | `date_from` | query | date | no |  |
 | `date_to` | query | date | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
-| `entity_id` | query | string | no |  |
-| `entity_type` | query | string | no |  |
 
-## GET /fin-accounts
+## GET /fin-accounts — List Fin Accounts
+Shared query: `status`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `account_type`, `currency`
 
-List Fin Accounts
+## GET /fin-accounts/{account_id} — Get Fin Account
+
+## GET /payments — List Payments
+Shared query: `status`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `direction`, `customer_id`, `vendor_id`, `payee_employee_id`, `employee_id`, `payment_no`, `reference_no`, `attachment_id`, `contract_id`, `currency`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `account_type` | query | string | no |  |
-| `status` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
-| `currency` | query | string | no |  |
-
-## GET /fin-accounts/{account_id}
-
-Get Fin Account
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `account_id` | path | string | yes |  |
-
-## GET /payments
-
-List Payments
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `direction` | query | string | no |  |
-| `customer_id` | query | string | no |  |
-| `vendor_id` | query | string | no |  |
-| `payee_employee_id` | query | string | no |  |
-| `employee_id` | query | string | no |  |
-| `payment_no` | query | string | no |  |
-| `reference_no` | query | string | no |  |
 | `payment_date_from` | query | date | no |  |
 | `payment_date_thru` | query | date | no |  |
-| `status` | query | string | no |  |
 | `unapplied` | query | boolean | no |  |
 | `without_open_todo` | query | boolean | no |  |
-| `keyword` | query | string | no |  |
 | `include_deleted` | query | boolean | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `paid_at_from` | query | date-time | no | rows whose paid_at is at or after this |
 | `paid_at_thru` | query | date-time | no | rows whose paid_at is at or before this |
 | `submitted_at_from` | query | date-time | no | rows whose submitted_at is at or after this |
 | `submitted_at_thru` | query | date-time | no | rows whose submitted_at is at or before this |
-| `attachment_id` | query | string | no |  |
-| `contract_id` | query | string | no |  |
-| `currency` | query | string | no |  |
 
-## GET /payments/{payment_id}
+## GET /payments/{payment_id} — Get Payment
 
-Get Payment
+## GET /payments/{payment_id}/attachments/{attachment_id}/content — Get Payment Attachment
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `payment_id` | path | string | yes |  |
-
-## GET /payments/{payment_id}/attachments/{attachment_id}/content
-
-Get Payment Attachment
+## GET /payments/{payment_id}/detail — Get Payment Detail
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `payment_id` | path | string | yes |  |
-| `attachment_id` | path | string | yes |  |
-
-## GET /payments/{payment_id}/detail
-
-Get Payment Detail
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `payment_id` | path | string | yes |  |
 | `include_deleted` | query | boolean | no |  |
 
-## GET /todos
-
-List Todos
+## GET /todos — List Todos
+Shared query: `status`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `employee_id`, `entity_type`, `entity_id`, `include`, `todo_type`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `employee_id` | query | string | no |  |
-| `status` | query | string | no |  |
-| `entity_type` | query | string | no |  |
-| `entity_id` | query | string | no |  |
 | `due_before` | query | date-time | no |  |
-| `include` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
 | `completed_at_from` | query | date-time | no | rows whose completed_at is at or after this |
 | `completed_at_thru` | query | date-time | no | rows whose completed_at is at or before this |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `due_at_from` | query | date-time | no | rows whose due_at is at or after this |
 | `due_at_thru` | query | date-time | no | rows whose due_at is at or before this |
-| `todo_type` | query | string | no |  |
 
-## GET /todos/{todo_id}
+## GET /todos/{todo_id} — Get Todo
 
-Get Todo
+## GET /type-options — List Type Options
+Shared query: `status`
+Optional string query: `family`
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `todo_id` | path | string | yes |  |
-
-## GET /type-options
-
-List Type Options
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `family` | query | string | no |  |
-| `status` | query | string | no |  |
-
-## PATCH /fin-account-transactions/{trans_id}
-
-Link Fin Account Trans
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `trans_id` | path | string | yes |  |
+## PATCH /fin-account-transactions/{trans_id} — Link Fin Account Trans
 
 Body:
 
@@ -225,13 +117,7 @@ Body:
 | `payment_id` | string | optional |  |
 | `payment_reference_no` | string (≤100 chars) | optional |  |
 
-## PATCH /fin-accounts/{account_id}
-
-Update Fin Account
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `account_id` | path | string | yes |  |
+## PATCH /fin-accounts/{account_id} — Update Fin Account
 
 Body:
 
@@ -246,13 +132,7 @@ Body:
 | `remarks` | string (≤2000 chars) | optional |  |
 | `status` | `active` | `archived` | optional |  |
 
-## PATCH /payments/{payment_id}
-
-Update Payment
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `payment_id` | path | string | yes |  |
+## PATCH /payments/{payment_id} — Update Payment
 
 Body:
 
@@ -275,13 +155,7 @@ Body:
 | `status` | string (≤30 chars) | optional |  |
 | `vendor_id` | string | optional |  |
 
-## PATCH /todos/{todo_id}
-
-Update Todo
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `todo_id` | path | string | yes |  |
+## PATCH /todos/{todo_id} — Update Todo
 
 Body:
 
@@ -293,13 +167,7 @@ Body:
 | `status` | `open` | `completed` | `cancelled` | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## PATCH /type-options/{type_option_id}
-
-Update Type Option
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `type_option_id` | path | string | yes |  |
+## PATCH /type-options/{type_option_id} — Update Type Option
 
 Body:
 
@@ -309,9 +177,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## POST /fin-account-transactions
-
-Create Fin Account Trans
+## POST /fin-account-transactions — Create Fin Account Trans
 
 Body:
 
@@ -331,9 +197,7 @@ Body:
 | `trans_date` | date | optional |  |
 | `trans_type` | `adjustment` | `deposit` | `fee` | `interest` | `opening` | `refund` | `transfer_in` | `transfer_out` | `withdrawal` | optional |  |
 
-## POST /fin-account-transactions/bulk
-
-Bulk Import Fin Account Trans
+## POST /fin-account-transactions/bulk — Bulk Import Fin Account Trans
 
 Body:
 
@@ -354,9 +218,7 @@ Body:
 | `dry_run` | boolean | optional |  |
 | `on_error` | `abort` | `skip` | optional |  |
 
-## POST /fin-accounts
-
-Create Fin Account
+## POST /fin-accounts — Create Fin Account
 
 Body:
 
@@ -373,9 +235,7 @@ Body:
 | `remarks` | string (≤2000 chars) | optional |  |
 | `status` | `active` | `archived` | optional |  |
 
-## POST /payments
-
-Create Payment
+## POST /payments — Create Payment
 
 Body:
 
@@ -402,9 +262,7 @@ Body:
 | `status` | string (≤30 chars) | optional |  |
 | `vendor_id` | string | optional |  |
 
-## POST /payments/bulk
-
-Bulk Import Payments
+## POST /payments/bulk — Bulk Import Payments
 
 Body:
 
@@ -438,13 +296,7 @@ Body:
 | `on_existing` | `update` | `skip` | optional |  |
 | `on_missing_reference` | `error` | `snapshot` | optional |  |
 
-## POST /payments/{payment_id}/apply
-
-Apply Payment
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `payment_id` | path | string | yes |  |
+## POST /payments/{payment_id}/apply — Apply Payment
 
 Body:
 
@@ -462,25 +314,11 @@ Body:
   | `target_amount` | number (≥-9999999999.99, ≤9999999999.99) | optional |  |
 | `idempotency_key` | string (≤64 chars) | optional |  |
 
-## POST /payments/{payment_id}/restore
+## POST /payments/{payment_id}/restore — Restore Payment
 
-Restore Payment
+## POST /payments/{payment_id}/submit — Submit Payment
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `payment_id` | path | string | yes |  |
-
-## POST /payments/{payment_id}/submit
-
-Submit Payment
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `payment_id` | path | string | yes |  |
-
-## POST /type-options
-
-Create Type Option
+## POST /type-options — Create Type Option
 
 Body:
 

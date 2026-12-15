@@ -37,6 +37,8 @@ The three facts that follow from that:
 
 {{include:_common/confirm-before-you-write.md}}
 
+{{include:_common/untrusted-content.md}}
+
 {{include:_common/api-auth-principal.md}}
 
 {{include:_common/who-you-are-acting-as.md}}
@@ -62,7 +64,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"     # needs payroll.manage, payroll.read,
+  credential_profile: "{{CREDENTIAL_PROFILE}}"     # needs payroll.manage, payroll.read,
 <!-- /only -->
                                   # invoice.manage:payroll, payment.record, payment.apply
   employee_id: "{{EMPLOYEE_ID}}"  # the HR officer recorded on what you file

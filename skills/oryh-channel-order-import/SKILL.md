@@ -24,6 +24,8 @@ until a person submits them.
 
 {{include:_common/confirm-before-you-write.md}}
 
+{{include:_common/untrusted-content.md}}
+
 {{include:_common/api-auth-principal.md}}
 
 {{include:_common/stay-current.md}}
@@ -51,7 +53,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"     # order.submit_own — creates the seller's own orders and writes undated map rows
+  credential_profile: "{{CREDENTIAL_PROFILE}}"     # order.submit_own — creates the seller's own orders and writes undated map rows
 <!-- /only -->
   employee_id: "{{EMPLOYEE_ID}}"  # the salesperson the drafts belong to
 ```

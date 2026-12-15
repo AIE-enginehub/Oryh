@@ -1,8 +1,7 @@
 """Lifecycle of an interactive personal key: expiry, refresh, rotation.
 
-An interactive personal key is the one that lands on a person's machine,
-rendered into their skill bundle — the device flow and the bundle endpoints
-mint them. Those keys expire (`settings.interactive_key_ttl_hours`) and carry a
+The device flow and OAuth issue interactive personal keys.
+Those keys expire (`settings.interactive_key_ttl_hours`) and carry a
 refresh token; everything else — tenant service keys, hosted flow-agent keys,
 keys minted before expiry existed — has `expires_at` NULL and never changes
 behaviour.
@@ -62,9 +61,7 @@ def make_interactive(api_key: ApiKey) -> str:
 def rotate(api_key: ApiKey) -> tuple[str, str]:
     """Rotate both secrets in place; returns (api_key_plaintext, refresh_plaintext).
 
-    The key rendered into any previously downloaded bundle stops working here —
-    that is the point. The agent keeps the new pair in memory and may re-sync
-    its bundle, which re-renders the files with the key it presents.
+    The helper updates its private file. No installed skill content changes.
     """
     key_plain = generate_api_key()
     refresh_plain = generate_refresh_token()

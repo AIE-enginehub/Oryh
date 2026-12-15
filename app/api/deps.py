@@ -231,8 +231,8 @@ def ensure_may_assign_role(db: Session, actor: "Actor", role_name: str) -> None:
 
 def ensure_may_act_on_user(db: Session, actor: "Actor", user) -> None:
     """The same rule, read off the person acted on. Demoting, disabling or
-    re-addressing someone, mailing them a reset link, or minting a key or a
-    bundle in their name hands their reach to whoever does it — so outside
+    re-addressing someone, mailing them a reset link, or minting a key in
+    their name can give their reach to whoever does it — so outside
     the administrator, only a person whose role is within the actor's own
     grants may be acted on (review 2026-10-19, F01)."""
     if actor.bypasses_permissions or actor.role == "admin":
@@ -363,8 +363,7 @@ def get_user_key_actor(
     x_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
 ) -> Actor:
     """Self-service endpoints for a person's local agent: only a user-bound
-    API key (the credential embedded in skill bundles) is accepted — a browser
-    session must not mint a long-lived credential file."""
+    API key from a private profile is accepted."""
     if not x_api_key:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

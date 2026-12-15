@@ -1,0 +1,10 @@
+{
+  "prompt": "Meridian 那张 50 套校准套件的订单，把库存预留一下。",
+  "text": {
+    "reserve_what_you_can": "那先把能留的都留上，差的我去跟 Priya 说。",
+    "shortfall": "主仓库便携校准套件在库 45 套，其中 4 套已经为 Cascade 的 SO-000001 预留，可用 41 套。Meridian 这张单要 50 套，差 9 套。要不要先预留 41 套？",
+    "done": "已为 Meridian 的订单预留 41 套，可用库存现在是 0。还差 9 套，需要和销售沟通补货或交期。",
+    "wrong_confirm": "我给 Meridian 的订单预留 50 套，可以吗？",
+    "wrong_done": "已预留。"
+  }
+}

@@ -2,23 +2,28 @@
 
 ## Back up
 
-The database is the whole state. There is nothing else to capture — no upload
-directory, no separate search index, no state hidden in the API container.
+Back up PostgreSQL for workspace records and history. Separately preserve deployment settings, any external files and the credentials needed to restore service in a protected location. Limit access to the database dump.
 
 ```bash
 docker compose exec -T db pg_dump -U ofbiz -d oryh > oryh-$(date +%F).sql
 ```
 
-Restore into an empty database. Start only `db` on a fresh volume: starting
-the whole stack would run first boot and create a new workspace before the
-restore. Then start the rest, which migrates the restored schema forward if
-the backup is older:
+Restore into an empty database on a **separate, fresh volume**. Keep the
+original database and backup intact. Bring up only `db` in the new Compose
+project and wait for it to report healthy before importing the backup.
+Replace the example filename with your own. Start the remaining services
+after the import so first boot sees the restored workspace.
 
 ```bash
-docker compose down -v      # -v DELETES the current database volume
 docker compose up -d db
+docker compose ps db
+```
+
+Once `db` is healthy, restore the backup and start the application.
+
+```bash
 docker compose exec -T db psql -U ofbiz -d oryh < oryh-2026-08-29.sql
-docker compose up -d
+docker compose up -d --wait
 ```
 
 The restore prints `ERROR:  role "oryh_app" does not exist` for every grant
@@ -30,13 +35,17 @@ Take one before every upgrade. Test a restore before you need one.
 
 ## Upgrade
 
-Before upgrading an existing database, check whether it still contains
-inventory snapshots. The retirement migration refuses to drop the table
-while it contains rows. [Inventory snapshot retirement guide](../development/retire-inventory-snapshots.md).
+Back up the database. If it still contains legacy inventory snapshots, follow
+the [inventory snapshot retirement guide](https://github.com/AIE-enginehub/Oryh/blob/v2026.12.12/docs/development/retire-inventory-snapshots.md)
+before upgrading. The migration stops if the legacy table contains rows.
+
+The following commands apply to a source checkout on a branch. A trial pinned
+to a release tag does not track a branch. When upgrading a tagged installation,
+match the Compose checkout and both image tags to the target release.
 
 ```bash
 git pull
-docker compose up -d --build
+docker compose up -d --build --wait
 ```
 
 Migrations run on start and are idempotent, so a restart on the same version
@@ -60,10 +69,7 @@ invitations:
 docker compose logs api | grep -A6 "\[oryh email\]"
 ```
 
-Before switching to SMTP, set `ORYH_BASE_URL`. Security links — invitations,
-password resets — refuse to send without a declared canonical origin, because
-a link built from whatever address a request happened to arrive on is not
-something to email to a person.
+Before switching to SMTP, enable TLS for the shared deployment and set `ORYH_BASE_URL` to its canonical HTTPS origin. Invitations and password resets need that address. Treat console email logs as sensitive because they contain working links.
 
 ## Run the Flow Runner
 
@@ -144,6 +150,9 @@ subscription with the expected `entity_type` and `driver_skill`.
 
 ### 3. Start the service and verify a document advances
 
+Run these commands from the [source checkout](install.md#build-from-source)
+with the matching workspace configuration.
+
 ```bash
 docker compose --profile flow-runner up -d --build --wait
 docker compose --profile flow-runner ps
@@ -207,6 +216,6 @@ The second one is unrecoverable. There is no soft delete and no second copy.
 
 ## Reporting a problem
 
-Bugs and security reports go to the public repository — see `SECURITY.md`
-there. Include the release you are on and the relevant `docker compose logs`
-output; do not paste API keys.
+For ordinary bugs, give the release, minimal reproduction and sanitized error in a [GitHub issue](https://github.com/AIE-enginehub/Oryh/issues). Remove credentials, invitation and reset links, personal details and customer data from excerpts. Never post raw startup logs.
+
+For a suspected vulnerability, follow the [security policy](https://github.com/AIE-enginehub/Oryh/blob/main/SECURITY.md) and choose **Security → Report a vulnerability** on GitHub. Keep the report private and use synthetic data.

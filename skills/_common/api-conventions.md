@@ -1,9 +1,18 @@
-> **How this API works — read once, then never guess a parameter.** Every
-> endpoint this skill names is listed with its exact parameters, types and
-> required fields in `references/api-contract.md`, generated from the
-> server's own contract. Look there before trying a call; a parameter that
-> is not in it does not exist.
+> **How this API works — never guess a parameter.** Follow this skill's
+> flow first (and `references/api.md` where it has one). When a parameter
+> is uncertain, fetch only that operation's contract, not the whole list:
+> every query parameter and body field with type and required/optional,
+> rendered from the server's own contract. A parameter that is not in it
+> does not exist. `references/api-contract.md` lists every endpoint this
+> skill names; it is the fallback, not something to load before each task.
+> Parameters and request bodies several endpoints share are defined once at
+> its top and named under each endpoint.
 > <!-- only: bundle -->
+> Fetch one operation's contract with the helper:
+> `python3 /absolute/skill-dir/scripts/oryh_request.py GET /api-contract method=POST path=/sales-orders`
+> (`path` may be a template or a concrete path), or read only that
+> endpoint's `## METHOD /path` section of `references/api-contract.md`.
+> Use the local profile automatically. Never read a private file or supply a token.
 > If your runtime runs shell commands, one call
 > is one helper invocation, using the loaded skill's directory to resolve
 > its script. Resolve the absolute path from the `SKILL.md` you just read:
@@ -13,8 +22,12 @@
 > call's directory. Use the resolved absolute helper path on every request.
 > <!-- /only -->
 > <!-- only: mcp -->
-> Every call is one `oryh_request` tool call — `{"method", "path",
-> "query", "body"}` — whatever the paths below are written as.
+> Every `GET` is one `oryh_read` tool call — `{"path", "query"}` — and
+> every `POST`, `PATCH`, `PUT` or `DELETE` is one `oryh_write` tool call —
+> `{"method", "path", "query", "body", "idempotency_key"}` — whatever the
+> paths below are written as. Reading never asks the person for approval;
+> writing may. Fetch one operation's contract with `oryh_contract`
+> `{"method", "path"}`.
 > <!-- /only -->
 >
 > - **Envelope.** Every response is `{"data": …, "meta": {…}}`. A list's

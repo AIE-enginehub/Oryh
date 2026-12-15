@@ -25,27 +25,21 @@ def _session(engine) -> Session:
 
 
 def _mint_member_pair(client, admin_headers, suffix: str = "1") -> tuple[str, str, str]:
-    """Invite → accept → admin issues the bundle; returns (user_id, api_key, refresh_token)."""
+    """Invite → accept → approve a device; returns (user_id, api_key, refresh_token)."""
     user_id = invite_member(client, admin_headers, f"member{suffix}", role="member",
                             email=f"member{suffix}@refresh.example", display_name=f"Member {suffix}",
                             password=f"member{suffix}-pass1", key=False).user_id
 
-    bundle = client.post(f"/api/v1/users/{user_id}/skill-bundle", headers=admin_headers)
-    assert bundle.status_code == 200, bundle.text
-    refresh_token = bundle.headers["X-Oryh-Refresh-Token"]
-    import io
-    import re
-    import zipfile
-
-    archive = zipfile.ZipFile(io.BytesIO(bundle.content))
-    rendered = archive.read(
-        next(n for n in archive.namelist() if n.endswith("-my-work/SKILL.md"))
-    ).decode()
-    api_key = re.search(r"calw_[A-Za-z0-9_-]+", rendered).group(0)
-    return user_id, api_key, refresh_token
+    client.cookies.clear()
+    grant = client.post("/api/v1/auth/device/start", json={"client_name": "test"}).json()["data"]
+    client.post("/web/login", data={"email": f"member{suffix}@refresh.example", "password": f"member{suffix}-pass1"})
+    client.post("/web/device/approve", data={"code": grant["user_code"]})
+    issued = client.post("/api/v1/auth/device/token", json={"device_code": grant["device_code"]}).json()["data"]
+    client.cookies.clear()
+    return user_id, issued["api_key"], issued["refresh_token"]
 
 
-def test_a_bundle_key_expires_and_the_refresh_header_is_present(stack):
+def test_device_key_expires_and_comes_with_refresh_token(stack):
     client, engine = stack
     tenant = provision_tenant(client, company_name="Refresh Co", email="admin@refresh.example")
     headers = {"X-API-Key": tenant["plain_text_api_key"]}
@@ -92,7 +86,7 @@ def test_refresh_rotates_in_place(stack):
     assert pair["api_key"].startswith("calw_") and pair["refresh_token"].startswith("calwr_")
     assert pair["expires_at"] is not None
 
-    # the new key authenticates; the one rendered into the old bundle is dead
+    # Only the newly issued pair authenticates.
     assert client.get("/api/v1/auth/me", headers={"X-API-Key": pair["api_key"]}).status_code == 200
     assert client.get("/api/v1/auth/me", headers={"X-API-Key": old_key}).status_code == 401
 
@@ -208,3 +202,20 @@ def test_the_refresh_rotation_is_audited_with_redacted_hashes(stack):
     assert "«redacted»" in serialized
     assert "calw_" not in serialized and "calwr_" not in serialized
     assert rotations[0]["actor"].startswith("key:")
+
+def test_migration_rejects_an_unrelated_refresh_token_without_rotating_either_device(stack):
+    client, _ = stack
+    tenant = provision_tenant(client)
+    headers = {"X-API-Key": tenant["plain_text_api_key"]}
+    _, first, _ = _mint_member_pair(client, headers)
+    _, second, refresh = _mint_member_pair(client, headers, suffix="2")
+    response = client.post("/api/v1/auth/token/refresh", json={"refresh_token": refresh},
+                           headers={"X-API-Key": first, "X-Oryh-Migrate": "1"})
+    assert response.status_code == 401
+    for key in (first, second):
+        assert client.get("/api/v1/auth/me", headers={"X-API-Key": key}).status_code == 200
+    response = client.post("/api/v1/auth/token/refresh", json={"refresh_token": refresh},
+                           headers={"X-API-Key": second, "X-Oryh-Migrate": "1"})
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["Idempotency-Replayable"] == "false"

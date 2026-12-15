@@ -45,7 +45,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"     # the admin's user-bound key (skills.manage)
+  credential_profile: "{{CREDENTIAL_PROFILE}}"     # local profile (skills.manage)
 <!-- /only -->
 ```
 

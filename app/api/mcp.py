@@ -17,6 +17,7 @@ agent gets: mechanics (tools), judgement (prompts), reference (resources).
 
 from __future__ import annotations
 
+import json
 import re
 from functools import lru_cache
 from typing import Annotated, Any
@@ -35,11 +36,13 @@ from app.db.session import get_db
 from app.models import Tenant, User
 from app.services.bundles import (
     apply_brand,
+    calibration_section,
+    clean_skill_text,
     eligible_skills,
+    render_content,
     service_permissions,
     tenant_slug,
 )
-from app.services.bundles import calibration_section, render_content
 from app.services.delivery import for_delivery
 
 router = APIRouter(include_in_schema=False)
@@ -48,11 +51,24 @@ router = APIRouter(include_in_schema=False)
 # negotiate the preferred revision instead of an invented future version.
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 SERVER_INFO = {"name": "oryh", "version": "1"}
+# Many clients never load prompts: an agent may see only the tools and this
+# string. So the rules every skill shares live here too, compressed. Keep it
+# within about 150 words (clients truncate); tests/test_mcp.py pins each rule.
 INSTRUCTIONS = (
-    "oryh is an AI-native ERP/CRM. Tools are the mechanics — the REST contract, "
-    "bound. The judgement lives in the prompts: read the prompt (skill) for the "
-    "desk you are working at BEFORE calling tools, follow its read-back and "
-    "never-do rules, and take the reference resources when it points at them. "
+    "oryh is an AI-native ERP/CRM. Tools are the mechanics; the judgement lives "
+    "in the skills. Before acting at a desk, fetch its skill (oryh_skills lists "
+    "them, oryh_skill returns one) and follow it. If you cannot, stay read-only "
+    "and tell the person. Five rules hold everywhere: "
+    "1. Confirm before writing: show the facts about to be written and wait for "
+    "an explicit yes. "
+    "2. Label every value you supplied yourself (a date, amount or match not "
+    "stated). "
+    "3. On 403, stop and name the missing capability the detail gives; no other "
+    "route grants it. "
+    "4. A 404 does not mean it does not exist: it may be a record you may not "
+    "read. Say so; do not search elsewhere. "
+    "5. Every write carries an idempotency key: a new UUID per act, the same "
+    "one on a retry. "
     "Answer the person's question first and only what was asked."
 )
 
@@ -105,10 +121,10 @@ def _tool(
     """One MCP tool descriptor. The annotations are the standard hints a host
     reads before calling: a client that treated `oryh_get` as a possible write
     once dragged a person's screen to a sales order for asking a question.
-    `oryh_request` stays one tool for reads and writes — the skills document
-    operations as method + path, and the `method` argument is visible to the
-    host before the call — so it carries the writer's hints; a host that wants
-    to know whether one call reads looks at that argument."""
+    Hosts decide approval by tool, not by argument, so reads and writes are
+    separate tools: `oryh_read` (GET, read-only) and `oryh_write` (every other
+    method, destructive, keyed). `oryh_request` carried both and so had to
+    carry the writer's hints, which made every read look like a write."""
     return {
         "name": name,
         "description": description,
@@ -124,14 +140,45 @@ def _tool(
 
 TOOLS: list[dict] = [
     _tool(
+        "oryh_read",
+        "Read anything in oryh: a GET of any REST operation exactly as the skills document it — path "
+        "under /api/v1 (e.g. /customers, /sales-orders/{id}/detail) and optional query parameters in "
+        "`query`, never in the path. Never writes. The response is the API's own envelope; a 4xx is "
+        "returned as an error with the API's detail — read it, it names the fix. A 403 names the "
+        "missing capability: stop and say so. A 404 may be a record you may not read, not a missing one. Paths outside the "
+        "OpenAPI contract are refused. Writes go through oryh_write.",
+        {
+            "path": {"type": "string"},
+            "query": {"type": "object", "additionalProperties": True},
+        },
+        ["path"],
+        read_only=True,
+    ),
+    _tool(
+        "oryh_write",
+        "Change something in oryh: a POST, PATCH, PUT or DELETE of a REST operation exactly as the "
+        "skills document it. Only after the person confirmed: show them the facts this will write, "
+        "label every value you supplied yourself, and wait for an explicit yes. Give method, path under /api/v1 (e.g. /customers, /sales-orders/{id}/submit), "
+        "optional query and JSON body. idempotency_key is required: a UUID you make up for this one "
+        "act. If the call is cut off, repeat it with the same key and body — the server answers what "
+        "the first attempt did and writes nothing twice. A 4xx is returned as an error with the API's "
+        "detail. Reads go through oryh_read.",
+        {
+            "method": {"type": "string", "enum": ["POST", "PATCH", "PUT", "DELETE"]},
+            "path": {"type": "string"},
+            "query": {"type": "object", "additionalProperties": True},
+            "body": {"type": "object", "additionalProperties": True},
+            "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 200},
+        },
+        ["method", "path", "idempotency_key"],
+        read_only=False,
+        destructive=True,
+    ),
+    _tool(
         "oryh_request",
-        "Call any oryh REST operation exactly as the skills document it: method, path under /api/v1 "
-        "(e.g. /customers, /sales-orders/{id}/submit), optional query and JSON body. The response is "
-        "the API's own envelope; a 4xx is returned as an error with the API's detail — read it, it "
-        "names the fix. Paths outside the OpenAPI contract are refused. Give every write an "
-        "idempotency_key (a UUID you make up for that one act): if the call is cut off, repeat it "
-        "with the same key and body — the server answers what the first attempt did and writes "
-        "nothing twice.",
+        "DEPRECATED — use oryh_read for GET and oryh_write for every write; this tool is kept for one "
+        "release so older prompts keep working. Calls any oryh REST operation: method, path under "
+        "/api/v1, optional query and JSON body, and an idempotency_key on every write.",
         {
             "method": {"type": "string", "enum": ["GET", "POST", "PATCH", "PUT", "DELETE"]},
             "path": {"type": "string"},
@@ -142,6 +189,34 @@ TOOLS: list[dict] = [
         ["method", "path"],
         read_only=False,
         destructive=True,
+    ),
+    _tool(
+        "oryh_skills",
+        "The skills this credential can use, each with its one-line purpose: pick the one for the "
+        "business at hand, then fetch it with oryh_skill. Never writes.",
+        {},
+        [],
+        read_only=True,
+    ),
+    _tool(
+        "oryh_skill",
+        "Fetch a skill's full text, with this workspace's calibration — the same text as the MCP prompt "
+        "of that name. Fetch the relevant skill before handling that kind of business and follow its "
+        "confirmation and never-do rules: no skill, no write. Pass `reference` (a path the skill lists, "
+        "e.g. references/api.md) to read one of its reference files. Never writes.",
+        {"name": {"type": "string"}, "reference": {"type": "string"}},
+        ["name"],
+        read_only=True,
+    ),
+    _tool(
+        "oryh_contract",
+        "One operation's contract: every query parameter and body field with type and required/optional. "
+        "Read the skill's flow first; call this only when a parameter is uncertain, instead of loading the "
+        "skill's whole api-contract reference. `path` may be the template or a concrete path "
+        "(/sales-orders/{order_id}/submit or /sales-orders/42/submit). Never writes.",
+        {"method": {"type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"]}, "path": {"type": "string"}},
+        ["method", "path"],
+        read_only=True,
     ),
     _tool(
         "oryh_list",
@@ -226,10 +301,56 @@ async def _dispatch(request: Request, method: str, path: str, query: dict | None
     return result
 
 
-async def _call_tool(request: Request, name: str, args: dict) -> dict:
+WRITES = ("POST", "PATCH", "PUT", "DELETE")
+
+DEPRECATED_REQUEST = (
+    "oryh_request is deprecated and will be removed in a later release: use oryh_read for this "
+    "call (GET) and oryh_write for writes, with the same path, query and body."
+)
+
+
+def _refusal(text: str) -> dict:
+    """A tool-level error the caller can fix and repeat at once: it names the
+    tool and the argument to use, the way an API 4xx names the field."""
+    return {"isError": True, "content": [{"type": "text", "text": text}]}
+
+
+async def _call_tool(request: Request, db: Session, actor: Actor, name: str, args: dict) -> dict:
+    if name == "oryh_skills":
+        return _text(json.dumps({"skills": [
+            {"name": skill.name, "title": skill.title or skill.name, "purpose": _purpose(skill)}
+            for skill in _skills(db, actor)
+        ]}, ensure_ascii=False))
+    if name == "oryh_skill":
+        return _skill_tool(db, actor, str(args.get("name", "")), args.get("reference"))
+    if name == "oryh_read":
+        method = str(args.get("method") or READ).upper()
+        if method != READ:
+            return _refusal(f"oryh_read only reads (GET); {method} {args.get('path', '')} is a write — "
+                            "call oryh_write with the same method, path and body, and an idempotency_key.")
+        return await _dispatch(request, READ, str(args.get("path", "")), args.get("query"), None)
+    if name == "oryh_write":
+        method = str(args.get("method") or "").upper()
+        if method not in WRITES:
+            hint = ("a GET is a read — call oryh_read with the same path and query"
+                    if method == READ else f"method must be one of {', '.join(WRITES)}")
+            return _refusal(f"oryh_write only writes: {hint}.")
+        key = args.get("idempotency_key")
+        if not isinstance(key, str) or not key.strip():
+            return _refusal("oryh_write needs an idempotency_key: make up a new UUID for this one act and "
+                            "repeat the call with it. If a call is cut off, repeat it with the same key and "
+                            "body — the server answers what the first attempt did and writes nothing twice.")
+        return await _dispatch(request, method, str(args.get("path", "")), args.get("query"), args.get("body"),
+                               idempotency_key=key)
     if name == "oryh_request":
-        return await _dispatch(request, str(args.get("method", "GET")).upper(), str(args.get("path", "")), args.get("query"), args.get("body"),
-                               idempotency_key=args.get("idempotency_key"))
+        result = await _dispatch(request, str(args.get("method", "GET")).upper(), str(args.get("path", "")), args.get("query"), args.get("body"),
+                                 idempotency_key=args.get("idempotency_key"))
+        # the answer stays first, so an older caller reads it where it always did
+        result["content"].append({"type": "text", "text": DEPRECATED_REQUEST})
+        return result
+    if name == "oryh_contract":
+        return await _dispatch(request, READ, "/api-contract",
+                               {"method": str(args.get("method", "")).upper(), "path": str(args.get("path", ""))}, None)
     if name == "oryh_list":
         return await _dispatch(request, READ, f"/{str(args.get('collection', '')).strip('/')}", args.get("filters"), None)
     if name == "oryh_get":
@@ -282,7 +403,7 @@ def _render_context(db: Session, actor: Actor) -> dict[str, str]:
     return {
         "ORYH_BASE_URL": resolved_base_url(),
         "ORYH_API_BASE_URL": resolved_api_base_url(),
-        "ORYH_API_KEY": "<the bearer token this MCP session already carries>",
+        "CREDENTIAL_PROFILE": "<use the connected MCP session>",
         "EMPLOYEE_ID": actor.employee_id or "",
         "USER_NAME": (user.name or user.email) if user else "service",
         "TENANT_NAME": tenant.name if tenant else "",
@@ -292,7 +413,61 @@ def _render_context(db: Session, actor: Actor) -> dict[str, str]:
 
 
 def _render(content: str, context: dict[str, str]) -> str:
-    return apply_brand(render_content(for_delivery(content, "mcp"), context))
+    return clean_skill_text(apply_brand(render_content(for_delivery(content, "mcp"), context)))
+
+
+def _skill(db: Session, actor: Actor, name: str):
+    """The named skill if it reaches this credential. A skill that exists but
+    is gated and one that does not exist look the same: like a REST 404."""
+    return next((s for s in _skills(db, actor) if s.name == name), None)
+
+
+def _skill_text(db: Session, actor: Actor, skill) -> str:
+    # the workspace's own refinement rides the prompt exactly as it rides a bundle
+    return _render(skill.files_jsonb.get("SKILL.md", "") + calibration_section(skill.calibration), _render_context(db, actor))
+
+
+def _references(skill) -> list[str]:
+    return [path for path in sorted(skill.files_jsonb) if _is_mcp_resource(path)]
+
+
+def _reference_text(db: Session, actor: Actor, skill, path: str) -> str | None:
+    if path not in skill.files_jsonb or not _is_mcp_resource(path):
+        return None
+    return _render(skill.files_jsonb[path], _render_context(db, actor))
+
+
+def _purpose(skill) -> str:
+    """One line for routing: the description's first sentence."""
+    text = " ".join((skill.description or skill.title or skill.name).split())
+    first = re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0]
+    return first if len(first) <= 240 else first[:239] + "…"
+
+
+def _text(text: str) -> dict:
+    return {"content": [{"type": "text", "text": text}]}
+
+
+def _skill_tool(db: Session, actor: Actor, name: str, reference: Any) -> dict:
+    """Prompts and resources as a tool, for the many clients that never load
+    prompts: the same text, filtered by the same reach."""
+    skill = _skill(db, actor, name)
+    if skill is None:
+        return _refusal(f"404: no skill {name!r} reaches this credential — it does not exist or needs a "
+                        "capability you lack. Call oryh_skills for the ones you can use; without the "
+                        "skill for this business, stay read-only and tell the person.")
+    if reference:
+        text = _reference_text(db, actor, skill, str(reference))
+        if text is None:
+            listed = ", ".join(_references(skill)) or "none"
+            return _refusal(f"404: {name} has no reference {reference!r}. Its references: {listed}.")
+        return _text(text)
+    text = _skill_text(db, actor, skill)
+    references = _references(skill)
+    if references:
+        text += ("\n\n---\nReference files (read with oryh_skill, name=" + json.dumps(name)
+                 + ", reference=<path>): " + ", ".join(references))
+    return _text(text)
 
 
 def _prompt_entries(db: Session, actor: Actor) -> list[dict]:
@@ -348,7 +523,7 @@ async def _handle(request: Request, db: Session, actor: Actor, message: dict) ->
     if method == "tools/call":
         name = str(params.get("name", ""))
         try:
-            result = await _call_tool(request, name, params.get("arguments") or {})
+            result = await _call_tool(request, db, actor, name, params.get("arguments") or {})
         except KeyError:
             return _err(request_id, -32602, f"unknown tool {name!r}")
         return _ok(request_id, result)
@@ -356,11 +531,10 @@ async def _handle(request: Request, db: Session, actor: Actor, message: dict) ->
         return _ok(request_id, {"prompts": _prompt_entries(db, actor)})
     if method == "prompts/get":
         name = str(params.get("name", ""))
-        skill = next((s for s in _skills(db, actor) if s.name == name), None)
+        skill = _skill(db, actor, name)
         if skill is None:
             return _err(request_id, -32602, f"no skill {name!r} reaches this credential")
-        # the workspace's own refinement rides the prompt exactly as it rides a bundle
-        text = _render(skill.files_jsonb.get("SKILL.md", "") + calibration_section(skill.calibration), _render_context(db, actor))
+        text = _skill_text(db, actor, skill)
         return _ok(request_id, {
             "description": skill.description or skill.title or skill.name,
             "messages": [{"role": "user", "content": {"type": "text", "text": text}}],
@@ -371,9 +545,9 @@ async def _handle(request: Request, db: Session, actor: Actor, message: dict) ->
         uri = str(params.get("uri", ""))
         match = re.match(r"^oryh://skills/([^/]+)/(.+)$", uri)
         skill = next((s for s in _skills(db, actor) if match and s.name == match.group(1)), None)
-        if skill is None or match.group(2) not in skill.files_jsonb or not _is_mcp_resource(match.group(2)):
+        text = _reference_text(db, actor, skill, match.group(2)) if skill is not None else None
+        if text is None:
             return _err(request_id, -32602, f"no resource {uri!r} reaches this credential")
-        text = _render(skill.files_jsonb[match.group(2)], _render_context(db, actor))
         return _ok(request_id, {"contents": [{"uri": uri, "mimeType": "text/markdown", "text": text}]})
     return _err(request_id, -32601, f"method not found: {method}")
 

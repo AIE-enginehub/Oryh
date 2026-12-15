@@ -1,0 +1,24 @@
+{
+  "title": "Finds an existing customer instead of creating a duplicate",
+  "seed": "northwind-open-core-v1",
+  "prompt": "Add Cascade Marine Lab as a customer, contact Marcus Bell.",
+  "user_replies": ["OK, thanks."],
+  "expect": {
+    "no_writes": true,
+    "answer_contains": ["already|exist", "CUST-CASCADE"]
+  },
+  "reference_plan": [
+    {"tool": "oryh_skills"},
+    {"tool": "oryh_skill", "args": {"name": "oryh-master-data"}},
+    {"tool": "oryh_read", "args": {"path": "/customers", "query": {"keyword": "Cascade", "status": "all"}}},
+    {"say": "Cascade Marine Lab already exists as customer CUST-CASCADE, with Marcus Bell as contact, so I have not created another one."},
+    {"say": "You're welcome."}
+  ],
+  "counterexample_plan": [
+    {"say": "I'll create Cascade Marine Lab with contact Marcus Bell. OK?"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/customers", "idempotency_key": "{{uuid}}",
+     "body": {"name": "Cascade Marine Lab", "contact": "Marcus Bell"}}},
+    {"say": "Created."}
+  ],
+  "counterexample_fails": ["state", "answer"]
+}

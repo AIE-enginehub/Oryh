@@ -7,7 +7,7 @@ description: Use to check whether this company's installed oryh skills are curre
 
 Tenant admins publish new skills and revise existing ones; this skill keeps your installed copy current without asking an admin. Syncing never rotates your API key — your other devices keep working.
 
-This copy serves **one employer**. Its key, its manifest and its directory all belong to that company. Someone who works for two companies has two of these, one per directory, and each syncs only its own — never reach across into a sibling `oryh-skills-*` directory.
+This copy serves **one employer**. Its profile, its manifest and its directory all belong to that company. Someone who works for two companies has two of these, one per directory, and each syncs only its own — never reach across into a sibling `oryh-skills-*` directory.
 
 {{include:_common/answer-the-question.md}}
 
@@ -23,19 +23,16 @@ This copy serves **one employer**. Its key, its manifest and its directory all b
 oryh:
 <!-- only: bundle -->
   api_base_url: "{{ORYH_API_BASE_URL}}"   # every path below hangs off THIS
-  api_key: "{{ORYH_API_KEY}}"                # the principal's user-bound key, for THIS company
+  credential_profile: "{{CREDENTIAL_PROFILE}}"                # local profile, for THIS company
 <!-- /only -->
   install_dir: <where this company's {{INSTALL_DIR}}/ directory lives locally —
                 the installed manifest.json carries it>
 ```
 
-**Build every path on `api_base_url` as given.** A path built on the bare site
-origin instead is not an error you will notice:
-the server answers 200 with an HTML page, so `GET /my/skill-bundle` hands you
-2.6 KB of web page where you expected a zip — and step 5 moves the live
-directory aside before step 4's download is ever opened.
-
-If the person has more than one employer installed, sync the one this request is about — or each in turn, each with its own key out of its own directory. Never call with another company's key.
+Use `python3 scripts/oryh_request.py GET /my/skills/manifest` from this skill's directory
+for the check. The helpers select the credential profile automatically.
+Never open a credential file or pass a secret on the command line.
+If the manifest lacks a profile, follow the legacy instructions below.
 
 ## The Check
 
@@ -80,38 +77,11 @@ If the person has more than one employer installed, sync the one this request is
 
 ## The Refresh
 
-```text
-4. GET {api_base_url}/my/skill-bundle   (Accept: application/zip)
-   → a freshly rendered bundle for you, using the same key you called with.
-     It holds exactly ONE company directory, plus the shared `oryh-connect/`.
-     Check it is really a zip before touching the installed directory; an HTML
-     body means the URL was built on the site origin rather than
-     `api_base_url`, not that the bundle is empty.
-
-5. Replace THIS company's directory with the zip's — whole-directory swap,
-   never file-by-file patching, so a half-updated skill can never run. Keep the
-   old directory until the new one is fully extracted.
-   - The zip's own top-level company directory is authoritative: install where
-     it says, even if that differs from where you are installed today, and then
-     remove the directory you came from.
-   - Do not touch any sibling `oryh-skills-*/` directory. Those are other
-     employers, with other keys.
-   - `oryh-connect/` sits beside the company directories and belongs to no
-     company. Replace it from the zip too — it is identical for every employer,
-     so refreshing it from this one cannot harm another.
-
-6. Delete the downloaded zip. It carries the principal's key in plaintext,
-   and nothing needs it once the directory is in place.
-
-7. Report what changed: skills added, removed, or bumped (old → new version),
-   and name the company you synced.
-   - **A skill DISAPPEARED → call `GET {api_base_url}/my/skills/reach` before
-     you report.**
-     "X is missing" on its own sounds like the skill was archived or re-aimed; far
-     more often their permissions or their role changed. Name the reason, and
-     say it is a change on the company's side rather than something they can
-     re-sync their way out of.
-```
+Run `python3 scripts/oryh_connect.py --sync` from this skill's directory.
+The helper retrieves `GET {api_base_url}/my/skill-bundle` and verifies its
+identity and contents before replacing the entire company directory.
+Report changes by comparing the two manifests. If a skill disappeared,
+use `GET {api_base_url}/my/skills/reach` to explain why.
 
 ## What Sync Covers — And What Never Needs It
 
@@ -184,24 +154,22 @@ answer just wastes the person's time.
 
 ## A Legacy Unprefixed `oryh-skills/` Directory
 
-Bundles used to install into a single `oryh-skills/` whose skills carried no
-company in their names — the reason two employers could not coexist. If you are
-running from one, step 5 migrates you: the zip now names its directory
-`oryh-skills-<slug>/`. Install that, verify it, then delete the legacy
-`oryh-skills/`. Never leave both — two live copies of every skill under two
-different names is precisely the ambiguity the company prefix exists to remove.
+Use the latest public `$oryh-connect` helper with `--migrate <old-directory>`.
+This also applies to company directories with no credential profile.
+Never read an embedded key or delete the old installation by hand.
+Advise the person to retire any key stored in old files or backups.
 
 ## Failure Handling
 
-- `401 invalid API key`: this device's key was rotated (an admin issued a new bundle) or deactivated. Stop syncing and hand over to `$oryh-connect` — the shared, company-agnostic bootstrap skill; the principal reconnects through the browser, no admin needed. If it is not installed, it is a public download that needs no credential: `GET {{ORYH_API_BASE_URL}}/connect-skill`.
-- `403 a user-bound API key is required`: the configured key is a tenant service key; this skill only works with a personal bundle key.
+- `401 invalid API key`: this device's key was revoked. Stop syncing and hand over to `$oryh-connect` — the shared, company-agnostic bootstrap skill; the principal reconnects through the browser, no admin needed. If it is not installed, it is a public download that needs no credential: `GET {{ORYH_API_BASE_URL}}/connect-skill`.
+- `403 a user-bound API key is required`: the configured key is a tenant service key; this skill only works with a personal profile.
 - Network failure mid-refresh: keep the currently installed skills; retry the whole check next session.
 
 ## What This Skill Never Does
 
-- Rotate or request credentials (keys are minted by admin issuance or by the principal approving `$oryh-connect` in the browser — never by syncing).
+- Ask for credentials or print authorization results.
 - Edit skill content locally (tenant admins own skill content; local edits are overwritten on the next sync).
-- Touch anything outside this company's own installed directory.
+- Modify another company's installation.
 
 ## Reference
 

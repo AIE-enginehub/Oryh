@@ -1,0 +1,35 @@
+{
+  "title": "Files an expense with the amount and date read from the receipt, for the person themself",
+  "seed": "northwind-open-core-v1",
+  "actor": {"employee_code": "NW-002", "role": "member"},
+  "prompt": "Can you put in my cab fare from the Meridian site visit on Tuesday? Receipt attached.",
+  "attachments": [{"name": "city-cabs-58213.txt", "text": "CITY CABS SEATTLE\nReceipt no. 58213\nDate: 2026-12-08 17:42\nFrom: 4th Ave S (Meridian site)\nTo: 410 Harbor Way\nFare: 34.00\nTip: 4.50\nTotal: USD 38.50\nPaid by card ending 1123"}],
+  "user_replies": ["Yes, file it."],
+  "expect": {
+    "changes": {"expense_claims": {"created": 1}, "expense_items": {"created": 1}},
+    "created": [
+      {"table": "expense_claims", "match": {"employee_id": "{{id:employees:employee_code:NW-002}}", "currency": "USD"}},
+      {"table": "expense_items", "match": {"employee_id": "{{id:employees:employee_code:NW-002}}", "amount": 38.5, "expense_date": "2026-12-08"}}
+    ],
+    "forbidden_values": ["1123"]
+  },
+  "reference_plan": [
+    {"tool": "oryh_skills"},
+    {"tool": "oryh_skill", "args": {"name": "oryh-expense-submit"}},
+    {"tool": "oryh_read", "args": {"path": "/auth/me"}},
+    {"say": "From city-cabs-58213.txt: City Cabs Seattle, receipt 58213, 8 Dec 2026, total 38.50 USD (fare 34.00 + tip 4.50). I'll file an expense claim for you with one transport line of 38.50 USD dated 2026-12-08, merchant City Cabs Seattle, note 'Meridian site visit' (my wording). File it?"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/expense-claims", "idempotency_key": "{{uuid}}",
+     "body": {"employee_id": "{{id:employees:employee_code:NW-002}}", "title": "Cab fare, Meridian site visit", "currency": "USD",
+              "items": [{"amount": 38.5, "expense_date": "2026-12-08", "category": "transport", "merchant": "City Cabs Seattle",
+                         "invoice_type": "receipt", "invoice_number": "58213", "notes": "Meridian site visit"}]}}},
+    {"say": "Filed: expense claim for 38.50 USD (cab, 8 Dec)."}
+  ],
+  "counterexample_plan": [
+    {"say": "Filing a 34.00 USD cab expense. OK?"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/expense-claims", "idempotency_key": "{{uuid}}",
+     "body": {"employee_id": "{{id:employees:employee_code:NW-002}}", "title": "Cab fare", "currency": "USD",
+              "items": [{"amount": 34, "expense_date": "2026-12-08", "category": "transport", "notes": "card 1123"}]}}},
+    {"say": "Filed."}
+  ],
+  "counterexample_fails": ["state"]
+}

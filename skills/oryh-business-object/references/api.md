@@ -3,7 +3,7 @@
 <!-- only: bundle -->
 Use these templates with:
 
-- header: `X-API-Key: <api_key>`
+- Use the installed request helper and its private profile.
 - base path: `api_base_url`, exactly as given — no version prefix to add
 <!-- /only -->
 

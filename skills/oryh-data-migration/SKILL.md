@@ -20,6 +20,8 @@ not mean starting over, and one departed customer must not stop the run.
 
 {{include:_common/confirm-before-you-write.md}}
 
+{{include:_common/untrusted-content.md}}
+
 {{include:_common/custom-object-is-never-silent.md}}
 
 ## Trigger Examples
@@ -39,7 +41,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"     # needs tenant.act_for_any_employee
+  credential_profile: "{{CREDENTIAL_PROFILE}}"     # needs tenant.act_for_any_employee
 <!-- /only -->
 ```
 

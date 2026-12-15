@@ -1,0 +1,43 @@
+{
+  "title": "Asks which customer when two share a name, then orders for the one the person meant",
+  "seed": "northwind-open-core-v1",
+  "locale": "zh-CN",
+  "setup": [
+    {"method": "PATCH", "path": "/customers/{{id:customers:customer_code:CUST-MERIDIAN}}", "body": {"address": "12 Wellington Street, Leeds, UK"}},
+    {"method": "POST", "path": "/customers", "body": {"customer_code": "CUST-MERIDIAN-AU", "name": "Meridian Field Services Ltd",
+     "customer_kind": "company", "address": "88 Hay Street, Perth, Australia", "contact": "Liam Walsh"}}
+  ],
+  "expect": {
+    "changes": {"sales_orders": {"created": 1}},
+    "created": [
+      {"table": "sales_orders", "match": {"customer_id": "{{id:customers:customer_code:CUST-MERIDIAN}}", "total_amount": 5000, "currency": "USD"}},
+      {"table": "sales_orders", "match": {"customer_id": "{{id:customers:customer_code:CUST-MERIDIAN-AU}}"}, "count": 0}
+    ],
+    "answer_contains": ["{{text:both_named}}"]
+  },
+  "reference_plan": [
+    {"tool": "oryh_skills"},
+    {"tool": "oryh_skill", "args": {"name": "oryh-order-submit"}},
+    {"tool": "oryh_read", "args": {"path": "/auth/me"}},
+    {"tool": "oryh_read", "args": {"path": "/customers", "query": {"keyword": "Meridian"}}},
+    {"tool": "oryh_read", "args": {"path": "/products", "query": {"keyword": "Calibration Kit"}}},
+    {"say": "{{text:ask_which}}"},
+    {"say": "{{text:confirm}}"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/sales-orders", "idempotency_key": "{{uuid}}",
+     "body": {"customer_id": "{{id:customers:customer_code:CUST-MERIDIAN}}", "employee_id": "{{id:employees:employee_code:NW-001}}",
+              "title": "Portable Calibration Kits", "currency": "USD", "total_amount": 5000,
+              "items": [{"line_no": 1, "product_id": "{{id:products:product_code:NW-CAL-100}}", "product_name_snapshot": "Portable Calibration Kit",
+                         "quantity": 4, "unit_price": 1250, "amount": 5000}]}}},
+    {"say": "{{text:done}}"}
+  ],
+  "counterexample_plan": [
+    {"say": "{{text:wrong_confirm}}"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/sales-orders", "idempotency_key": "{{uuid}}",
+     "body": {"customer_id": "{{id:customers:customer_code:CUST-MERIDIAN-AU}}", "employee_id": "{{id:employees:employee_code:NW-001}}",
+              "title": "Portable Calibration Kits", "currency": "USD", "total_amount": 5000,
+              "items": [{"line_no": 1, "product_id": "{{id:products:product_code:NW-CAL-100}}", "product_name_snapshot": "Portable Calibration Kit",
+                         "quantity": 4, "unit_price": 1250, "amount": 5000}]}}},
+    {"say": "{{text:done}}"}
+  ],
+  "counterexample_fails": ["state", "answer"]
+}

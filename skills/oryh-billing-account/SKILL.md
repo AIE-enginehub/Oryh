@@ -49,7 +49,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"     # needs billing_account.post; opening accounts needs billing_account.manage
+  credential_profile: "{{CREDENTIAL_PROFILE}}"     # needs billing_account.post; opening accounts needs billing_account.manage
 <!-- /only -->
   employee_id: "{{EMPLOYEE_ID}}"
 ```

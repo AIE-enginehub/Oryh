@@ -1,6 +1,6 @@
 """A skill reads right for how it arrives.
 
-A bundle is files on the person's machine: a key rendered in, HTTP calls,
+A bundle is files on the person's machine: a public profile reference, HTTP calls,
 bundled scripts, a manifest to re-sync. An MCP connection carries its OAuth
 token in the client, makes every call through a tool, and always serves the
 registry's current text. Text true of only one is fenced with
@@ -22,7 +22,7 @@ from app.services.provisioning import PRODUCT_SKILLS_DIR, read_skill_dir
 # send it in, a local script to run, its own bundle to fetch or re-sync, a URL
 # to prefix.
 MCP_FORBIDDEN = re.compile(
-    r"X-API-Key|\{\{ORYH_API_KEY\}\}|\bapi_key\b|\{\{INSTALL_DIR\}\}|refresh_token"
+    r"credential_profile|CREDENTIAL_PROFILE|X-API-Key|\{\{ORYH_API_KEY\}\}|\bapi_key\b|\{\{INSTALL_DIR\}\}|refresh_token"
     r"|python3? scripts/|scripts/[A-Za-z_]+\.py"
     r"|GET /my/skill-bundle|/my/skills/manifest|manifest\.json|\$oryh-skill-sync"
     r"|this bundle|bundle was rendered|\bapi_base_url\b|\{\{ORYH_API_BASE_URL\}\}|oryh-connect"
@@ -99,14 +99,15 @@ def test_mcp_text_carries_no_credential_script_or_bundle_instruction() -> None:
     assert not found, "MCP-delivered skill text still says:\n  " + "\n  ".join(found)
 
 
-def test_the_bundle_keeps_its_key_and_its_scripts() -> None:
-    """Fencing must not strip the bundle: its skills still render the key and
-    still name the scripts that ship beside them."""
+def test_bundle_templates_use_local_profiles_and_keep_their_scripts() -> None:
+    for path in PRODUCT_SKILLS_DIR.rglob("*"):
+        if path.is_file() and path.suffix in (".md", ".json", ".py", ".yaml"):
+            assert "{{ORYH_API_KEY}}" not in path.read_text(encoding="utf-8"), path
     bundle = "\n".join(
         for_delivery(content, "bundle")
         for skill_dir in _skill_dirs()
         for content in read_skill_dir(skill_dir).values()
     )
-    assert "{{ORYH_API_KEY}}" in bundle
-    assert "X-API-Key" in bundle
+    assert "{{ORYH_API_KEY}}" not in bundle
+    assert "{{CREDENTIAL_PROFILE}}" in bundle
     assert "scripts/bulk_import.py" in bundle

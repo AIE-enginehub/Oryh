@@ -49,7 +49,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"     # the principal's user-bound key
+  credential_profile: "{{CREDENTIAL_PROFILE}}"     # local profile
 <!-- /only -->
   employee_id: "{{EMPLOYEE_ID}}"  # who "I" means; the only employee this key may file for
 ```

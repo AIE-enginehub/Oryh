@@ -21,7 +21,7 @@ anything else, and answer in the person's own words and language.
 oryh:
 <!-- only: bundle -->
   api_base_url: "{{ORYH_API_BASE_URL}}"  # every API path below hangs off THIS — already complete
-  api_key: "{{ORYH_API_KEY}}"            # the person's own key; live-fact reads only
+  credential_profile: "{{CREDENTIAL_PROFILE}}"            # local profile; live-fact reads only
 <!-- /only -->
 ```
 
@@ -61,7 +61,7 @@ role"), name the skill and the desk that does it; do not do it from here.
 | Connecting an agent, keys, bundles, keeping skills current | `references/manual-connect-agent.md` |
 | Sign-in, credentials, the first start | `references/manual-first-boot.md` |
 | A question that has been asked before | `references/faq.md` |
-| The exact parameters of an endpoint a skill uses | that skill's `references/api-contract.md` — generated from the server's contract, every query parameter and body field with type and required/optional |
+| The exact parameters of an endpoint a skill uses | `GET /api-contract?method=…&path=…` (MCP: `oryh_contract`) for one operation, or that skill's `references/api-contract.md` for all of them — generated from the server's contract, every query parameter and body field with type and required/optional |
 
 ## What This Skill Never Does
 

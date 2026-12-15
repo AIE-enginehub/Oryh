@@ -2,23 +2,14 @@
 
 # Set up the workspace
 
-A new workspace holds nothing. This page is the order in which to fill it, and
-what each piece is actually for.
+In the Northwind Instruments trial, inspect the sample people and rules before
+changing anything. For your own company, use a separate deployment and
+disable the sample data before first boot.
+Set up people, access, master data and rules in that order.
 
-Almost all of it can be done by asking an administrator's agent rather than by
-clicking — `oryh-master-data` loads products, vendors and customers,
-`oryh-access-admin` changes who may do what, `oryh-business-rules` writes company
-rules. The console is where you check the result and handle the exceptions.
+Ask an administrator's agent to run `oryh-workspace-setup`. It reads the existing configuration and asks what the company needs. Use `oryh-master-data` for records, `oryh-access-admin` for grants and `oryh-business-rules` for policies. Review the proposed changes and verify them in the console.
 
-If you would rather be walked through it, that is a skill too: ask an
-administrator's agent to initialise the workspace and `oryh-workspace-setup`
-reads what is already configured, interviews you about what the company
-actually does, and drives the rest. Later it answers the other half of the
-question — what is still missing.
-
-## People: two different records
-
-The distinction catches everyone once, so learn it first.
+## People and sign-in identities {#people-two-different-records}
 
 - A **user** is a sign-in identity: an email address, a password, a role.
   Someone who never signs in does not need one.
@@ -32,7 +23,7 @@ user with no employee profile — and the console will tell them so on the
 to-dos screen, because a personal work queue needs a personnel record to be
 about.
 
-**Invite users** under *People & access → Users & invitations*. The invitation
+**Invite users** under *Team & access → Users*. The invitation
 is an emailed link. With the standalone default `ORYH_EMAIL_BACKEND=console`
 nothing is actually sent — the message, link included, is printed to the API
 log:
@@ -41,15 +32,14 @@ log:
 docker compose logs api | grep -A6 "\[oryh email\]"
 ```
 
-Hand that link to the person however you normally would. Configure SMTP (see
-install) before inviting more than a handful of people.
+Share the link privately with the intended recipient. Configure SMTP and a canonical HTTPS origin for team invitations. See installation.
 
-**Create employee profiles** under *People & access → Employee profiles*, or
+**Create employee profiles** under *Team & access → Employees*, or
 have an agent import them in bulk with `oryh-master-data`.
 
 ## Access: roles and capabilities
 
-Under *People & access → Roles & permissions*.
+Under *Team & access → Roles & permissions*.
 
 A role is a named bundle of capabilities. Capabilities are verbs, sometimes
 scoped to an object type — `timesheet.submit_own`, `payroll.read`,
@@ -62,71 +52,35 @@ as real work demands them rather than up front. The fastest route is a
 sentence to an administrator's agent — "let Xie Ting place purchase orders" —
 which `oryh-access-admin` turns into the right grant.
 
-Two rules worth knowing before you design a permission scheme:
+Review access from the employee's perspective.
 
-- **Reads are permissions too.** `payroll.read` is as consequential as writing
-  pay, which is why some capabilities are granted to no shipped role at all —
-  naming who holds them is your decision, not a default.
-- **"Mine" and "everyone's" are different grants.** Everybody reads their own
-  timesheets, leave, expense claims, purchase requests, quotations, orders,
-  leads and deals, and whatever was routed to them for approval. Reading
-  everyone's takes `timesheet.read_all`, `leave.read_all`, `expense.read_all`,
-  `purchase.read_all`, `quotation.read_all`, `order.read_all` or
-  `crm.read_all` — or a job that cannot be done blind: the role that advances
-  a family, ships, invoices or pays already reads it. A team that wants an
-  open pipeline grants `crm.read_all` to `member`; that is a decision, not a
-  default.
-- **Shared paper is read by grant too.** Invoices, payments, purchase orders,
-  shipments, stock, business objects and accounts are nobody's "own"; each
-  family has a read grant (`invoice.read`, `payment.read`,
-  `purchase_order.read`, `shipment.read`, `inventory.read`,
-  `business_object.read`, `billing_account.read`). `member` holds them all by
-  default, so an employee reads the company's paper; the desk that writes a
-  family reads it, and a scoped grant reads its scope only
-  (`invoice.manage:sales` reads sales invoices, `business_object.write:
-  warranty_card` reads warranty cards). When you make a role for an outside
-  party — a vendor's or a customer's representative — give it only the reads
-  and writes it needs: without a family's read grant it sees what it handled,
-  what it created and what was routed to it, and nothing else.
-- **Prose cannot widen a grant.** Skill instructions and calibration change how
-  work is done; the server decides what is allowed, regardless of any
-  instruction. That is what makes editing skill text safe to do casually.
+- **Sensitive reads.** Grant `payroll.read` only to roles that need to inspect other people's pay.
+- **Personal documents.** Ownership and approval assignments can grant access to individual records. For wider access, check the family's `read_all` grant, such as `order.read_all` or `crm.read_all`, and any equivalent operational grants.
+- **Shared records.** Check the appropriate read capability for invoices, payments, purchase orders, shipments, stock, business objects and accounts. For instance, `invoice.manage:sales` implies a sales invoice read. `business_object.write:warranty_card` gives access within that type. Start external roles with only the necessary scopes. Personal participation can also give limited visibility in supported families.
+- **Instructions and access.** Skill calibration changes how an agent works. It cannot widen server permissions. Test each role with one allowed task and one restricted read.
+
+See capabilities and skills for the release-specific map.
 
 ## Master data
 
-Under the master-data screens, or in bulk through an agent with
-`oryh-master-data`:
+Look under **Business data** for **Customers**, **Products**, **Vendors**, **Projects** and **Resources**. The visible screens depend on your permissions. Use `oryh-master-data` to load or check related records in bulk.
 
-| Screen | Holds |
+| First task | Records to verify |
 |---|---|
-| Projects | What time and cost get booked against |
-| Customers | Retail and B2B on one table |
-| Vendors | Who you buy from |
-| Products & SKUs | What you sell and stock — with a category tree, pictures by kind, and materials as products of type `raw_material` |
-| Bills of materials | What a made good is made of; one active recipe per product, exploded to a shortage when you plan a run |
-| Customer contacts, price agreements | The people at a B2B customer, and the price you agreed with them per product |
-| Sales channels, stores, facilities | Where you sell (a channel's code is the key platform orders arrive under; a store hangs under it) and where you ship from |
-| Resources | Meeting rooms, vehicles, equipment — anything bookable |
+| Quote a product | Customer, contact, product or SKU and agreed price |
+| Ship a sale | Sales channel, store, eligible facilities in priority order and inventory positions |
+| Plan a production run | Finished product, raw materials and active bill of materials |
+| Record work or reserve a room | Project for the time entry or resource for the booking |
 
-Load only what the first real documents need. This is not a system that wants
-six months of master-data configuration before it will hold a record.
+Begin with the dependencies for a single real document. Inspect a small import before expanding it.
 
 ## Company rules
 
-`oryh-business-rules` records the company's own rules — the employee handbook, the
-expense policy, purchase approval authority, who approves what, what a
-document must carry when filed, what happens when it is approved — as
-published rows with versions, one per question. They are not decoration:
-agents read them at decision time, so "reimbursement is capped at 500 per
-day" written as a policy is a rule an agent applies rather than a paragraph
-nobody opens. Every shipped document family starts with a seeded draft of
-its approval flow (and, where it helps, a data rule and a linkage): read it,
-change the sentences that are not yours, publish. Nothing runs on a draft.
-See business rules.
+Use `oryh-business-rules` to inspect draft templates and any published versions. Choose one question, such as who approves a quotation above a discount threshold. Record the owner, exceptions and effective date, then have an authorized publisher release it. The agent reads the applicable version at decision time. Unattended routing also requires a configured driver and subscription. See business rules.
 
 ## Your own object types
 
-Under *Objects & rules → Object types & workflows*. The shipped documents
+Under *Settings & automation → Object types*. The shipped documents
 cover the common ones; a warranty card, a site survey or an equipment handover
 is yours to define — a JSON schema for the fields, a state machine for the
 lifecycle, in your own vocabulary. `oryh-business-object` then records and

@@ -176,6 +176,16 @@ SYSTEM_CAPABILITIES: tuple[tuple[str, bool, str, str], ...] = (
         "主数据管理",
         "创建、编辑和归档项目、供应商、客户、产品、SKU 与资源等工作空间主数据",
     ),
+    # Review 2026-12-09 finding 6: a store's daily figures (traffic, targets,
+    # reported sales) were writable with order.submit_own, so anyone who sells
+    # could restate the target their own results are measured against. Recording
+    # them is a desk of its own; every change is a new revision.
+    (
+        "store_report.record",
+        False,
+        "记录门店日报",
+        "记录门店每日的客流、天气、目标与上报销售；每次更正都是新的修订，之前的数字保留；也可以查看门店日报",
+    ),
     # Split out of master_data.manage (plan 2026-10-14): a project is where a
     # deal lands after it is won, and the salesperson or project manager who
     # opens it is not the catalog desk. master_data.manage still implies it.

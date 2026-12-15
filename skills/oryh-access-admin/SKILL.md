@@ -42,7 +42,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"     # the administrator's own user-bound key (needs users.manage)
+  credential_profile: "{{CREDENTIAL_PROFILE}}"     # local profile (needs users.manage)
 <!-- /only -->
 ```
 
@@ -233,15 +233,9 @@ asked for.
 ## Skill bundles and credentials
 
 Changing a role immediately changes **which skills that person can receive**.
-The two ways of delivering them cost wildly different amounts:
-
-- **Let them sync** (the default, and almost always right): their agent runs
-  `$oryh-skill-sync` once and the new skills arrive. **Their key is unchanged
-  and their other devices are unaffected.**
-- **Reissue as administrator** with `POST /users/{id}/skill-bundle`: this
-  **rotates their key**, and every bundle they already have **stops working
-  immediately and must be reinstalled**. Use it only for a leaked credential or
-  when they genuinely cannot fetch a bundle, and **tell them before you do**.
+Have them run `$oryh-skill-sync`. An administrator can also download
+`POST /users/{id}/skill-bundle` without changing any credentials.
+If a key has leaked, revoke it explicitly in Access credentials.
 
 **Capability is not the only axis**: a skill can also be **targeted** at named
 roles or individuals (`distribution_mode: "targeted"`). The two are ANDed —

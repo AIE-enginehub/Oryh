@@ -5,20 +5,30 @@ receipt (`stock_transfers`). Live operations post inventory in two idempotent
 stages (`post-outbound` and `post-inbound`) so in-transit goods are explicit;
 historical imports record original dates, statuses, and shipped vs received
 quantities without mutating live stock.
+
+The server records; the agent decides (review 2026-12-09, findings 3 to 5).
+Posting writes the movement and its stamp, never a status or a date nobody
+stated; inbound needs every line's received quantity said; goods in transit
+come back by `reverse-outbound`, and only then may the transfer be cancelled.
+What a transfer request has had sent and received is derived from posted
+transfer lines on every read, never kept as a counter.
 """
 
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import Field
-from sqlalchemy import func, select
+from sqlalchemy import and_, case, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.common import (
     commit_or_conflict,
+    ensure_document_not_deleted,
     envelope,
     get_active_document_or_404,
     get_scoped_or_404,
@@ -29,6 +39,7 @@ from app.models import (
     Employee,
     Facility,
     InventoryItem,
+    InventoryItemDetail,
     Product,
     ProductSku,
     StockTransfer,
@@ -38,6 +49,8 @@ from app.models import (
 )
 from app.schemas import APIModel, Envelope, ListEnvelope, RequestModel
 from app.api.visibility import require_stock_read
+from app.core.money import ZERO, as_number
+from app.core.money import quantity as qty
 from app.services.audit import record_audit
 from app.services.inventory_import import find_inventory_item, post_inventory_detail
 
@@ -60,7 +73,6 @@ class TransferRequestItemInput(RequestModel):
     product_id: str
     sku_id: str | None = None
     requested_quantity: float = Field(gt=0, le=99_999_999.9999)
-    fulfilled_quantity: float = Field(default=0.0, ge=0, le=99_999_999.9999)
     notes: str | None = Field(default=None, max_length=2000)
     custom_fields: dict[str, Any] = Field(default_factory=dict)
 
@@ -97,7 +109,12 @@ class TransferRequestItemRead(APIModel):
     product_id: str
     sku_id: str | None = None
     requested_quantity: float
+    # Derived from the ledger's facts, never stored (review 2026-12-09,
+    # finding 4): quantities on linked transfer lines whose outbound stock is
+    # posted and not reversed, and what their inbound posting received.
     fulfilled_quantity: float
+    received_quantity: float
+    over_fulfilled_by: float
     notes: str | None = None
     custom_fields: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime
@@ -175,6 +192,9 @@ class PostInboundTransferLineInput(RequestModel):
 
 class PostInboundTransferRequest(RequestModel):
     lines: list[PostInboundTransferLineInput] = Field(default_factory=list, max_length=200)
+    # The caller's claim that every line not stated in `lines` (and without a
+    # stored `received_quantity`) arrived in full. Never assumed.
+    received_in_full: bool = False
 
 
 class StockTransferItemRead(APIModel):
@@ -211,7 +231,9 @@ class StockTransferRead(APIModel):
     tracking_no: str | None = None
     status: str
     outbound_posted_at: datetime | None = None
+    outbound_reversed_at: datetime | None = None
     inbound_posted_at: datetime | None = None
+    in_transit: bool = False
     remarks: str | None = None
     custom_fields: dict[str, Any] = Field(default_factory=dict)
     items: list[StockTransferItemRead] = Field(default_factory=list)
@@ -279,6 +301,123 @@ def _validate_product_sku(db: Session, tenant_id: str, product_id: str, sku_id: 
             )
 
 
+def _locked_transfer(db: Session, tenant_id: str, transfer_id: str) -> StockTransfer:
+    """The transfer, row-locked before either posted stamp is read.
+
+    Two postings that both read "not yet posted" move the stock twice — the
+    shipment posting's bug (review R02) found again here (review 2026-12-09,
+    finding 1). The second caller waits on the lock, then sees the stamp."""
+    transfer = db.scalar(
+        select(StockTransfer)
+        .where(StockTransfer.tenant_id == tenant_id, StockTransfer.id == transfer_id)
+        .with_for_update()
+    )
+    if transfer is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="StockTransfer not found")
+    ensure_document_not_deleted(transfer)
+    return transfer
+
+
+def _in_transit(transfer: StockTransfer) -> bool:
+    """What the ledger says, not the status label: the goods left the source,
+    were not brought back, and have not been received."""
+    return (
+        transfer.outbound_posted_at is not None
+        and transfer.outbound_reversed_at is None
+        and transfer.inbound_posted_at is None
+    )
+
+
+def _request_item_facts(db: Session, tenant_id: str, item_ids: list[str]) -> dict[str, tuple[float, float]]:
+    """Per request item: (sent, received), summed from linked transfer lines.
+
+    Sent counts lines whose transfer posted its outbound stock and did not
+    reverse it; received counts what an inbound posting recorded. A draft
+    transfer promises nothing, and whether more than was requested is fine
+    is the agent's call — the read reports `over_fulfilled_by`, it refuses
+    nothing (review 2026-12-09, finding 4)."""
+    if not item_ids:
+        return {}
+    sent = func.coalesce(func.sum(case(
+        (and_(StockTransfer.outbound_posted_at.is_not(None), StockTransfer.outbound_reversed_at.is_(None)),
+         StockTransferItem.quantity),
+        else_=0,
+    )), 0)
+    received = func.coalesce(func.sum(case(
+        (StockTransfer.inbound_posted_at.is_not(None), func.coalesce(StockTransferItem.received_quantity, 0)),
+        else_=0,
+    )), 0)
+    rows = db.execute(
+        select(StockTransferItem.transfer_request_item_id, sent, received)
+        .join(StockTransfer, StockTransfer.id == StockTransferItem.transfer_id)
+        .where(
+            StockTransferItem.tenant_id == tenant_id,
+            StockTransferItem.transfer_request_item_id.in_(item_ids),
+            StockTransferItem.deleted_at.is_(None),
+            StockTransfer.deleted_at.is_(None),
+        )
+        .group_by(StockTransferItem.transfer_request_item_id)
+    ).all()
+    return {item_id: (qty(s), qty(r)) for item_id, s, r in rows}
+
+
+def _refuse_if_cancelled(transfer: StockTransfer) -> None:
+    if transfer.status == "cancelled":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"transfer {transfer.transfer_no} is cancelled — a cancelled transfer moves no stock",
+        )
+
+
+def _posting_conflict(transfer: StockTransfer, side: str) -> str:
+    return f"transfer {transfer.transfer_no} {side} stock was already posted"
+
+
+def _post_line(
+    db: Session, transfer: StockTransfer, line: StockTransferItem, *, side: str, quantity: Decimal,
+    created_by: str | None,
+) -> None:
+    """Move one line's stock at one end of the transfer. The ledger's unique
+    (line, position) index for transfer rows is the last defence against a
+    double posting; its refusal is answered as the same 409 the stamp gives."""
+    outbound = side == "outbound"
+    facility = transfer.from_facility if outbound else transfer.to_facility
+    facility_id = transfer.from_facility_id if outbound else transfer.to_facility_id
+    conflict = _posting_conflict(transfer, side)  # read before a rollback expires the row
+    pos = find_inventory_item(
+        db, transfer.tenant_id, line.product_id, line.sku_id, facility, line.lot_id or ""
+    )
+    if pos is None:
+        pos = InventoryItem(
+            tenant_id=transfer.tenant_id,
+            product_id=line.product_id,
+            sku_id=line.sku_id,
+            facility=facility,
+            facility_id=facility_id,
+            lot_id=line.lot_id or "",
+            unit_cost=line.unit_cost,
+        )
+        db.add(pos)
+        db.flush()
+    try:
+        post_inventory_detail(
+            db,
+            item=pos,
+            quantity_on_hand_diff=quantity,
+            reason="transfer",
+            description=(
+                f"transfer {transfer.transfer_no} outbound to {transfer.to_facility}" if outbound
+                else f"transfer {transfer.transfer_no} inbound from {transfer.from_facility}"
+            ),
+            entity_type="stock_transfer_item",
+            entity_id=line.id,
+            created_by=created_by,
+        )
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=conflict)
+
+
 def _render_request(db: Session, tenant_id: str, req: TransferRequest) -> dict:
     items = db.scalars(
         select(TransferRequestItem)
@@ -289,6 +428,7 @@ def _render_request(db: Session, tenant_id: str, req: TransferRequest) -> dict:
         )
         .order_by(TransferRequestItem.line_no.asc().nulls_last(), TransferRequestItem.created_at.asc())
     ).all()
+    facts = _request_item_facts(db, tenant_id, [i.id for i in items])
     data = TransferRequestRead(
         id=req.id,
         request_no=req.request_no,
@@ -310,8 +450,11 @@ def _render_request(db: Session, tenant_id: str, req: TransferRequest) -> dict:
                 line_no=i.line_no,
                 product_id=i.product_id,
                 sku_id=i.sku_id,
-                requested_quantity=float(i.requested_quantity),
-                fulfilled_quantity=float(i.fulfilled_quantity),
+                requested_quantity=as_number(i.requested_quantity),
+                fulfilled_quantity=as_number(facts.get(i.id, (ZERO, ZERO))[0]),
+                received_quantity=as_number(facts.get(i.id, (ZERO, ZERO))[1]),
+                over_fulfilled_by=as_number(
+                    max(ZERO, facts.get(i.id, (ZERO, ZERO))[0] - qty(i.requested_quantity))),
                 notes=i.notes,
                 custom_fields=i.custom_fields_jsonb or {},
                 created_at=i.created_at,
@@ -352,7 +495,9 @@ def _render_transfer(db: Session, tenant_id: str, transfer: StockTransfer) -> di
         tracking_no=transfer.tracking_no,
         status=transfer.status,
         outbound_posted_at=transfer.outbound_posted_at,
+        outbound_reversed_at=transfer.outbound_reversed_at,
         inbound_posted_at=transfer.inbound_posted_at,
+        in_transit=_in_transit(transfer),
         remarks=transfer.remarks,
         custom_fields=transfer.custom_fields_jsonb or {},
         items=[
@@ -364,9 +509,9 @@ def _render_transfer(db: Session, tenant_id: str, transfer: StockTransfer) -> di
                 sku_id=i.sku_id,
                 lot_id=i.lot_id,
                 transfer_request_item_id=i.transfer_request_item_id,
-                quantity=float(i.quantity),
-                received_quantity=float(i.received_quantity) if i.received_quantity is not None else None,
-                unit_cost=float(i.unit_cost) if i.unit_cost is not None else None,
+                quantity=as_number(i.quantity),
+                received_quantity=as_number(i.received_quantity),
+                unit_cost=as_number(i.unit_cost),
                 notes=i.notes,
                 custom_fields=i.custom_fields_jsonb or {},
                 created_at=i.created_at,
@@ -474,7 +619,6 @@ def create_transfer_request(
                 product_id=row.product_id,
                 sku_id=row.sku_id,
                 requested_quantity=row.requested_quantity,
-                fulfilled_quantity=row.fulfilled_quantity,
                 notes=row.notes,
                 custom_fields_jsonb=row.custom_fields,
             )
@@ -574,6 +718,7 @@ def list_stock_transfers(
     if in_transit_only:
         stmt = stmt.where(
             StockTransfer.outbound_posted_at.is_not(None),
+            StockTransfer.outbound_reversed_at.is_(None),
             StockTransfer.inbound_posted_at.is_(None),
         )
     if transfer_date_from is not None:
@@ -625,6 +770,11 @@ def create_stock_transfer(
                     status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail="transfer_request_item_id belongs to a different transfer_request",
                 )
+            if req_item.product_id != row.product_id or (req_item.sku_id or None) != (row.sku_id or None):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="transfer_request_item_id names a different product or SKU than this line",
+                )
             linked_request_items[row.transfer_request_item_id] = req_item
 
     transfer_no = payload.transfer_no or _next_transfer_no(db, StockTransfer, "transfer_no", "ST-", tenant_id)
@@ -666,9 +816,6 @@ def create_stock_transfer(
                 custom_fields_jsonb=row.custom_fields,
             )
         )
-        if row.transfer_request_item_id is not None:
-            req_item = linked_request_items[row.transfer_request_item_id]
-            req_item.fulfilled_quantity = round(float(req_item.fulfilled_quantity or 0) + float(row.quantity), 4)
     record_audit(db, tenant_id=tenant_id, action="stock_transfer.created", entity_type="stock_transfer",
                  entity_id=transfer.id, actor=actor.label,
                  detail={"transfer_no": transfer_no, "status": transfer.status, "lines": len(payload.items),
@@ -707,8 +854,26 @@ def update_stock_transfer(
 ):
     tenant_id = actor.tenant_id
     require_permission(actor, "inventory.manage")
-    transfer = get_active_document_or_404(db, StockTransfer, tenant_id, transfer_id)
+    # locked like the postings, so a cancel and a posting cannot interleave
+    transfer = _locked_transfer(db, tenant_id, transfer_id)
     updates = payload.model_dump(exclude_unset=True)
+    # The status is the caller's word, but `cancelled` must not contradict the
+    # ledger: goods that left the source and were not brought back are still
+    # somewhere (review 2026-12-09, finding 3). Reverse the outbound posting
+    # first, or record where the goods went.
+    if updates.get("status") == "cancelled" and transfer.status != "cancelled" and (
+        transfer.outbound_posted_at is not None and transfer.outbound_reversed_at is None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"transfer {transfer.transfer_no} has posted outbound stock"
+                + (" that was received" if transfer.inbound_posted_at is not None else "")
+                + " — a cancelled transfer moves no stock. "
+                + ("Record a transfer back instead" if transfer.inbound_posted_at is not None
+                   else "POST /stock-transfers/{id}/reverse-outbound first, then cancel")
+            ),
+        )
     if "custom_fields" in updates:
         transfer.custom_fields_jsonb = updates.pop("custom_fields")
     changed = {field: {"from": getattr(transfer, field), "to": value} for field, value in updates.items()
@@ -734,15 +899,16 @@ def post_stock_transfer_outbound(
     db: Annotated[Session, Depends(get_db)],
 ):
     """Deduct transferred quantities from `from_facility` in the inventory
-    ledger. Idempotent: refuses to post twice."""
+    ledger. Refuses to post twice.
+
+    Records the movement and `outbound_posted_at`, nothing else: the status
+    and `shipped_at` are the caller's to state (review 2026-12-09, finding 5)."""
     tenant_id = actor.tenant_id
     require_permission(actor, "inventory.manage")
-    transfer = get_active_document_or_404(db, StockTransfer, tenant_id, transfer_id)
+    transfer = _locked_transfer(db, tenant_id, transfer_id)
     if transfer.outbound_posted_at is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"transfer {transfer.transfer_no} outbound stock was already posted",
-        )
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_posting_conflict(transfer, "outbound"))
+    _refuse_if_cancelled(transfer)
     items = db.scalars(
         select(StockTransferItem).where(
             StockTransferItem.tenant_id == tenant_id,
@@ -758,40 +924,91 @@ def post_stock_transfer_outbound(
     now = datetime.now(timezone.utc)
     who = attributed(actor, None)
     for line in items:
-        pos = find_inventory_item(
-            db, tenant_id, line.product_id, line.sku_id, transfer.from_facility, line.lot_id or ""
-        )
-        if pos is None:
-            pos = InventoryItem(
-                tenant_id=tenant_id,
-                product_id=line.product_id,
-                sku_id=line.sku_id,
-                facility=transfer.from_facility,
-                facility_id=transfer.from_facility_id,
-                lot_id=line.lot_id or "",
-                unit_cost=line.unit_cost,
-            )
-            db.add(pos)
-            db.flush()
-        post_inventory_detail(
-            db,
-            item=pos,
-            quantity_on_hand_diff=-float(line.quantity),
-            reason="transfer",
-            description=f"transfer {transfer.transfer_no} outbound to {transfer.to_facility}",
-            entity_type="stock_transfer_item",
-            entity_id=line.id,
-            created_by=who,
-        )
+        _post_line(db, transfer, line, side="outbound", quantity=-qty(line.quantity), created_by=who)
     transfer.outbound_posted_at = now
-    if transfer.shipped_at is None:
-        transfer.shipped_at = now
-    if transfer.status == "draft":
-        transfer.status = "in_transit"
     record_audit(db, tenant_id=tenant_id, action="stock_transfer.outbound_posted", entity_type="stock_transfer",
                  entity_id=transfer.id, actor=actor.label,
-                 detail={"from_facility": transfer.from_facility, "lines": len(items), "status": transfer.status})
-    db.commit()
+                 detail={"from_facility": transfer.from_facility, "lines": len(items)})
+    commit_or_conflict(db, _posting_conflict(transfer, "outbound"))
+    db.refresh(transfer)
+    return envelope(_render_transfer(db, tenant_id, transfer))
+
+
+@router.post(
+    "/stock-transfers/{transfer_id}/reverse-outbound",
+    response_model=StockTransferEnvelope,
+    response_model_exclude_unset=True,
+)
+def reverse_stock_transfer_outbound(
+    transfer_id: str,
+    actor: Annotated[Actor, Depends(get_actor)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    """Bring goods that left the source and never arrived back into it.
+
+    Writes one counter-row per outbound ledger row, at the same position and
+    for the same quantity — the ledger is append-only, so nothing is deleted —
+    and stamps `outbound_reversed_at`. Refused once inbound stock is posted:
+    goods that arrived come back by a transfer of their own. The status is
+    not touched; cancelling is the caller's next step (review 2026-12-09,
+    finding 3)."""
+    tenant_id = actor.tenant_id
+    require_permission(actor, "inventory.manage")
+    transfer = _locked_transfer(db, tenant_id, transfer_id)
+    if transfer.outbound_posted_at is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"transfer {transfer.transfer_no} has no outbound stock posted to reverse",
+        )
+    if transfer.outbound_reversed_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"transfer {transfer.transfer_no} outbound stock was already reversed",
+        )
+    if transfer.inbound_posted_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"transfer {transfer.transfer_no} was received at {transfer.to_facility} — "
+                "goods that arrived come back by a transfer of their own"
+            ),
+        )
+    line_ids = db.scalars(
+        select(StockTransferItem.id).where(
+            StockTransferItem.tenant_id == tenant_id, StockTransferItem.transfer_id == transfer.id,
+        )
+    ).all()
+    posted = db.scalars(
+        select(InventoryItemDetail).where(
+            InventoryItemDetail.tenant_id == tenant_id,
+            InventoryItemDetail.entity_type == "stock_transfer_item",
+            InventoryItemDetail.entity_id.in_(line_ids),
+            InventoryItemDetail.quantity_on_hand_diff < 0,
+        )
+    ).all() if line_ids else []
+    who = attributed(actor, None)
+    conflict = f"transfer {transfer.transfer_no} outbound stock was already reversed"
+    try:
+        for row in posted:
+            position = db.get(InventoryItem, row.inventory_item_id)
+            post_inventory_detail(
+                db,
+                item=position,
+                quantity_on_hand_diff=-qty(row.quantity_on_hand_diff),
+                reason="transfer",
+                description=f"transfer {transfer.transfer_no} outbound reversed, back from transit",
+                entity_type="stock_transfer_item",
+                entity_id=row.entity_id,
+                created_by=who,
+            )
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=conflict)
+    transfer.outbound_reversed_at = datetime.now(timezone.utc)
+    record_audit(db, tenant_id=tenant_id, action="stock_transfer.outbound_reversed", entity_type="stock_transfer",
+                 entity_id=transfer.id, actor=actor.label,
+                 detail={"from_facility": transfer.from_facility, "rows": len(posted)})
+    commit_or_conflict(db, conflict)
     db.refresh(transfer)
     return envelope(_render_transfer(db, tenant_id, transfer))
 
@@ -808,16 +1025,34 @@ def post_stock_transfer_inbound(
     payload: PostInboundTransferRequest | None = None,
 ):
     """Receive transferred quantities into `to_facility` in the inventory
-    ledger. Optional `lines` record actual `received_quantity` per line so
-    shortages or overages are preserved rather than flattened."""
+    ledger. Every line's received quantity is stated: in `lines`, as the
+    line's stored `received_quantity`, or by `received_in_full: true` for the
+    rest. Nothing is assumed, so shortages and overages are the caller's
+    words, and the status and `received_at` are the caller's to state
+    (review 2026-12-09, finding 5)."""
     tenant_id = actor.tenant_id
     require_permission(actor, "inventory.manage")
-    transfer = get_active_document_or_404(db, StockTransfer, tenant_id, transfer_id)
+    transfer = _locked_transfer(db, tenant_id, transfer_id)
     if transfer.inbound_posted_at is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_posting_conflict(transfer, "inbound"))
+    # Receiving what was never sent is not a transfer: the destination would
+    # gain stock the source never lost (review 2026-12-09, finding 2). Goods
+    # that arrive with no recorded dispatch are a stock document with its own
+    # reason, which the agent chooses.
+    if transfer.outbound_posted_at is None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"transfer {transfer.transfer_no} inbound stock was already posted",
+            detail=(
+                f"transfer {transfer.transfer_no} has not posted its outbound stock — "
+                "post-outbound first, so the goods leave the source before they arrive"
+            ),
         )
+    if transfer.outbound_reversed_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"transfer {transfer.transfer_no} outbound stock was reversed — the goods went back to the source",
+        )
+    _refuse_if_cancelled(transfer)
     items = db.scalars(
         select(StockTransferItem).where(
             StockTransferItem.tenant_id == tenant_id,
@@ -831,7 +1066,7 @@ def post_stock_transfer_inbound(
             detail="cannot post stock on a transfer with no items",
         )
     by_id = {line.id: line for line in items}
-    stated_received: dict[str, float] = {}
+    stated_received: dict[str, Decimal] = {}
     if payload and payload.lines:
         for entry in payload.lines:
             if entry.transfer_item_id not in by_id:
@@ -839,7 +1074,19 @@ def post_stock_transfer_inbound(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=f"transfer_item_id {entry.transfer_item_id} not found on this transfer",
                 )
-            stated_received[entry.transfer_item_id] = float(entry.received_quantity)
+            stated_received[entry.transfer_item_id] = qty(entry.received_quantity)
+    in_full = bool(payload and payload.received_in_full)
+    unstated = [line for line in items
+                if line.id not in stated_received and line.received_quantity is None and not in_full]
+    if unstated:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=(
+                "state what arrived for every line — in `lines`, or `received_in_full: true` for the "
+                "lines not listed. Unstated: "
+                + ", ".join(f"line {line.line_no or '?'} ({line.id})" for line in unstated)
+            ),
+        )
 
     now = datetime.now(timezone.utc)
     who = attributed(actor, None)
@@ -848,46 +1095,18 @@ def post_stock_transfer_inbound(
             recv_qty = stated_received[line.id]
             line.received_quantity = recv_qty
         elif line.received_quantity is not None:
-            recv_qty = float(line.received_quantity)
-        else:
-            recv_qty = float(line.quantity)
+            recv_qty = qty(line.received_quantity)
+        else:  # the caller said `received_in_full`
+            recv_qty = qty(line.quantity)
             line.received_quantity = recv_qty
         if recv_qty <= 0:
             continue
-        pos = find_inventory_item(
-            db, tenant_id, line.product_id, line.sku_id, transfer.to_facility, line.lot_id or ""
-        )
-        if pos is None:
-            pos = InventoryItem(
-                tenant_id=tenant_id,
-                product_id=line.product_id,
-                sku_id=line.sku_id,
-                facility=transfer.to_facility,
-                facility_id=transfer.to_facility_id,
-                lot_id=line.lot_id or "",
-                unit_cost=line.unit_cost,
-            )
-            db.add(pos)
-            db.flush()
-        post_inventory_detail(
-            db,
-            item=pos,
-            quantity_on_hand_diff=recv_qty,
-            reason="transfer",
-            description=f"transfer {transfer.transfer_no} inbound from {transfer.from_facility}",
-            entity_type="stock_transfer_item",
-            entity_id=line.id,
-            created_by=who,
-        )
+        _post_line(db, transfer, line, side="inbound", quantity=recv_qty, created_by=who)
     transfer.inbound_posted_at = now
-    if transfer.received_at is None:
-        transfer.received_at = now
-    if transfer.status in ("draft", "in_transit"):
-        transfer.status = "received"
     record_audit(db, tenant_id=tenant_id, action="stock_transfer.inbound_posted", entity_type="stock_transfer",
                  entity_id=transfer.id, actor=actor.label,
-                 detail={"to_facility": transfer.to_facility,
-                         "received": {line.id: float(line.received_quantity or 0) for line in items}})
-    db.commit()
+                 detail={"to_facility": transfer.to_facility, "received_in_full": in_full,
+                         "received": {line.id: as_number(qty(line.received_quantity)) for line in items}})
+    commit_or_conflict(db, _posting_conflict(transfer, "inbound"))
     db.refresh(transfer)
     return envelope(_render_transfer(db, tenant_id, transfer))

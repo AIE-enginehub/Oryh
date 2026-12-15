@@ -5,193 +5,99 @@
 Every endpoint this skill names, with the parameters the server actually
 accepts. Paths are relative to the API root. Responses are `{data, meta}` and
 lists page with `page`/`size` (see the conventions in this skill).
+A `{name}` in a path is a required string id unless the endpoint lists it.
+`Shared query:` names parameters defined once in the table below;
+`Optional string query:` names optional string parameters with no notes;
+`Body: Name` names a request body defined once under Shared request bodies.
 
-## GET /approval-records
-
-List Approval Records
+## Shared query parameters
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `entity_type` | query | string | no |  |
+| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
+| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `entity_id` | query | string | no |  |
-| `action` | query | string | no |  |
+| `entity_type` | query | string | no |  |
+| `include_deleted` | query | boolean | no |  |
 | `keyword` | query | string | no |  |
+| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
 | `page` | query | integer (≥1) | no |  |
 | `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
+| `status` | query | string | no |  |
+
+## GET /approval-records — List Approval Records
+Shared query: `entity_type`, `entity_id`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `action`, `approver_id`, `source`
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
 | `acted_at_from` | query | date-time | no | rows whose acted_at is at or after this |
 | `acted_at_thru` | query | date-time | no | rows whose acted_at is at or before this |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
-| `approver_id` | query | string | no |  |
-| `source` | query | string | no |  |
 
-## GET /approval-records/{approval_record_id}
+## GET /approval-records/{approval_record_id} — Get Approval Record
 
-Get Approval Record
+## GET /auth/users — List Users
+Shared query: `keyword`, `page`, `size`
+Optional string query: `role`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `approval_record_id` | path | string | yes |  |
-
-## GET /auth/users
-
-List Users
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `keyword` | query | string | no |  |
 | `status` | query | `invited` | `active` | `disabled` | no |  |
-| `role` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
 
-## GET /business-objects
-
-List Business Objects
+## GET /business-objects — List Business Objects
+Shared query: `status`, `include_deleted`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `object_type`, `payload_match`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `object_type` | query | string | no |  |
-| `status` | query | string | no |  |
-| `include_deleted` | query | boolean | no |  |
-| `payload_match` | query | string | no |  |
 | `without_open_todo` | query | boolean | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 
-## GET /business-objects/{business_object_id}
+## GET /business-objects/{business_object_id} — Get Business Object
+Shared query: `include_deleted`
 
-Get Business Object
+## GET /business-objects/{business_object_id}/detail — Get Business Object Detail
+Shared query: `include_deleted`
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `business_object_id` | path | string | yes |  |
-| `include_deleted` | query | boolean | no |  |
-
-## GET /business-objects/{business_object_id}/detail
-
-Get Business Object Detail
+## GET /employees — List Employees
+Shared query: `keyword`, `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `business_object_id` | path | string | yes |  |
-| `include_deleted` | query | boolean | no |  |
-
-## GET /employees
-
-List Employees
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `keyword` | query | string | no |  |
-| `status` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `hire_date_from` | query | date | no | rows whose hire_date is on or after this |
 | `hire_date_thru` | query | date | no | rows whose hire_date is on or before this |
 
-## GET /employees/{employee_id}
+## GET /employees/{employee_id} — Get Employee
 
-Get Employee
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | path | string | yes |  |
-
-## GET /employees/{employee_id}/pay-history
-
-Get Employee Pay History
+## GET /employees/{employee_id}/pay-history — Get Employee Pay History
+Optional string query: `component`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `employee_id` | path | string | yes |  |
-| `component` | query | string | no |  |
 | `in_force_on` | query | date | no |  |
 
-## GET /employees/{employee_id}/todos
+## GET /employees/{employee_id}/todos — List Employee Todos
+Shared query: `status`, `entity_type`, `entity_id`, `keyword`, `page`, `size`, `order_by`
 
-List Employee Todos
+## GET /object-type-definitions — List Object Type Definitions
+Shared query: `status`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `object_type`, `entity_kind`
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | path | string | yes |  |
-| `status` | query | string | no |  |
-| `entity_type` | query | string | no |  |
-| `entity_id` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
+## GET /object-type-definitions/{definition_id} — Get Object Type Definition
 
-## GET /object-type-definitions
-
-List Object Type Definitions
+## GET /todos — List Todos
+Shared query: `status`, `entity_type`, `entity_id`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `employee_id`, `include`, `todo_type`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `object_type` | query | string | no |  |
-| `entity_kind` | query | string | no |  |
-| `status` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
-
-## GET /object-type-definitions/{definition_id}
-
-Get Object Type Definition
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `definition_id` | path | string | yes |  |
-
-## GET /todos
-
-List Todos
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | query | string | no |  |
-| `status` | query | string | no |  |
-| `entity_type` | query | string | no |  |
-| `entity_id` | query | string | no |  |
 | `due_before` | query | date-time | no |  |
-| `include` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
 | `completed_at_from` | query | date-time | no | rows whose completed_at is at or after this |
 | `completed_at_thru` | query | date-time | no | rows whose completed_at is at or before this |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `due_at_from` | query | date-time | no | rows whose due_at is at or after this |
 | `due_at_thru` | query | date-time | no | rows whose due_at is at or before this |
-| `todo_type` | query | string | no |  |
 
-## GET /todos/{todo_id}
+## GET /todos/{todo_id} — Get Todo
 
-Get Todo
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `todo_id` | path | string | yes |  |
-
-## GET /type-options
-
-List Type Options
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `family` | query | string | no |  |
-| `status` | query | string | no |  |
+## GET /type-options — List Type Options
+Shared query: `status`
+Optional string query: `family`

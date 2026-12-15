@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { LanguageProvider, LanguageSwitcher, useI18n } from "./i18n";
+import { consoleLoadingMessage, LanguageProvider, LanguageSwitcher, useI18n } from "./i18n";
 import { messages as english } from "./locales/en/messages";
 import { messages as chinese } from "./locales/zh-CN/messages";
 
@@ -14,6 +14,13 @@ beforeEach(() => window.localStorage.clear());
 afterEach(() => window.localStorage.clear());
 
 describe("console locale resources", () => {
+  it("uses the selected language before the console chunk loads", () => {
+    window.localStorage.setItem("oryh.console.language", "en");
+    expect(consoleLoadingMessage()).toEqual({ language: "en", label: english.loadingConsole });
+    window.localStorage.setItem("oryh.console.language", "zh-CN");
+    expect(consoleLoadingMessage()).toEqual({ language: "zh-CN", label: chinese.loadingConsole });
+  });
+
   it("retains matching English and Chinese message keys", () => {
     expect(Object.keys(english).sort()).toEqual(Object.keys(chinese).sort());
   });

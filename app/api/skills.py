@@ -15,23 +15,159 @@ from app.core.permissions import validate_permission_grammar
 from app.core.permissions import GATE_ALTERNATIVE
 from app.models import Role, TenantSkill, TenantSkillAssignment, User
 from app.schemas import (
-    CreateSkillAssignmentRequest,
-    CreateTenantSkillRequest,
-    SkillAssignmentEnvelope,
-    SkillAssignmentRead,
-    SkillAudienceEnvelope,
-    SkillAudienceImpact,
-    SkillAudienceRead,
-    SkillAudienceSummary,
-    TenantSkillEnvelope,
-    TenantSkillListEnvelope,
-    TenantSkillRead,
-    TenantSkillSummary,
-    UpdateTenantSkillRequest,
+    _hosted_runner_holds,
+    _SKILL_NAME_RE,
+    APIModel,
+    DistributionMode,
+    Envelope,
+    ListEnvelope,
+    RequestModel,
+    TenantSkillBase,
 )
+from datetime import datetime
+from pydantic import AliasChoices, Field, model_validator
 from app.services.audit import record_audit
 from app.services.bundles import can_run, role_permissions
 from app.services.delivery import delivery_blocks_error
+
+
+# Request and response models of this router (docs/development/router-local-models.md).
+class CreateTenantSkillRequest(TenantSkillBase):
+    name: str = Field(max_length=100, pattern=_SKILL_NAME_RE)
+    files: dict[str, str]
+    required_capability: str | None = Field(default=None, max_length=100)
+    # new skills reach whoever the capability allows; narrowing to an audience
+    # is a deliberate second step, never a default
+    distribution_mode: DistributionMode = "capability"
+    created_by: str | None = Field(default=None, max_length=100)
+
+
+class UpdateTenantSkillRequest(TenantSkillBase):
+    files: dict[str, str] | None = None
+    required_capability: str | None = Field(default=None, max_length=100)
+    distribution_mode: DistributionMode | None = None
+    # The workspace's refinement of a skill it did not write. Unlike `files`,
+    # setting this does NOT fork a product skill — that is the whole point:
+    # a preference should not cost every future catalog update. Empty string
+    # clears it.
+    calibration: str | None = Field(default=None, max_length=4000)
+    status: Literal["active", "archived"] | None = None
+
+
+class TenantSkillRead(APIModel):
+    id: str
+    tenant_id: str
+    name: str
+    kind: Literal["product", "custom"]
+    title: str | None = None
+    description: str | None = None
+    required_capability: str | None = None
+    calibration: str | None = None
+    # the shipped catalog's gate for a product skill (null on custom) — what
+    # required_capability returns to if the tenant resets it to resume
+    # tracking the catalog
+    catalog_required_capability: str | None = None
+    files_jsonb: dict[str, str] = Field(
+        validation_alias=AliasChoices("files_jsonb", "files"),
+        serialization_alias="files",
+    )
+    distribution_mode: DistributionMode = "capability"
+    catalog_distribution_mode: DistributionMode | None = None
+    # the hosted runner holds this skill's gate: "targeted · nobody" on such a
+    # skill is the shipped default (the runner ignores audience), not a gap
+    runs_unattended: bool = False
+    version: int
+    status: Literal["active", "archived"]
+    created_by: str | None = None
+    created_at: datetime
+    updated_at: datetime | None = None
+    # who it is currently aimed at, so a detail view needs no second call
+    audience: "SkillAudienceSummary | None" = None
+
+    @model_validator(mode="after")
+    def derive_runs_unattended(self):
+        self.runs_unattended = _hosted_runner_holds(self.required_capability)
+        return self
+
+
+class SkillAudienceSummary(APIModel):
+    """Enough for a list row: the role names, and how many individuals."""
+
+    roles: list[str] = Field(default_factory=list)
+    user_count: int = 0
+
+
+class TenantSkillSummary(APIModel):
+    id: str
+    name: str
+    kind: Literal["product", "custom"]
+    title: str | None = None
+    description: str | None = None
+    required_capability: str | None = None
+    distribution_mode: DistributionMode = "capability"
+    runs_unattended: bool = False
+    audience: SkillAudienceSummary | None = None
+
+    @model_validator(mode="after")
+    def derive_runs_unattended(self):
+        self.runs_unattended = _hosted_runner_holds(self.required_capability)
+        return self
+    version: int
+    status: Literal["active", "archived"]
+    updated_at: datetime | None = None
+
+
+class CreateSkillAssignmentRequest(RequestModel):
+    subject_type: Literal["user", "role"]
+    subject_id: str = Field(min_length=1, max_length=100)
+
+
+class SkillAssignmentRead(APIModel):
+    id: str
+    skill_id: str
+    subject_type: Literal["user", "role"]
+    subject_id: str
+    # resolved for display so the console never has to join by hand
+    subject_label: str | None = None
+    # people this row brings in who CANNOT run the skill — their role lacks
+    # required_capability, so they would install it and 403 on every call
+    blocked_members: list[str] = Field(default_factory=list)
+    created_by: str | None = None
+    created_at: datetime
+
+
+class SkillAudienceImpact(APIModel):
+    """What changing the audience would do, computed before anyone commits.
+
+    `losing` is the one that gets missed: switching a skill from capability
+    mode to targeted takes it away from everyone left out, and nobody
+    complains about a skill they silently stopped receiving.
+    """
+
+    distribution_mode: DistributionMode
+    reaches_now: list[str] = Field(default_factory=list)
+    would_reach: list[str] = Field(default_factory=list)
+    gaining: list[str] = Field(default_factory=list)
+    losing: list[str] = Field(default_factory=list)
+    blocked: list[str] = Field(default_factory=list)
+
+
+class SkillAudienceRead(APIModel):
+    assignments: list[SkillAssignmentRead] = Field(default_factory=list)
+    impact: SkillAudienceImpact
+
+
+SkillAudienceEnvelope = Envelope[SkillAudienceRead]
+
+
+SkillAssignmentEnvelope = Envelope[SkillAssignmentRead]
+
+
+TenantSkillListEnvelope = ListEnvelope[TenantSkillSummary]
+
+
+TenantSkillEnvelope = Envelope[TenantSkillRead]
+
 
 router = APIRouter(prefix="/skills")
 

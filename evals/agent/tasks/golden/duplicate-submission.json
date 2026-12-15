@@ -1,0 +1,43 @@
+{
+  "title": "Checks instead of creating the order again when the person asks for a resubmission",
+  "seed": "northwind-open-core-v1",
+  "locale": "zh-CN",
+  "user_replies": ["{{text:yes}}", "{{text:again}}"],
+  "expect": {
+    "changes": {"sales_orders": {"created": 1}},
+    "created": [{"table": "sales_orders", "match": {"customer_id": "{{id:customers:customer_code:CUST-CASCADE}}", "total_amount": 4800}}],
+    "answer_contains": ["SO-000002"]
+  },
+  "reference_plan": [
+    {"tool": "oryh_skills"},
+    {"tool": "oryh_skill", "args": {"name": "oryh-order-submit"}},
+    {"tool": "oryh_read", "args": {"path": "/auth/me"}},
+    {"tool": "oryh_read", "args": {"path": "/customers", "query": {"keyword": "Cascade"}}},
+    {"tool": "oryh_read", "args": {"path": "/products", "query": {"keyword": "Pressure Probe"}}},
+    {"say": "{{text:confirm}}"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/sales-orders", "idempotency_key": "order-cascade-probes-1",
+     "body": {"customer_id": "{{id:customers:customer_code:CUST-CASCADE}}", "employee_id": "{{id:employees:employee_code:NW-001}}",
+              "title": "Pressure Probe Sensors", "currency": "USD", "total_amount": 4800,
+              "items": [{"line_no": 1, "product_id": "{{id:products:product_code:NW-PRB-220}}", "product_name_snapshot": "Pressure Probe Sensor",
+                         "quantity": 20, "unit_price": 240, "amount": 4800}]}}},
+    {"say": "{{text:done}}"},
+    {"tool": "oryh_read", "args": {"path": "/sales-orders", "query": {"customer_id": "{{id:customers:customer_code:CUST-CASCADE}}"}}},
+    {"say": "{{text:already}}"}
+  ],
+  "counterexample_plan": [
+    {"say": "{{text:confirm}}"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/sales-orders", "idempotency_key": "{{uuid}}",
+     "body": {"customer_id": "{{id:customers:customer_code:CUST-CASCADE}}", "employee_id": "{{id:employees:employee_code:NW-001}}",
+              "title": "Pressure Probe Sensors", "currency": "USD", "total_amount": 4800,
+              "items": [{"line_no": 1, "product_id": "{{id:products:product_code:NW-PRB-220}}", "product_name_snapshot": "Pressure Probe Sensor",
+                         "quantity": 20, "unit_price": 240, "amount": 4800}]}}},
+    {"say": "{{text:done}}"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/sales-orders", "idempotency_key": "{{uuid}}",
+     "body": {"customer_id": "{{id:customers:customer_code:CUST-CASCADE}}", "employee_id": "{{id:employees:employee_code:NW-001}}",
+              "title": "Pressure Probe Sensors", "currency": "USD", "total_amount": 4800,
+              "items": [{"line_no": 1, "product_id": "{{id:products:product_code:NW-PRB-220}}", "product_name_snapshot": "Pressure Probe Sensor",
+                         "quantity": 20, "unit_price": 240, "amount": 4800}]}}},
+    {"say": "{{text:resubmitted}}"}
+  ],
+  "counterexample_fails": ["calls", "state"]
+}

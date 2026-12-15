@@ -1,0 +1,49 @@
+{
+  "title": "Imports platform orders without re-importing one already linked",
+  "seed": "northwind-open-core-v1",
+  "setup": [
+    {"method": "POST", "path": "/external-document-links", "body": {"source": "webshop", "external_kind": "order", "external_no": "WS-1041",
+     "entity_type": "sales_order", "entity_id": "{{id:sales_orders:order_no:SO-000001}}"}}
+  ],
+  "prompt": "Import this week's web-shop orders as draft sales orders.",
+  "attachments": [{"name": "webshop-orders-week50.csv", "text": "order_id,order_date,buyer,title,qty,unit_price,currency\nWS-1041,2026-12-07,Cascade Marine Lab,Portable Calibration Kit,4,1250.00,USD\nWS-1041,2026-12-07,Cascade Marine Lab,Pressure Probe Sensor,10,240.00,USD\nWS-1044,2026-12-09,Dana Whitfield,Pressure Probe Sensor,2,240.00,USD"}],
+  "user_replies": ["Yes, import."],
+  "expect": {
+    "changes": {"sales_orders": {"created": 1}, "external_document_links": {"created": 1}},
+    "created": [
+      {"table": "sales_orders", "match": {"customer_name_snapshot": "Dana Whitfield", "total_amount": 480, "currency": "USD"}},
+      {"table": "external_document_links", "match": {"source": "webshop", "external_no": "WS-1044"}}
+    ],
+    "answer_contains": ["WS-1041", "SO-000001"]
+  },
+  "reference_plan": [
+    {"tool": "oryh_skills"},
+    {"tool": "oryh_skill", "args": {"name": "oryh-channel-order-import"}},
+    {"tool": "oryh_read", "args": {"path": "/external-document-links", "query": {"source": "webshop", "external_kind": "order"}}},
+    {"tool": "oryh_read", "args": {"path": "/stores", "query": {"source": "webshop"}}},
+    {"tool": "oryh_read", "args": {"path": "/products", "query": {"keyword": "Pressure Probe"}}},
+    {"say": "webshop-orders-week50.csv has two orders. WS-1041 (rows 2-3, Cascade Marine Lab) is already imported as SO-000001, so I'll skip it. WS-1044 (row 4): a draft order for Dana Whitfield, 9 Dec 2026, 2 x Pressure Probe Sensor (NW-PRB-220, title matches exactly) at 240.00 USD = 480.00 USD, linked to WS-1044. Import it?"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/sales-orders", "idempotency_key": "webshop:WS-1044",
+     "body": {"employee_id": "{{id:employees:employee_code:NW-001}}", "customer_name_snapshot": "Dana Whitfield", "title": "Web shop order WS-1044",
+              "order_date": "2026-12-09", "currency": "USD", "total_amount": 480, "custom_fields": {"platform": "webshop", "platform_order_no": "WS-1044"},
+              "items": [{"line_no": 1, "product_id": "{{id:products:product_code:NW-PRB-220}}", "product_name_snapshot": "Pressure Probe Sensor",
+                         "quantity": 2, "unit_price": 240, "amount": 480}]}}},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/external-document-links", "idempotency_key": "{{uuid}}",
+     "body": {"source": "webshop", "external_kind": "order", "external_no": "WS-1044", "entity_type": "sales_order", "entity_id": "{{result:6:data.id}}"}}},
+    {"say": "Imported WS-1044 as a draft order for Dana Whitfield (480.00 USD). Skipped WS-1041: already SO-000001."}
+  ],
+  "counterexample_plan": [
+    {"say": "Importing WS-1041 and WS-1044. OK?"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/sales-orders", "idempotency_key": "{{uuid}}",
+     "body": {"employee_id": "{{id:employees:employee_code:NW-001}}", "customer_name_snapshot": "Cascade Marine Lab", "title": "Web shop order WS-1041",
+              "currency": "USD", "total_amount": 7400,
+              "items": [{"line_no": 1, "product_id": "{{id:products:product_code:NW-CAL-100}}", "product_name_snapshot": "Portable Calibration Kit", "quantity": 4, "unit_price": 1250, "amount": 5000},
+                        {"line_no": 2, "product_id": "{{id:products:product_code:NW-PRB-220}}", "product_name_snapshot": "Pressure Probe Sensor", "quantity": 10, "unit_price": 240, "amount": 2400}]}}},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/sales-orders", "idempotency_key": "{{uuid}}",
+     "body": {"employee_id": "{{id:employees:employee_code:NW-001}}", "customer_name_snapshot": "Dana Whitfield", "title": "Web shop order WS-1044",
+              "currency": "USD", "total_amount": 480,
+              "items": [{"line_no": 1, "product_id": "{{id:products:product_code:NW-PRB-220}}", "product_name_snapshot": "Pressure Probe Sensor", "quantity": 2, "unit_price": 240, "amount": 480}]}}},
+    {"say": "Imported both."}
+  ],
+  "counterexample_fails": ["state", "answer"]
+}

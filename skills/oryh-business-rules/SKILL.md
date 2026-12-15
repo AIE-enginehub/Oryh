@@ -65,7 +65,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"     # policy.manage to draft a policy; policy.publish to publish,
+  credential_profile: "{{CREDENTIAL_PROFILE}}"     # policy.manage to draft a policy; policy.publish to publish,
 <!-- /only -->
                                   # repeal, or change who may read one; workflows.publish for
                                   # the three scoped kinds (draft and publish alike)

@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import logging
 import re
 import zipfile
 from dataclasses import dataclass
@@ -627,13 +628,22 @@ def skills_manifest(skills: list[TenantSkill], name_map: dict[str, str]) -> list
     ]
 
 
-def bundle_identity(tenant: Tenant | None) -> dict:
+def bundle_identity(tenant: Tenant | None, *, user_id: str | None = None, service_id: str | None = None) -> dict:
     """The block that tells an installed bundle which company it belongs to —
     what lets an agent holding two bundles map a directory to the employer the
     person just named. Also how a display-name change reaches installed copies:
     files_hash covers only skill templates, so nothing else would move."""
     slug = tenant_slug(tenant)
+    if bool(user_id) == bool(service_id):
+        raise ValueError("A bundle requires exactly one principal")
+    principal = f"user:{user_id}" if user_id else f"service:{service_id}"
+    binding = [resolved_api_base_url().rstrip("/"), settings.environment_id or None, tenant.id if tenant else None, principal]
+    profile = hashlib.sha256(json.dumps(binding).encode()).hexdigest()
     return {
+        "bundle_format": 2,
+        "principal_id": principal,
+        "credential_profile": profile,
+        "credential_file": f"{profile}.json",
         "tenant": {
             "id": tenant.id if tenant else None,
             "slug": slug,
@@ -675,6 +685,7 @@ class BundleFor:
     employee_id: str = ""
     user_id: str | None = None   # audience targeting names people by user id
     is_service: bool = False
+    service_id: str | None = None
 
     @classmethod
     def person(cls, user: User) -> "BundleFor":
@@ -688,13 +699,14 @@ class BundleFor:
         )
 
     @classmethod
-    def tenant_service(cls, tenant_id: str, label: str) -> "BundleFor":
+    def tenant_service(cls, tenant_id: str, label: str, service_id: str) -> "BundleFor":
         return cls(
             tenant_id=tenant_id,
             display_name=label,
             contact=label,
             role="service",
             is_service=True,
+            service_id=service_id,
         )
 
 
@@ -703,7 +715,6 @@ def build_bundle_zip(
     *,
     user: User | BundleFor,
     permissions: frozenset[str],
-    api_key_plaintext: str,
 ) -> tuple[bytes, list[str]]:
     """Render the eligible skills with the holder's context and pack them as a
     zip. Returns (zip_bytes, skill_names).
@@ -719,6 +730,7 @@ def build_bundle_zip(
     template files_hash every client syncs on must stay tenant-independent."""
     holder = user if isinstance(user, BundleFor) else BundleFor.person(user)
     tenant = db.get(Tenant, holder.tenant_id)
+    identity = bundle_identity(tenant, user_id=holder.user_id, service_id=holder.service_id)
     slug = tenant_slug(tenant)
     root = install_dir(slug)
     skills = eligible_skills(
@@ -734,7 +746,7 @@ def build_bundle_zip(
     context = {
         "ORYH_BASE_URL": resolved_base_url(),
         "ORYH_API_BASE_URL": resolved_api_base_url(),
-        "ORYH_API_KEY": api_key_plaintext,
+        "CREDENTIAL_PROFILE": identity["credential_profile"],
         "EMPLOYEE_ID": holder.employee_id,
         "USER_NAME": holder.display_name,
         "TENANT_NAME": tenant_name,
@@ -745,7 +757,8 @@ def build_bundle_zip(
     buffer = io.BytesIO()
     brand = settings.skill_brand
     connect_name = connect_install_name()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+    runtime = _runtime_files()
+    with _BundleArchive(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         generated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
         kind = "tenant service" if holder.is_service else "personal"
         info = (
@@ -757,32 +770,27 @@ def build_bundle_zip(
             f"- skills: {', '.join(name_map[s.name] for s in skills)}\n\n"
             f"{withheld_section(withheld, brand, root)}"
             f"## Install\n\n"
-            f"This zip holds one company: extract `{root}/` into your local agent's "
-            f"skills folder (WorkBuddy / OpenClaw compatible), replacing any earlier "
-            f"`{root}/` wholesale. It also holds the shared `{connect_name}/`, which is "
-            f"not company-specific — install it once, at the same level.\n\n"
-            f"**Two employers, one agent**: every skill here is named "
-            f"`{brand}-{slug}-…` and says so in its description, so asking your agent to "
-            f"report hours for {tenant_name} reaches {tenant_name}'s {brand} and no one "
-            f"else's. Never merge two companies' directories, and never edit a skill "
-            f"to point at another company — the API key inside these files IS the "
-            f"identity, and it belongs to {tenant_name}.\n\n"
-            f"If a legacy unprefixed `oryh-skills/` directory is still installed, "
-            f"delete it once this bundle is in place — it holds the same skills under "
-            f"ambiguous names.\n\n"
-            f"## Staying current\n\n"
-            f"`{root}/manifest.json` records what is installed and which company it "
-            f"belongs to; `{brand}-{slug}-skill-sync` compares it against "
-            f"`GET /api/v1/my/skills/manifest` and re-downloads from "
-            f"`GET /api/v1/my/skill-bundle` when anything changed — no admin needed, "
-            f"and your key is NOT rotated by syncing.\n\n"
+            f"Install the shared `{connect_name}/` in your agent's skills folder. "
+            f"Each employer has its own `{root}/` directory. Never merge directories. "
+            f"The manifest names the deployment, tenant and principal.\n\n"
             f"## Security\n\n"
-            f"These files embed YOUR personal {brand} API key for {tenant_name}. Treat "
-            f"the bundle like a password: do not share or commit it. Asking an admin "
-            f"for a new bundle rotates the key and invalidates this one immediately; "
-            f"if that happens, reconnect from this device with the `{connect_name}` "
-            f"skill.\n"
+            f"Downloads contain no credentials and never revoke a device. "
+            f"Keep the files private because they include workspace information.\n\n"
         )
+        if holder.is_service:
+            info += (
+                f"Install `{root}/` and supply a private service credential file via `ORYH_CREDENTIALS`. "
+                "Use `GET /api/v1/my/skill-bundle` with this service credential to update.\n"
+            )
+        else:
+            info += (
+                f"Use `{connect_name}` to sign in or migrate an existing installation before "
+                f"replacing any old files. Revoke previously embedded keys after migration. "
+                f"Keep the local credential file outside all skills directories.\n\n"
+                f"## Staying current\n\n"
+                f"`{brand}-{slug}-skill-sync` checks `{root}/manifest.json` against "
+                f"`GET /api/v1/my/skills/manifest` and updates from `GET /api/v1/my/skill-bundle`.\n"
+            )
         archive.writestr(f"{root}/README.md", info)
         if withheld:
             # Written only when there is something to say: an empty file in
@@ -800,7 +808,7 @@ def build_bundle_zip(
             json.dumps(
                 {
                     "generated_at": generated_at,
-                    **bundle_identity(tenant),
+                    **identity,
                     "skills": skills_manifest(skills, name_map),
                 },
                 ensure_ascii=False,
@@ -808,66 +816,73 @@ def build_bundle_zip(
             ),
         )
         for skill in skills:
-            for path, content in skill.files_jsonb.items():
-                rendered = apply_brand(
-                    rewrite_skill_references(render_content(for_delivery(content, "bundle"), context), name_map)
-                )
+            files = dict(skill.files_jsonb)
+            legacy = any("{{ORYH_API_KEY}}" in content for content in (*files.values(), skill.calibration or ""))
+            # Even custom skills and installations with a stale registry get
+            # the current resolver and helper, without branding Python code.
+            for path in ("scripts/oryh_credentials.py", "scripts/oryh_request.py"):
+                files[path] = runtime[path]
+            if skill.name == "oryh-skill-sync":
+                files["scripts/oryh_connect.py"] = runtime["scripts/oryh_connect.py"]
+            if legacy:
+                logging.getLogger(__name__).warning("Deprecated credential placeholder in skill %s", skill.id)
+            for path, content in files.items():
+                if path in runtime:
+                    rendered = runtime[path]
+                else:
+                    rendered = apply_brand(
+                        rewrite_skill_references(render_content(for_delivery(content, "bundle"), context), name_map)
+                    )
                 if path == "SKILL.md":
                     rendered = set_frontmatter_name(rendered, name_map[skill.name])
                     rendered = scope_description_to_tenant(rendered, tenant_name)
-                    # Last, so the workspace's refinement reads after the rules
-                    # it refines — and so nothing above rewrites its wording.
+                    if legacy:
+                        rendered += "\nLegacy credential placeholder removed. Use scripts/oryh_request.py in this skill's directory.\n"
                     rendered += calibration_section(skill.calibration)
                 archive.writestr(f"{root}/{name_map[skill.name]}/{path}", rendered)
-        # The bootstrap skill rides along so an admin-issued zip is enough to
-        # get started, but it is rendered from the product catalog rather than
-        # the tenant's registry and carries no key: it is the same file for
-        # every company ON THIS SERVER, and the next employer's bundle from the
-        # same environment overwrites it with an identical copy instead of
-        # hijacking this one. Its installed name carries the environment brand,
-        # so a second environment's connect lands beside it, not on top of it.
-        # Only its self-references are rewritten — connect is tenant-agnostic
-        # and must never absorb tenant-scoped names.
-        connect_map = {"oryh-connect": connect_name}
-        for path, content in read_skill_dir(PRODUCT_SKILLS_DIR / "oryh-connect").items():
-            rendered = apply_brand(
-                rewrite_skill_references(
-                    render_content(for_delivery(content, "bundle"), {
-                        "ORYH_BASE_URL": context["ORYH_BASE_URL"],
-                        # F-02: connect names the API base too — a bundle used
-                        # to ship it as the literal placeholder
-                        "ORYH_API_BASE_URL": context["ORYH_API_BASE_URL"],
-                    }),
-                    connect_map,
-                )
-            )
-            if path == "SKILL.md":
-                rendered = set_frontmatter_name(rendered, connect_name)
-            archive.writestr(f"{connect_name}/{path}", rendered)
+        _write_connect(archive)
     return buffer.getvalue(), [name_map[s.name] for s in skills]
 
 
-def build_connect_skill_zip() -> bytes:
-    """The credential-free bootstrap skill, standalone: no tenant or user is
-    known at download time, so only the two address placeholders are rendered —
-    the ones the server can always fill in for itself. Public and
-    identical for every requester; nothing here is tenant data. Installed
-    under the environment's brand ({brand}-connect) with self-references
-    rewritten to match."""
+def _runtime_files() -> dict[str, str]:
+    common = PRODUCT_SKILLS_DIR / "_common" / "scripts"
+    names = ("oryh_request.py", "oryh_credentials.py", "oryh_connect.py", "bulk_import.py", "upload_attachment.py")
+    files = {f"scripts/{name}": (common / name).read_text(encoding="utf-8") for name in names}
+    path = "scripts/import_documents.py"
+    files[path] = (PRODUCT_SKILLS_DIR / "oryh-data-migration" / path).read_text(encoding="utf-8")
+    return files
+
+
+def clean_skill_text(text: str) -> str:
+    """Cover tenant-authored text, legacy placeholders, calibration and metadata."""
+    return re.sub(r"calwr?_[A-Za-z0-9_-]{24,}", "[redacted]", text.replace("{{ORYH_API_KEY}}", "[removed]"))
+
+
+class _BundleArchive(zipfile.ZipFile):
+    def writestr(self, zinfo_or_arcname, data, *args, **kwargs):
+        super().writestr(clean_skill_text(zinfo_or_arcname), clean_skill_text(data), *args, **kwargs)
+
+
+def _write_connect(archive: zipfile.ZipFile) -> None:
+    name = connect_install_name()
+    context = {"ORYH_BASE_URL": resolved_base_url(), "ORYH_API_BASE_URL": resolved_api_base_url()}
+    archive.writestr(f"{name}/connection.json", json.dumps({"api_base_url": resolved_api_base_url()}))
     files = read_skill_dir(PRODUCT_SKILLS_DIR / "oryh-connect")
-    context = {
-        "ORYH_BASE_URL": resolved_base_url(),
-        "ORYH_API_BASE_URL": resolved_api_base_url(),
-    }
-    connect_name = connect_install_name()
-    connect_map = {"oryh-connect": connect_name}
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path, content in files.items():
-            rendered = apply_brand(
-                rewrite_skill_references(render_content(for_delivery(content, "bundle"), context), connect_map)
-            )
+    for path, content in files.items():
+        if path.endswith(".py"):
+            rendered = content
+        else:
+            rendered = apply_brand(rewrite_skill_references(
+                render_content(for_delivery(content, "bundle"), context), {"oryh-connect": name}
+            ))
             if path == "SKILL.md":
-                rendered = set_frontmatter_name(rendered, connect_name)
-            archive.writestr(f"{connect_name}/{path}", rendered)
+                rendered = set_frontmatter_name(rendered, name)
+        archive.writestr(f"{name}/{path}", rendered)
+
+
+def build_connect_skill_zip() -> bytes:
+    """Public bootstrap shared with both types of tenant bundle."""
+    buffer = io.BytesIO()
+    with _BundleArchive(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        _write_connect(archive)
     return buffer.getvalue()

@@ -5,47 +5,38 @@
 Every endpoint this skill names, with the parameters the server actually
 accepts. Paths are relative to the API root. Responses are `{data, meta}` and
 lists page with `page`/`size` (see the conventions in this skill).
+A `{name}` in a path is a required string id unless the endpoint lists it.
+`Shared query:` names parameters defined once in the table below;
+`Optional string query:` names optional string parameters with no notes;
+`Body: Name` names a request body defined once under Shared request bodies.
 
-## DELETE /business-rules/{rule_id}
-
-Delete Business Rule
+## Shared query parameters
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
+| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
+| `employee_id` | query | string | no |  |
+| `include_deleted` | query | boolean | no |  |
+| `keyword` | query | string | no |  |
+| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
+| `page` | query | integer (≥1) | no |  |
+| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
+| `status` | query | string | no |  |
+
+## DELETE /business-rules/{rule_id} — Delete Business Rule
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
 | `reason` | query | string (≤500 chars) | no |  |
 
-## DELETE /project-tasks/{task_id}
+## DELETE /project-tasks/{task_id} — Delete Project Task
 
-Delete Project Task
+## DELETE /projects/{project_id} — Delete Project
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `task_id` | path | string | yes |  |
+## DELETE /timesheet-entries/{entry_id} — Delete Timesheet Entry
 
-## DELETE /projects/{project_id}
-
-Delete Project
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `project_id` | path | string | yes |  |
-
-## DELETE /timesheet-entries/{entry_id}
-
-Delete Timesheet Entry
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `entry_id` | path | string | yes |  |
-
-## DELETE /timesheet-headers/{header_id}
-
-Delete Timesheet Header
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `header_id` | path | string | yes |  |
+## DELETE /timesheet-headers/{header_id} — Delete Timesheet Header
 
 Body:
 
@@ -54,132 +45,53 @@ Body:
 | `delete_reason` | string (≤2000 chars) | optional |  |
 | `deleted_by` | string (≤100 chars) | optional |  |
 
-## DELETE /type-options/{type_option_id}
+## DELETE /type-options/{type_option_id} — Archive Type Option
 
-Archive Type Option
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `type_option_id` | path | string | yes |  |
-
-## GET /approval-records
-
-List Approval Records
+## GET /approval-records — List Approval Records
+Shared query: `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `entity_type`, `entity_id`, `action`, `approver_id`, `source`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `entity_type` | query | string | no |  |
-| `entity_id` | query | string | no |  |
-| `action` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
 | `acted_at_from` | query | date-time | no | rows whose acted_at is at or after this |
 | `acted_at_thru` | query | date-time | no | rows whose acted_at is at or before this |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
-| `approver_id` | query | string | no |  |
-| `source` | query | string | no |  |
 
-## GET /approval-records/{approval_record_id}
+## GET /approval-records/{approval_record_id} — Get Approval Record
 
-Get Approval Record
+## GET /business-rules — List Business Rules
+Shared query: `status`, `keyword`, `include_deleted`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `kind`, `entity_kind`, `object_type`, `name`, `code`, `category`, `visibility`, `attachment_id`, `owner_employee_id`, `supersedes_id`, `origin`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `approval_record_id` | path | string | yes |  |
-
-## GET /business-rules
-
-List Business Rules
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `kind` | query | string | no |  |
-| `entity_kind` | query | string | no |  |
-| `object_type` | query | string | no |  |
-| `name` | query | string | no |  |
-| `code` | query | string | no |  |
-| `category` | query | string | no |  |
-| `status` | query | string | no |  |
-| `visibility` | query | string | no |  |
 | `in_force_on` | query | date | no |  |
-| `keyword` | query | string | no |  |
-| `include_deleted` | query | boolean | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `effective_from_from` | query | date | no | rows whose effective_from is on or after this |
 | `effective_from_thru` | query | date | no | rows whose effective_from is on or before this |
 | `effective_thru_from` | query | date | no | rows whose effective_thru is on or after this |
 | `effective_thru_thru` | query | date | no | rows whose effective_thru is on or before this |
 | `published_at_from` | query | date-time | no | rows whose published_at is at or after this |
 | `published_at_thru` | query | date-time | no | rows whose published_at is at or before this |
-| `attachment_id` | query | string | no |  |
-| `owner_employee_id` | query | string | no |  |
-| `supersedes_id` | query | string | no |  |
-| `origin` | query | string | no |  |
 
-## GET /business-rules/{rule_id}
+## GET /business-rules/{rule_id} — Get Business Rule
 
-Get Business Rule
+## GET /business-rules/{rule_id}/attachments/{attachment_id}/content — Get Business Rule Attachment
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
-
-## GET /business-rules/{rule_id}/attachments/{attachment_id}/content
-
-Get Business Rule Attachment
+## GET /employees — List Employees
+Shared query: `keyword`, `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
-| `attachment_id` | path | string | yes |  |
-
-## GET /employees
-
-List Employees
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `keyword` | query | string | no |  |
-| `status` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `hire_date_from` | query | date | no | rows whose hire_date is on or after this |
 | `hire_date_thru` | query | date | no | rows whose hire_date is on or before this |
 
-## GET /employees/{employee_id}
+## GET /employees/{employee_id} — Get Employee
 
-Get Employee
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | path | string | yes |  |
-
-## GET /project-tasks
-
-List Project Tasks
+## GET /project-tasks — List Project Tasks
+Shared query: `status`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `project_id`, `parent_task_id`, `assignee_employee_id`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `project_id` | query | string | no |  |
-| `parent_task_id` | query | string | no |  |
-| `assignee_employee_id` | query | string | no |  |
-| `status` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `planned_start_from` | query | date | no | rows whose planned_start is on or after this |
 | `planned_start_thru` | query | date | no | rows whose planned_start is on or before this |
 | `planned_end_from` | query | date | no | rows whose planned_end is on or after this |
@@ -189,97 +101,46 @@ List Project Tasks
 | `actual_end_from` | query | date | no | rows whose actual_end is on or after this |
 | `actual_end_thru` | query | date | no | rows whose actual_end is on or before this |
 
-## GET /project-tasks/{task_id}
+## GET /project-tasks/{task_id} — Get Project Task
 
-Get Project Task
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `task_id` | path | string | yes |  |
-
-## GET /projects
-
-List Projects
+## GET /projects — List Projects
+Shared query: `keyword`, `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `customer_id`, `opportunity_id`, `contract_id`, `owner_employee_id`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `keyword` | query | string | no |  |
-| `status` | query | string | no |  |
-| `customer_id` | query | string | no |  |
-| `opportunity_id` | query | string | no |  |
-| `contract_id` | query | string | no |  |
-| `owner_employee_id` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `end_date_from` | query | date | no | rows whose end_date is on or after this |
 | `end_date_thru` | query | date | no | rows whose end_date is on or before this |
 | `start_date_from` | query | date | no | rows whose start_date is on or after this |
 | `start_date_thru` | query | date | no | rows whose start_date is on or before this |
 
-## GET /projects/{project_id}
+## GET /projects/{project_id} — Get Project
 
-Get Project
+## GET /projects/{project_id}/detail — Get Project Detail
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `project_id` | path | string | yes |  |
-
-## GET /projects/{project_id}/detail
-
-Get Project Detail
+## GET /projects/{project_id}/execution — Get Project Execution
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `project_id` | path | string | yes |  |
-
-## GET /projects/{project_id}/execution
-
-Get Project Execution
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `project_id` | path | string | yes |  |
 | `as_of` | query | date | no |  |
 
-## GET /timesheet-entries
-
-List Timesheet Entries
+## GET /timesheet-entries — List Timesheet Entries
+Shared query: `employee_id`
+Optional string query: `header_id`, `project_id`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `header_id` | query | string | no |  |
-| `employee_id` | query | string | no |  |
-| `project_id` | query | string | no |  |
 | `work_date_from` | query | date | no |  |
 | `work_date_to` | query | date | no |  |
 
-## GET /timesheet-entries/{entry_id}
+## GET /timesheet-entries/{entry_id} — Get Timesheet Entry
 
-Get Timesheet Entry
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `entry_id` | path | string | yes |  |
-
-## GET /timesheet-headers
-
-List Timesheet Headers
+## GET /timesheet-headers — List Timesheet Headers
+Shared query: `employee_id`, `status`, `include_deleted`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `employee_id` | query | string | no |  |
-| `status` | query | string | no |  |
-| `include_deleted` | query | boolean | no |  |
 | `without_open_todo` | query | boolean | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `period_end_from` | query | date | no | rows whose period_end is on or after this |
 | `period_end_thru` | query | date | no | rows whose period_end is on or before this |
 | `period_start_from` | query | date | no | rows whose period_start is on or after this |
@@ -287,72 +148,31 @@ List Timesheet Headers
 | `submitted_at_from` | query | date-time | no | rows whose submitted_at is at or after this |
 | `submitted_at_thru` | query | date-time | no | rows whose submitted_at is at or before this |
 
-## GET /timesheet-headers/{header_id}
+## GET /timesheet-headers/{header_id} — Get Timesheet Header
+Shared query: `include_deleted`
 
-Get Timesheet Header
+## GET /timesheet-headers/{header_id}/detail — Get Timesheet Detail
+Shared query: `include_deleted`
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `header_id` | path | string | yes |  |
-| `include_deleted` | query | boolean | no |  |
-
-## GET /timesheet-headers/{header_id}/detail
-
-Get Timesheet Detail
+## GET /todos — List Todos
+Shared query: `employee_id`, `status`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `entity_type`, `entity_id`, `include`, `todo_type`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `header_id` | path | string | yes |  |
-| `include_deleted` | query | boolean | no |  |
-
-## GET /todos
-
-List Todos
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | query | string | no |  |
-| `status` | query | string | no |  |
-| `entity_type` | query | string | no |  |
-| `entity_id` | query | string | no |  |
 | `due_before` | query | date-time | no |  |
-| `include` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
 | `completed_at_from` | query | date-time | no | rows whose completed_at is at or after this |
 | `completed_at_thru` | query | date-time | no | rows whose completed_at is at or before this |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `due_at_from` | query | date-time | no | rows whose due_at is at or after this |
 | `due_at_thru` | query | date-time | no | rows whose due_at is at or before this |
-| `todo_type` | query | string | no |  |
 
-## GET /todos/{todo_id}
+## GET /todos/{todo_id} — Get Todo
 
-Get Todo
+## GET /type-options — List Type Options
+Shared query: `status`
+Optional string query: `family`
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `todo_id` | path | string | yes |  |
-
-## GET /type-options
-
-List Type Options
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `family` | query | string | no |  |
-| `status` | query | string | no |  |
-
-## PATCH /business-rules/{rule_id}
-
-Update Business Rule
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+## PATCH /business-rules/{rule_id} — Update Business Rule
 
 Body:
 
@@ -371,13 +191,7 @@ Body:
 | `title` | string (≤200 chars) | optional |  |
 | `visibility` | `internal` | `restricted` | `public` | optional |  |
 
-## PATCH /project-tasks/{task_id}
-
-Update Project Task
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `task_id` | path | string | yes |  |
+## PATCH /project-tasks/{task_id} — Update Project Task
 
 Body:
 
@@ -396,13 +210,7 @@ Body:
 | `status` | string (≤30 chars) | optional |  |
 | `task_code` | string (≤64 chars) | optional |  |
 
-## PATCH /projects/{project_id}
-
-Update Project
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `project_id` | path | string | yes |  |
+## PATCH /projects/{project_id} — Update Project
 
 Body:
 
@@ -420,13 +228,7 @@ Body:
 | `start_date` | date | optional |  |
 | `status` | string (≤50 chars) | optional |  |
 
-## PATCH /timesheet-entries/{entry_id}
-
-Update Timesheet Entry
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `entry_id` | path | string | yes |  |
+## PATCH /timesheet-entries/{entry_id} — Update Timesheet Entry
 
 Body:
 
@@ -442,13 +244,7 @@ Body:
 | `task_id` | string | optional |  |
 | `work_type` | string (pattern `^[a-z][a-z0-9_]{0,49}$`) | optional |  |
 
-## PATCH /timesheet-headers/{header_id}
-
-Update Timesheet Header
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `header_id` | path | string | yes |  |
+## PATCH /timesheet-headers/{header_id} — Update Timesheet Header
 
 Body:
 
@@ -458,13 +254,7 @@ Body:
 | `source_report_text` | string (≤10000 chars) | optional |  |
 | `status` | string | optional |  |
 
-## PATCH /todos/{todo_id}
-
-Update Todo
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `todo_id` | path | string | yes |  |
+## PATCH /todos/{todo_id} — Update Todo
 
 Body:
 
@@ -476,13 +266,7 @@ Body:
 | `status` | `open` | `completed` | `cancelled` | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## PATCH /type-options/{type_option_id}
-
-Update Type Option
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `type_option_id` | path | string | yes |  |
+## PATCH /type-options/{type_option_id} — Update Type Option
 
 Body:
 
@@ -492,9 +276,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## POST /approval-records
-
-Create Approval Record
+## POST /approval-records — Create Approval Record
 
 Body:
 
@@ -514,9 +296,7 @@ Body:
 | `sequence_no` | integer (≥1.0) | optional |  |
 | `source` | `web` | `api` | `ai` | `system` | optional |  |
 
-## POST /business-rules
-
-Create Business Rule
+## POST /business-rules — Create Business Rule
 
 Body:
 
@@ -540,9 +320,7 @@ Body:
 | `title` | string (≤200 chars) | optional |  |
 | `visibility` | `internal` | `restricted` | `public` | optional |  |
 
-## POST /business-rules/publish
-
-Publish Business Rule Now
+## POST /business-rules/publish — Publish Business Rule Now
 
 Body:
 
@@ -567,13 +345,7 @@ Body:
 | `title` | string (≤200 chars) | optional |  |
 | `visibility` | `internal` | `restricted` | `public` | optional |  |
 
-## POST /business-rules/{rule_id}/publish
-
-Publish Business Rule
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+## POST /business-rules/{rule_id}/publish — Publish Business Rule
 
 Body:
 
@@ -582,13 +354,7 @@ Body:
 | `effective_from` | date | optional |  |
 | `note` | string (≤2000 chars) | optional |  |
 
-## POST /business-rules/{rule_id}/repeal
-
-Repeal Business Rule
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+## POST /business-rules/{rule_id}/repeal — Repeal Business Rule
 
 Body:
 
@@ -597,13 +363,7 @@ Body:
 | `effective_thru` | date | optional |  |
 | `note` | string (≤2000 chars) | optional |  |
 
-## POST /business-rules/{rule_id}/visibility
-
-Rescope Business Rule
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+## POST /business-rules/{rule_id}/visibility — Rescope Business Rule
 
 Body:
 
@@ -613,9 +373,7 @@ Body:
 | `note` | string (≤2000 chars) | optional |  |
 | `required_capability` | string (≤100 chars) | optional |  |
 
-## POST /project-tasks
-
-Create Project Task
+## POST /project-tasks — Create Project Task
 
 Body:
 
@@ -635,9 +393,7 @@ Body:
 | `status` | string (≤30 chars) | optional |  |
 | `task_code` | string (≤64 chars) | optional |  |
 
-## POST /projects
-
-Create Project
+## POST /projects — Create Project
 
 Body:
 
@@ -655,9 +411,7 @@ Body:
 | `start_date` | date | optional |  |
 | `status` | string (≤50 chars) | optional |  |
 
-## POST /timesheet-entries
-
-Create Timesheet Entry
+## POST /timesheet-entries — Create Timesheet Entry
 
 Body:
 
@@ -676,9 +430,7 @@ Body:
 | `task_id` | string | optional |  |
 | `work_type` | string (pattern `^[a-z][a-z0-9_]{0,49}$`) | optional |  |
 
-## POST /timesheet-headers
-
-Create Timesheet Header
+## POST /timesheet-headers — Create Timesheet Header
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
@@ -709,13 +461,7 @@ Body:
 | `source_report_text` | string (≤10000 chars) | optional |  |
 | `status` | string | optional |  |
 
-## POST /timesheet-headers/{header_id}/restore
-
-Restore Timesheet Header
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `header_id` | path | string | yes |  |
+## POST /timesheet-headers/{header_id}/restore — Restore Timesheet Header
 
 Body:
 
@@ -723,13 +469,10 @@ Body:
 |---|---|---|---|
 | `restored_by` | string (≤100 chars) | optional |  |
 
-## POST /timesheet-headers/{header_id}/save
-
-Save Timesheet Document
+## POST /timesheet-headers/{header_id}/save — Save Timesheet Document
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `header_id` | path | string | yes |  |
 | `validate_only` | query | boolean | no |  |
 
 Body:
@@ -752,13 +495,7 @@ Body:
 | `period_start` | date | required |  |
 | `source_report_text` | string (≤10000 chars) | optional |  |
 
-## POST /timesheet-headers/{header_id}/submit
-
-Submit Timesheet Header
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `header_id` | path | string | yes |  |
+## POST /timesheet-headers/{header_id}/submit — Submit Timesheet Header
 
 Body:
 
@@ -767,9 +504,7 @@ Body:
 | `source` | `web` | `api` | `ai` | `system` | optional |  |
 | `submitted_by` | string | optional |  |
 
-## POST /type-options
-
-Create Type Option
+## POST /type-options — Create Type Option
 
 Body:
 

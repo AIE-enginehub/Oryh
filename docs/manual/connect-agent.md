@@ -1,82 +1,111 @@
 # Connect your agent
 
-A person does their work through their own AI agent. Before that agent can
-touch this workspace, it needs two things: the skills that describe how, and a
-credential of its own. Both arrive through one bootstrap.
+Choose the server that holds your records. A hosted sign-in reaches your
+company on `oryh.ai`. A [local trial](install.md) has a separate account,
+a separate database and its own connection page.
 
-## Why it is not a copy-pasted API key
+## Hosted workspace
 
-`oryh-connect` is the only Oryh skill that works before login, and it carries
-**no credential** — only this deployment's address, rendered in at the moment
-you downloaded it. The agent installs it, opens an approval page, you sign in
-and approve there, and only then does the agent receive its own device-bound
-key and the skill bundle that key is scoped to.
+Use an active account on [oryh.ai](https://oryh.ai). Ask your team for an
+invitation or [request a workspace](https://oryh.ai/web/register) and wait
+for activation. Pick one client. MCP uses browser authorization and needs
+no separate skill download.
 
-Nothing is copied between you and the agent, and you never type a password
-into an agent. What you approve is a specific device, named on the page,
-holding a short code the agent also shows you. The design note is
-[the device flow](../device-flow.md).
-
-## 1. Download the bootstrap skill
+**Claude Code**
 
 ```bash
-curl -O http://127.0.0.1:8080/api/v1/connect-skill
+claude mcp add --transport http oryh https://oryh.ai/mcp
 ```
 
-That is `oryh-connect.zip`. The same download is served in the browser at
-<http://127.0.0.1:8080/web/connect>, which is the easier route for a colleague
-who is not going to run `curl`.
+Open `/mcp` in Claude Code, select `oryh` and follow the sign-in prompt.
 
-## 2. Unzip it where the agent looks for skills
+**Codex**
 
-| Agent runtime | Skill directory |
+```bash
+codex mcp add oryh --url https://oryh.ai/mcp
+codex mcp login oryh
+```
+
+In your browser, check the company and account before approving. Return to
+your client and [check the connection](#check-the-connection).
+
+<a id="why-it-is-not-a-copy-pasted-api-key"></a>
+
+## Local trial or self-hosted workspace
+
+The local trial uses `127.0.0.1:8080`. Run the agent on the same machine.
+A remote agent or a separate container has its own loopback address.
+For a shared installation, use the HTTPS address of your deployment in
+place of the local address below.
+
+### 1. Download the bootstrap skill
+
+Open <http://127.0.0.1:8080/web/connect> or download the archive in a terminal.
+
+```bash
+curl -fL http://127.0.0.1:8080/api/v1/connect-skill -o oryh-connect.zip
+unzip -l oryh-connect.zip
+```
+
+The bootstrap identifies the issuing deployment. Download it again when you
+switch servers. Keep your administrator password and service key out of chat.
+
+<a id="2-unzip-it-where-the-agent-looks-for-skills"></a>
+
+### 2. Install the skill
+
+Extract the archive so that `oryh-connect/SKILL.md` sits under the client’s
+skills directory. Start a new session if the client has already scanned it.
+
+| Client | Install from the download directory |
 |---|---|
-| Claude Code | `~/.claude/skills` |
-| Codex (app, CLI, IDE) | `~/.agents/skills` |
-| Copilot CLI | `~/.agents/skills` |
-| Hermes | `~/.hermes/skills` |
-| OpenClaw | `openclaw skills install ./oryh-connect --global` |
+| Claude Code | `mkdir -p ~/.claude/skills && unzip oryh-connect.zip -d ~/.claude/skills` |
+| Codex or Copilot CLI | `mkdir -p ~/.agents/skills && unzip oryh-connect.zip -d ~/.agents/skills` |
+| Hermes | `mkdir -p ~/.hermes/skills && unzip oryh-connect.zip -d ~/.hermes/skills` |
+| OpenClaw | `unzip oryh-connect.zip && openclaw skills install ./oryh-connect --global` |
 
-`oryh-connect` is installed once per machine, unprefixed. Every other Oryh
-skill belongs to exactly one employer and is named after it, which is how one
-person can work for two companies from the same laptop.
+### 3. Ask the agent to connect
 
-## 3. Ask the agent to connect
+Ask your agent to “Use oryh-connect to connect this device to my local ORYH workspace.”
+Open the link in your own browser. Check the device name and short code
+against the ones shown by your agent. Sign in with your local account and
+approve only if they match.
 
-`/oryh-connect` in runtimes that take slash commands; plain words in the ones
-that do not — "connect me to the company's Oryh" works.
+<a id="4-what-the-agent-receives"></a>
 
-The agent shows a link and an eight-character code. Open the link **yourself**,
-in your own browser. Sign in with your Oryh account, check that the code and
-the device name on the page match what the agent showed you, and approve.
+### 4. Check the installed bundle
 
-The link works even when the agent is running over SSH, in WSL, or inside a
-container — the browser is yours, not the agent's.
+The workspace selects skills using [your permissions and the intended
+audience](../capabilities-skills-api.md). The bootstrap contains no key.
+How the **personal bundle** handles credentials depends on the issuer.
 
-## 4. What the agent receives
+- **Public release `v2026.12.12`** — personal skill files can contain a
+  device key. Keep the whole directory private.
+- **Installations that ship `scripts/oryh_connect.py`** — the helper keeps
+  device credentials outside the skills directory. See [device sign-in and
+  migration](../device-flow.md) before upgrading an older installation.
 
-On approval, exactly once: a device credential, and the personal skill bundle
-that credential is scoped to. The bundle is generated from what **you** hold —
-your role's capabilities and the skills your workspace has aimed at you — so
-two colleagues connecting from identical laptops get different bundles. That
-is not a bug to report; it is the point. See [capabilities and
-skills](../capabilities-skills-api.md).
+## Check the connection
 
-Connecting a second device does not invalidate the first. Each device holds
-its own key.
+> Which workspace and account am I using? Read one open sales invoice and
+> show the customer, currency and balance. If none is visible, say so.
+> Do not create or change any records.
+
+In a fresh **Northwind Instruments** workspace, look for the sales invoice
+*Cascade Q4 Calibration Supply* in the console. Compare the customer and
+balance with the agent’s answer. On an empty workspace,
+a result with no invoices is expected. If the company is wrong, stop and
+check which server the client used before asking it to write anything.
 
 ## Keeping it current
 
-- **Skills change.** Ask the agent to sync; `oryh-skill-sync` checks whether
-  the installed bundle for this company is still current and reinstalls it if
-  not. Agents that support session-start hooks do this on their own.
-- **A key stops working.** Any Oryh skill returning `401 invalid API key`
-  means reconnect: run `oryh-connect` again. It is also the skill for adding a
-  second employer.
-- **The address must not be reused.** A bundle carries the address of the
-  deployment that issued it. A copy downloaded from a test server should not be
-  pointed at production — download a fresh one from each.
+Ask the agent to run `oryh-skill-sync` to pick up updated local skills.
+If access fails, check the device in **Access credentials** and reconnect
+through `oryh-connect` if necessary. For hosted MCP, use the client's OAuth
+sign-in instead.
 
 ## Next
 
-[Set up the workspace](workspace.md) — the workspace is still empty.
+Try [your first transaction](https://docs.oryh.ai/start/first-transaction/) in the sample company.
+
+[Set up the workspace](workspace.md) or [try a daily task](daily-use.md).

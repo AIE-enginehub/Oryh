@@ -40,7 +40,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"          # the approver's own user-bound key
+  credential_profile: "{{CREDENTIAL_PROFILE}}"          # local profile
 <!-- /only -->
   approval_step:
     entity_type: "expense_claim"  # timesheet_header | expense_claim | purchase_request | sales_quotation | sales_order
@@ -66,6 +66,8 @@ next free one in the round.
 {{include:_common/answer-the-question.md}}
 
 {{include:_common/confirm-before-you-write.md}}
+
+{{include:_common/untrusted-content.md}}
 
 {{include:_common/fewer-round-trips.md}}
 

@@ -26,7 +26,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"     # the principal's user-bound key
+  credential_profile: "{{CREDENTIAL_PROFILE}}"     # local profile
 <!-- /only -->
 ```
 
@@ -35,6 +35,8 @@ Everything else comes from conversation: the receipts, the purpose, the amounts.
 {{include:_common/answer-the-question.md}}
 
 {{include:_common/confirm-before-you-write.md}}
+
+{{include:_common/untrusted-content.md}}
 
 {{include:_common/fewer-round-trips.md}}
 

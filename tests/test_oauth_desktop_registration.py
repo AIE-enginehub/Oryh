@@ -70,7 +70,7 @@ def test_registered_client_pkce_consent_and_tool_discovery(monkeypatch, uri, fal
                 assert response.json()['result']['protocolVersion'] == '2025-11-25'
                 headers['MCP-Protocol-Version'] = '2025-11-25'
             else:
-                assert len(response.json()['result']['tools']) == 8
+                assert len(response.json()['result']['tools']) == 13
         if glama:
             refreshed = client.post('/oauth/token', data={
                 'grant_type': 'refresh_token',
@@ -83,7 +83,7 @@ def test_registered_client_pkce_consent_and_tool_discovery(monkeypatch, uri, fal
                 'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list',
             })
             assert response.status_code == 200
-            assert len(response.json()['result']['tools']) == 8
+            assert len(response.json()['result']['tools']) == 13
         assert client.post('/mcp', json={'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'}).status_code == 401
 
 

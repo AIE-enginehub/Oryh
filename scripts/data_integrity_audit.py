@@ -74,6 +74,24 @@ def check(name: str, ok: bool, detail: str = "") -> None:
         failures.append(f"{name}: {detail}")
 
 
+# Every ledger row a stock transfer wrote, with what it was: `out` (left the
+# source), `back` (returned to the source by a reversal) or `in` (arrived at
+# the destination). Shared by the transfer checks below.
+_TRANSFER_MOVES = """
+    select d.entity_id as line_id, d.quantity_on_hand_diff as diff,
+           li.quantity as line_quantity, li.received_quantity,
+           t.outbound_posted_at, t.outbound_reversed_at, t.inbound_posted_at,
+           case when i.facility = t.to_facility then 'in'
+                when d.quantity_on_hand_diff < 0 then 'out'
+                else 'back' end as kind
+      from inventory_item_details d
+      join inventory_items i on i.id = d.inventory_item_id
+      join stock_transfer_items li on li.id = d.entity_id
+      join stock_transfers t on t.id = li.transfer_id
+     where d.entity_type = 'stock_transfer_item'
+"""
+
+
 STRUCTURAL_CHECKS: tuple[tuple[str, str], ...] = (
     (
         "timesheet_entries tenant matches header",
@@ -245,6 +263,91 @@ STRUCTURAL_CHECKS: tuple[tuple[str, str], ...] = (
              having i.quantity_on_hand <> coalesce(sum(d.quantity_on_hand_diff), 0)
                  or i.available_to_promise <> coalesce(sum(d.available_to_promise_diff), 0)
            ) as drifted""",
+    ),
+    # Stock transfers (review 2026-12-09, findings 1 to 5 and 10). A transfer
+    # line moves stock at most three times, each once: out of the source
+    # (negative, stamped `outbound_posted_at`), back into the source when goods
+    # in transit are reversed (positive, `outbound_reversed_at`), and into the
+    # destination (`inbound_posted_at`, the quantity stated as received; a
+    # line received as 0 writes no row). Which of the three a row is follows from its position's
+    # facility and its sign, so each check reads the ledger, not the stamps.
+    (
+        "stock transfer lines move out, back and in at most once each",
+        f"""select count(*) from (
+              select x.line_id, x.kind from ({_TRANSFER_MOVES}) x
+               group by x.line_id, x.kind having count(*) > 1
+            ) as repeated""",
+    ),
+    (
+        "stock transfer ledger rows have the posting stamp they stand for",
+        f"""select count(*) from ({_TRANSFER_MOVES}) x
+             where (x.kind = 'out' and x.outbound_posted_at is null)
+                or (x.kind = 'back' and x.outbound_reversed_at is null)
+                or (x.kind = 'in' and x.inbound_posted_at is null)""",
+    ),
+    (
+        "stamped stock transfer postings have a ledger row on every line",
+        f"""select count(*) from stock_transfer_items li
+              join stock_transfers t on t.id = li.transfer_id
+             where li.deleted_at is null
+               and ((t.outbound_posted_at is not null
+                     and not exists (select 1 from ({_TRANSFER_MOVES}) x where x.line_id = li.id and x.kind = 'out'))
+                 or (t.outbound_reversed_at is not null
+                     and not exists (select 1 from ({_TRANSFER_MOVES}) x where x.line_id = li.id and x.kind = 'back'))
+                 or (t.inbound_posted_at is not null and coalesce(li.received_quantity, 0) > 0
+                     and not exists (select 1 from ({_TRANSFER_MOVES}) x where x.line_id = li.id and x.kind = 'in')))""",
+    ),
+    (
+        "stock transfer ledger quantities match the line (out and back) and the receipt (in)",
+        f"""select count(*) from ({_TRANSFER_MOVES}) x
+             where (x.kind = 'out' and x.diff <> -x.line_quantity)
+                or (x.kind = 'back' and x.diff <> x.line_quantity)
+                or (x.kind = 'in' and x.diff <> coalesce(x.received_quantity, -1))""",
+    ),
+    (
+        "no stock transfer received without goods sent, or after they were brought back",
+        """select count(*) from stock_transfers
+            where inbound_posted_at is not null
+              and (outbound_posted_at is null or outbound_reversed_at is not null)""",
+    ),
+    (
+        "no cancelled stock transfer with its goods still in transit",
+        """select count(*) from stock_transfers
+            where status = 'cancelled' and deleted_at is null
+              and outbound_posted_at is not null
+              and outbound_reversed_at is null and inbound_posted_at is null""",
+    ),
+    # Store daily reports (findings 6 and 7): every correction is a revision,
+    # so one store and day has exactly one latest report and its revisions
+    # count up from 1.
+    (
+        "store reports have exactly one latest revision per store and day",
+        """select count(*) from (
+             select tenant_id, store_id, business_date from store_daily_reports
+              group by tenant_id, store_id, business_date
+             having sum(case when is_latest then 1 else 0 end) <> 1
+           ) as days""",
+    ),
+    (
+        "store report revisions are numbered 1 to n without gaps",
+        """select count(*) from (
+             select tenant_id, store_id, business_date from store_daily_reports
+              group by tenant_id, store_id, business_date
+             having max(revision_no) <> count(*) or min(revision_no) <> 1
+           ) as days""",
+    ),
+    # Finding 8: a return line reverses a line of the order its return
+    # reverses. Rows written before the API enforced it are reported here,
+    # never rewritten: which line was meant is the person's to say.
+    (
+        "return lines name a line of the order their return reverses",
+        """select count(*) from sales_order_items it
+             join sales_orders o on o.id = it.order_id
+             left join sales_order_items oi on oi.id = it.original_order_item_id
+            where it.original_order_item_id is not null
+              and it.deleted_at is null and o.deleted_at is null
+              and (o.order_kind <> 'return' or o.original_order_id is null
+                   or oi.id is null or oi.order_id <> o.original_order_id)""",
     ),
     # The settlement ledger is the inventory ledger's twin: applied_amount on a
     # payment and on every document it settles is a running sum of

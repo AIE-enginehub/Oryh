@@ -25,7 +25,7 @@ required_capability: <gate or omit>
 oryh:
   base_url: "{{ORYH_BASE_URL}}"
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"
+  credential_profile: "{{CREDENTIAL_PROFILE}}"
 <!-- /only -->
 ```
 
@@ -40,17 +40,22 @@ oryh:
 
 ## Two ways a skill arrives
 
+Keep credentials out of all templates, reference files, examples and scripts.
+Use the public profile field shown above. The local request helper resolves
+the credential privately. Never ask the person or agent to paste a secret.
+
 The same published text reaches agents two ways: as a downloaded **bundle**
-(files on the person's machine, the key rendered in, HTTP calls, bundled
+(files on the person's machine, a local profile reference, HTTP calls, bundled
 scripts) and over **MCP** (a connection that carries the person's OAuth
-sign-in, where every call is the `oryh_request` tool). Anything true of only
-one — the rendered key in Required Inputs, the header that sends it, a
+sign-in, where reads are the `oryh_read` tool and writes the `oryh_write`
+tool). Anything true of only
+one — the profile in Required Inputs or a
 command that runs a bundled script — goes between marker lines, each alone on
 its line:
 
 ```text
 <!-- only: bundle -->
-  (the key line of Required Inputs)
+  (the credential profile line of Required Inputs)
 <!-- /only -->
 <!-- only: mcp -->
 Upload with the `upload_attachment` tool.

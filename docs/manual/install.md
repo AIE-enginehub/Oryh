@@ -2,65 +2,77 @@
 
 ## What you need
 
-- **Docker** with Compose v2 (`docker compose`, not `docker-compose`).
-- **About 2 GB of RAM** for the four services.
-- A machine you can reach on a port — `8080` by default.
-
-Docker builds the API and console from the checkout and starts them alongside
-Postgres and the gateway. You can run the application with Docker alone.
-For automated approval routing, complete the
-[Flow Runner setup](operations.md#run-the-flow-runner) after first boot.
+Use Git and Docker with Compose v2 or later. Allow about 2 GB of RAM for
+the four core services and keep port 8080 free. The commands use a POSIX
+shell on macOS, Linux or WSL. The local trial runs without a hosted account.
 
 ## Get it running
+
+### Try the prebuilt release
+
+In a fresh terminal, run the following commands in a new directory.
+The checkout, API and console use the same release tag. The gateway listens
+only on this computer. To start with your own company, [disable sample
+data](#the-first-workspace) before the first `docker compose up`.
+
+```bash
+git clone --depth 1 --branch v2026.12.12 https://github.com/AIE-enginehub/Oryh.git oryh-trial
+cd oryh-trial
+export ORYH_CONSOLE_PORT=127.0.0.1:8080
+export ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
+export ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
+export ORYH_API_TAG=v2026.12.12 ORYH_CONSOLE_TAG=v2026.12.12
+docker compose up -d --pull always --no-build --wait
+```
+
+Keep this terminal open. In a new shell, set the same environment variables
+again before running Compose, or save those settings in `oryh-trial/.env`.
+
+### Build from source
+
+For development, use a separate terminal and checkout. Stop the trial first
+if it is already using port 8080.
 
 ```bash
 git clone https://github.com/AIE-enginehub/Oryh.git
 cd Oryh
+export ORYH_CONSOLE_PORT=127.0.0.1:8080
 docker compose up -d --build --wait
 ```
 
-The first build takes a few minutes because the API and console images are
-built from source. Migrations then run on start.
+### Check the services and sign in
 
-When the stack is up:
+Run `docker compose ps`. All four services should report healthy.
 
-```bash
-docker compose ps
-```
-
-Four services should report healthy.
-
-| Service | What it is |
+| Service | Purpose |
 |---|---|
-| `db` | Postgres 16. The whole state of the system lives here. |
-| `api` | The FastAPI application. Runs migrations on start. |
-| `console` | The static browser console. |
-| `gateway` | nginx. The only service that publishes a port. |
+| `db` | PostgreSQL 16 stores the workspace records. |
+| `api` | FastAPI applies migrations on startup and handles requests. |
+| `console` | The browser console displays records and settings. |
+| `gateway` | nginx publishes the local port. |
 
-Open <http://127.0.0.1:8080/>. Retrieve the administrator sign-in and the workspace
-service key from the first startup log:
+Open <http://127.0.0.1:8080/>. The default administrator is `admin@oryh.local`.
+Read the [first-boot log](first-boot.md) privately and change the generated
+password after signing in. The log also contains a service key. Never paste it
+into a chat or support request.
 
 ```bash
 docker compose logs api | grep -A6 "standalone workspace created"
 ```
 
-The generated password and service key are printed once. Store them privately.
-If the workspace already exists, follow [first boot](first-boot.md) for credential
-recovery. Use `docker compose logs --tail=100 api` to diagnose an API startup
-failure, and redact credentials before sharing logs.
-
 ## Explore the demo workspace
 
 First boot loads the fictional Northwind Instruments dataset automatically.
 Use it to inspect records and business rules in the console. To
-perform work interactively, [connect a developer's agent](connect-agent.md).
+perform work interactively, [connect your local agent](connect-agent.md).
 To let a server-side agent advance queued approvals, configure the
 [Flow Runner](operations.md#run-the-flow-runner). The sample data includes an
 approval rule, and the Flow Runner also needs a driver skill and a subscription.
 
-After source edits, run `docker compose up -d --build --wait` again to rebuild
-and restart affected services. Use `docker compose down` to stop the stack
-and keep its database for the next start.
+Use `docker compose stop` to pause the trial and `docker compose start` to
+resume it. For the source checkout, rerun `docker compose up -d --build --wait`
+after an edit. A restart preserves your database. The `-v` flag on
+`docker compose down` deletes the database volume.
 
 ## Configuration
 
@@ -72,16 +84,11 @@ real deployment.
 ### The address it answers on
 
 ```bash
-ORYH_CONSOLE_PORT=8080          # the port the gateway publishes
+ORYH_CONSOLE_PORT=127.0.0.1:8080          # the port the gateway publishes
 ORYH_BASE_URL=https://oryh.example.com
 ```
 
-`ORYH_BASE_URL` is the canonical browser origin. Leave it unset on a box you
-reach over plain HTTP by IP — links and origin checks then follow the address
-each request came in on, which is what you want while evaluating. Set it as
-soon as the deployment is reachable by more than you: it is what gets rendered
-into skill bundles, invitation links and password-reset links, and **SMTP
-delivery refuses to send security links without it**.
+Leave `ORYH_BASE_URL` unset only for a loopback trial on the same computer. For access from other machines, configure TLS at the proxy, keep the upstream private and set `ORYH_BASE_URL` to the canonical HTTPS origin. Verify the origin in a new skill bundle and an invitation. SMTP requires an explicit origin for invitation and password-reset links.
 
 ### The first workspace
 
@@ -90,11 +97,11 @@ The defaults use the demo dataset and the `admin@oryh.local` sign-in.
 For a fresh workspace with your own data, set the following in `.env` before
 starting Compose:
 
-```bash
+```dotenv
 ORYH_STANDALONE_SEED_SAMPLE=false
 ORYH_STANDALONE_COMPANY_NAME=Acme Ltd
 ORYH_STANDALONE_ADMIN_EMAIL=admin@acme.example.com
-ORYH_STANDALONE_ADMIN_PASSWORD=            # leave empty to have one generated
+ORYH_STANDALONE_ADMIN_PASSWORD=
 ```
 
 Leaving the password empty is the better default: a generated password is

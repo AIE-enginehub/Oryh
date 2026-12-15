@@ -38,32 +38,168 @@ from app.core.geo_templates import GEO_TEMPLATES
 from app.db.session import get_db
 from app.models import Employee, Geo, Territory, TerritoryGeo, TerritoryMember
 from app.schemas import (
-    CreateGeoRequest,
-    CreateTerritoryGeoRequest,
-    CreateTerritoryMemberRequest,
-    CreateTerritoryRequest,
-    GeoEnvelope,
-    GeoListEnvelope,
-    GeoRead,
-    SeedGeoTemplateRead,
-    SeedGeoTemplateRequest,
-    TerritoryEnvelope,
-    TerritoryGeoEnvelope,
-    TerritoryGeoListEnvelope,
-    TerritoryGeoRead,
-    TerritoryListEnvelope,
-    TerritoryMatchRead,
-    TerritoryMemberEnvelope,
-    TerritoryMemberListEnvelope,
-    TerritoryMemberRead,
+    APIModel,
+    Envelope,
+    GeoBase,
+    ListEnvelope,
+    partial_model,
+    RequestModel,
+    TerritoryBase,
     TerritoryRead,
-    TerritoryResolutionEnvelope,
-    TerritoryResolutionRead,
-    UpdateGeoRequest,
-    UpdateTerritoryMemberRequest,
-    UpdateTerritoryRequest,
 )
+from datetime import date, datetime
+from pydantic import AliasChoices, BaseModel, Field
+from typing import Any, Literal
 from app.services.audit import record_audit
+
+
+# Request and response models of this router (docs/development/router-local-models.md).
+class CreateGeoRequest(GeoBase):
+    geo_code: str = Field(min_length=1, max_length=64)
+
+
+class UpdateGeoRequest(RequestModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    geo_type: str | None = Field(default=None, max_length=50)
+    parent_geo_id: str | None = None
+    abbreviation: str | None = Field(default=None, max_length=50)
+    status: Literal["active", "archived"] | None = None
+    metadata: dict[str, Any] | None = None
+
+
+class GeoRead(APIModel):
+    id: str
+    geo_code: str
+    name: str
+    geo_type: str
+    parent_geo_id: str | None = None
+    abbreviation: str | None = None
+    status: str
+    metadata_jsonb: dict[str, Any] = Field(
+        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
+        serialization_alias="metadata",
+    )
+    created_at: datetime
+    updated_at: datetime
+
+
+GeoListEnvelope = ListEnvelope[GeoRead]
+
+
+GeoEnvelope = Envelope[GeoRead]
+
+
+class SeedGeoTemplateRequest(RequestModel):
+    """A shipped table of places, loaded once: `cn_provinces` is China's 34
+    province-level divisions under a `CN` country geo, coded GB/T 2260.
+    Rows already present (by code) are left as they are."""
+
+    template: Literal["cn_provinces"]
+
+
+class SeedGeoTemplateRead(BaseModel):
+    template: str
+    created: int
+    existing: int
+
+
+class CreateTerritoryRequest(TerritoryBase):
+    territory_code: str = Field(min_length=1, max_length=64)
+
+
+UpdateTerritoryRequest = partial_model("UpdateTerritoryRequest", TerritoryBase)
+
+
+TerritoryListEnvelope = ListEnvelope[TerritoryRead]
+
+
+TerritoryEnvelope = Envelope[TerritoryRead]
+
+
+class CreateTerritoryGeoRequest(RequestModel):
+    territory_id: str
+    geo_id: str
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class TerritoryGeoRead(APIModel):
+    id: str
+    territory_id: str
+    geo_id: str
+    metadata_jsonb: dict[str, Any] = Field(
+        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
+        serialization_alias="metadata",
+    )
+    created_at: datetime
+    updated_at: datetime
+
+
+TerritoryGeoListEnvelope = ListEnvelope[TerritoryGeoRead]
+
+
+TerritoryGeoEnvelope = Envelope[TerritoryGeoRead]
+
+
+class CreateTerritoryMemberRequest(RequestModel):
+    territory_id: str
+    employee_id: str
+    role: str | None = Field(default=None, max_length=50)
+    valid_from: date | None = None
+    valid_until: date | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class UpdateTerritoryMemberRequest(RequestModel):
+    role: str | None = Field(default=None, max_length=50)
+    valid_from: date | None = None
+    valid_until: date | None = None
+    metadata: dict[str, Any] | None = None
+
+
+class TerritoryMemberRead(APIModel):
+    id: str
+    territory_id: str
+    employee_id: str
+    role: str | None = None
+    valid_from: date | None = None
+    valid_until: date | None = None
+    metadata_jsonb: dict[str, Any] = Field(
+        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
+        serialization_alias="metadata",
+    )
+    created_at: datetime
+    updated_at: datetime
+
+
+TerritoryMemberListEnvelope = ListEnvelope[TerritoryMemberRead]
+
+
+TerritoryMemberEnvelope = Envelope[TerritoryMemberRead]
+
+
+class TerritoryMatchRead(BaseModel):
+    territory: TerritoryRead
+    # the geo in the chain the territory covers — the customer's own geo, or
+    # an ancestor; how far up says how specific the coverage is
+    covered_geo: GeoRead
+    depth: int
+
+
+class TerritoryResolutionRead(BaseModel):
+    """Which territories cover a geo: the geo's chain from itself up to the
+    root, and every territory covering any geo in it, most specific first.
+    `territory` is the answer when exactly one covers the most specific
+    level; otherwise it is null and `ambiguous` says why — the choice is
+    then a person's, by the workspace's own rule."""
+
+    geo_path: list[GeoRead]
+    matches: list[TerritoryMatchRead]
+    territory: TerritoryRead | None = None
+    ambiguous: bool
+
+
+TerritoryResolutionEnvelope = Envelope[TerritoryResolutionRead]
+
 
 router = APIRouter()
 

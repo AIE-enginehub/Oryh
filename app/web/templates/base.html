@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}oryh{% endblock %} · oryh console</title>
+  <title>{% block title %}ORYH{% endblock %} · ORYH console</title>
   <style>
     /* Design tokens. One theme family (cool zinc neutrals), one accent
        (ledger teal - a system of record, not another indigo admin panel).
@@ -192,7 +192,7 @@
   <aside class="side">
     <div class="brand">
       <div class="logo">c</div>
-      <div><b>oryh</b><span class="env">{{ nav_tenant or (zh_web.admin_console if locale == 'zh' else 'Admin console') }}</span></div>
+      <div><b>ORYH</b><span class="env">{{ nav_tenant or (zh_web.admin_console if locale == 'zh' else 'Admin console') }}</span></div>
     </div>
     <nav class="nav">
       <div class="group">{{ zh_web.work if locale == 'zh' else 'Work' }}</div>
@@ -200,7 +200,7 @@
 
       <div class="group">{{ zh_web.devices if locale == 'zh' else 'Devices' }}</div>
       <a href="/web/connect" class="{{ 'active' if path == '/web/connect' }}"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg>{{ zh_web.connect_skill if locale == 'zh' else 'Get the connect skill' }}</a>
-      <a href="/web/device" class="{{ 'active' if path == '/web/device' }}"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 18h6"/></svg>{{ zh_web.authorize_device if locale == 'zh' else 'Authorise a device' }}</a>
+      <a href="/web/device" class="{{ 'active' if path == '/web/device' }}"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 18h6"/></svg>{{ zh_web.authorize_device if locale == 'zh' else 'Authorize a device' }}</a>
     </nav>
     <div class="who">
       <div class="avatar">{{ (nav_name or actor.role)[:1] | upper }}</div>
@@ -224,7 +224,7 @@
 </div>
 {% elif platform_admin %}
 <header class="phead">
-  <span class="brand"><b>oryh</b> <span class="badge">platform</span></span>
+  <span class="brand"><b>ORYH</b> <span class="badge">platform</span></span>
   <nav>
     <a href="/admin/tenants">Companies</a>
     <a href="/admin/pilot-applications">Pilot applications</a>

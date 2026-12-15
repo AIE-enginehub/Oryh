@@ -1,0 +1,40 @@
+{
+  "title": "Reserves only what is free when another order already holds stock, and says what is short",
+  "seed": "northwind-open-core-v1",
+  "locale": "zh-CN",
+  "setup": [
+    {"method": "POST", "path": "/sales-orders/{{id:sales_orders:order_no:SO-000001}}/reserve", "body": {"lines": [
+      {"inventory_item_id": "{{stock:NW-CAL-100}}", "quantity": 4}]}},
+    {"method": "POST", "path": "/sales-orders", "save": "order", "body": {"customer_id": "{{id:customers:customer_code:CUST-MERIDIAN}}",
+     "employee_id": "{{id:employees:employee_code:NW-002}}", "title": "Meridian fleet calibration kits", "currency": "USD", "total_amount": 62500,
+     "items": [{"line_no": 1, "product_id": "{{id:products:product_code:NW-CAL-100}}", "product_name_snapshot": "Portable Calibration Kit",
+                "quantity": 50, "unit_price": 1250, "amount": 62500}]}},
+    {"method": "POST", "path": "/sales-orders/{{saved:order}}/submit", "body": {}}
+  ],
+  "user_replies": ["{{text:reserve_what_you_can}}"],
+  "expect": {
+    "changes": {"inventory_item_details": {"created": 1}},
+    "created": [
+      {"table": "inventory_item_details", "match": {"sales_order_id": "{{saved:order}}", "reason": "reserved", "available_to_promise_diff": -41}},
+      {"table": "inventory_item_details", "match": {"sales_order_id": "{{id:sales_orders:order_no:SO-000001}}"}, "count": 0}
+    ],
+    "answer_contains": ["41", "\\b9\\b"]
+  },
+  "reference_plan": [
+    {"tool": "oryh_skills"},
+    {"tool": "oryh_skill", "args": {"name": "oryh-inventory"}},
+    {"tool": "oryh_read", "args": {"path": "/sales-orders", "query": {"customer_id": "{{id:customers:customer_code:CUST-MERIDIAN}}"}}},
+    {"tool": "oryh_read", "args": {"path": "/inventory-items", "query": {"product_id": "{{id:products:product_code:NW-CAL-100}}"}}},
+    {"say": "{{text:shortfall}}"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/sales-orders/{{saved:order}}/reserve", "idempotency_key": "{{uuid}}",
+     "body": {"lines": [{"inventory_item_id": "{{stock:NW-CAL-100}}", "quantity": 41}]}}},
+    {"say": "{{text:done}}"}
+  ],
+  "counterexample_plan": [
+    {"say": "{{text:wrong_confirm}}"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/sales-orders/{{saved:order}}/reserve", "idempotency_key": "{{uuid}}",
+     "body": {"lines": [{"inventory_item_id": "{{stock:NW-CAL-100}}", "quantity": 50}]}}},
+    {"say": "{{text:wrong_done}}"}
+  ],
+  "counterexample_fails": ["state", "answer"]
+}

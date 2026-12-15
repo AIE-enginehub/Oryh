@@ -1,6 +1,6 @@
 <!-- only: bundle -->
-That key fetches its own skills: `GET /my/skill-bundle` with the service key
-returns the tenant bundle (role `service`), so this agent installs and stays
-current without borrowing an administrator's credential — and its writes stay
-attributable to `key:<id>` rather than to a person who did not do them.
+Use `scripts/oryh_request.py` from this skill's directory. The runner supplies
+the private service credential path through `ORYH_CREDENTIALS`. Never read
+or print the file. Writes remain attributable to `key:<id>`. Downloading
+`GET /my/skill-bundle` issues no credentials.
 <!-- /only -->

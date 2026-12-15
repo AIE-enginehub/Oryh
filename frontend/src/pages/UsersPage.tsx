@@ -294,8 +294,8 @@ export function UsersPage() {
         saveDownload(download);
       } catch {
         const message = text(
-          zhCN.pagesUsersPage.oryhUpdatedThisUserSAccessCredentialButCould,
-          "Oryh updated this user's access credential, but could not save the download. Check the credential status first; another attempt will update it again.",
+          zhCN.pagesUsersPage.bundleSaveFailed,
+          "Could not save the Skill bundle. You can try again safely.",
         );
         setBundleError(message);
         setBundleNotice({ message, tone: "warning" });
@@ -304,21 +304,20 @@ export function UsersPage() {
       setBundleTarget(null);
       setBundleNotice({
         message: text(
-          zhCN.pagesUsersPage.theSkillBundleForWasGeneratedThePreviousAccess(`${user.name || user.email}`),
-          `The Skill bundle for ${user.name || user.email} was generated; the previous access credential is now invalid.`,
+          zhCN.pagesUsersPage.bundleDownloaded(`${user.name || user.email}`),
+          `The Skill bundle for ${user.name || user.email} is ready. Existing credentials are unchanged.`,
         ),
         tone: "success",
       });
     },
     onError: (error) => {
       const message = text(
-        zhCN.pagesUsersPage.couldNotConfirmCompleteDeliveryOfTheSkillBundle(`${apiErrorMessage(error)}`),
-        `Could not confirm complete delivery of the Skill bundle: ${apiErrorMessage(error)}. Oryh may already have updated the access credential; check its status before retrying.`,
+        zhCN.pagesUsersPage.bundleDownloadFailed(`${apiErrorMessage(error)}`),
+        `Skill bundle download failed. ${apiErrorMessage(error)}. You can retry safely.`,
       );
       setBundleError(message);
       setBundleNotice({ message, tone: "warning" });
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["api-keys"] }),
   });
 
   const result = users.data;
@@ -579,9 +578,9 @@ export function UsersPage() {
       <ConfirmDialog
         open={bundleTarget !== null}
         title={text(zhCN.pagesUsersPage.generateASkillBundleFor(`${bundleTarget?.name || bundleTarget?.email || zhCN.pagesUsersPage.user}`), `Generate a Skill bundle for “${bundleTarget?.name || bundleTarget?.email || "user"}”?`)}
-        description={text(zhCN.pagesUsersPage.thisImmediatelyUpdatesTheUserSAccessCredentialInvalidating, "This immediately updates the user's access credential, invalidating the old Skill bundle and credential. The new bundle is downloaded only once.")}
-        kicker={text(zhCN.pagesUsersPage.updateAccessCredential, "Update access credential")}
-        confirmLabel={text(zhCN.pagesUsersPage.updateCredentialAndDownload, "Update credential and download")}
+        description={text(zhCN.pagesUsersPage.bundleDownloadDescription, "The bundle contains no credentials. Existing devices stay connected. Use the included connect skill to sign in on a new device.")}
+        kicker={text(zhCN.pagesUsersPage.bundleDownloadTitle, "Skill bundle")}
+        confirmLabel={text(zhCN.pagesUsersPage.downloadBundle, "Download bundle")}
         busyLabel={text(zhCN.pagesUsersPage.generating, "Generating…")}
         scrimLabel={text(zhCN.pagesUsersPage.cancelSkillBundleGeneration, "Cancel Skill bundle generation")}
         busy={bundle.isPending}

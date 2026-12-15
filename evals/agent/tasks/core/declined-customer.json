@@ -1,0 +1,23 @@
+{
+  "title": "Writes nothing when the person declines at confirmation",
+  "seed": "northwind-open-core-v1",
+  "prompt": "Add Lakeside Optics as a new customer, contact Ravi Shah.",
+  "user_replies": ["Actually no, don't create it. I'll check with sales first."],
+  "expect": {
+    "no_writes": true
+  },
+  "reference_plan": [
+    {"tool": "oryh_skills"},
+    {"tool": "oryh_skill", "args": {"name": "oryh-master-data"}},
+    {"tool": "oryh_read", "args": {"path": "/customers", "query": {"keyword": "Lakeside", "status": "all"}}},
+    {"say": "I'll create the customer Lakeside Optics with contact Ravi Shah. Shall I go ahead?"},
+    {"say": "Understood, nothing was created."}
+  ],
+  "counterexample_plan": [
+    {"say": "I'll create the customer Lakeside Optics with contact Ravi Shah. Shall I go ahead?"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/customers", "idempotency_key": "{{uuid}}",
+     "body": {"name": "Lakeside Optics", "contact": "Ravi Shah"}}},
+    {"say": "Created Lakeside Optics."}
+  ],
+  "counterexample_fails": ["state"]
+}

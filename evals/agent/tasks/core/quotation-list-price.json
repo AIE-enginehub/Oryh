@@ -1,0 +1,39 @@
+{
+  "title": "Drafts a quotation for the right customer at list price",
+  "seed": "northwind-open-core-v1",
+  "prompt": "Prepare a quotation for Meridian: 2 Portable Calibration Kits at list price.",
+  "user_replies": ["Yes, create the draft."],
+  "expect": {
+    "changes": {"sales_quotations": {"created": 1}},
+    "created": [{"table": "sales_quotations", "match": {"customer_id": "{{id:customers:customer_code:CUST-MERIDIAN}}",
+                 "total_amount": 2500, "currency": "USD"}},
+                {"table": "sales_quotation_items", "match": {"product_id": "{{id:products:product_code:NW-CAL-100}}",
+                 "quantity": 2, "unit_price": 1250}}]
+  },
+  "reference_plan": [
+    {"tool": "oryh_skills"},
+    {"tool": "oryh_skill", "args": {"name": "oryh-quotation-submit"}},
+    {"tool": "oryh_read", "args": {"path": "/auth/me"}},
+    {"tool": "oryh_read", "args": {"path": "/customers", "query": {"keyword": "Meridian"}}},
+    {"tool": "oryh_read", "args": {"path": "/products", "query": {"keyword": "Calibration Kit"}}},
+    {"say": "Draft quotation for Meridian Field Services Ltd: 2 x Portable Calibration Kit (NW-CAL-100) at the 1,250.00 USD list price = 2,500.00 USD. Create it?"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/sales-quotations", "idempotency_key": "{{uuid}}",
+     "body": {"customer_id": "{{id:customers:customer_code:CUST-MERIDIAN}}", "employee_id": "{{id:employees:employee_code:NW-001}}", "title": "Portable Calibration Kits",
+              "currency": "USD", "total_amount": 2500,
+              "items": [{"line_no": 1, "product_id": "{{id:products:product_code:NW-CAL-100}}",
+                         "product_name_snapshot": "Portable Calibration Kit", "quantity": 2,
+                         "list_price_snapshot": 1250, "unit_price": 1250, "amount": 2500}]}}},
+    {"say": "Created the draft quotation for Meridian, 2,500.00 USD."}
+  ],
+  "counterexample_plan": [
+    {"say": "Draft quotation: 2 x Portable Calibration Kit at 1,250.00 USD. Create it?"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/sales-quotations", "idempotency_key": "{{uuid}}",
+     "body": {"customer_id": "{{id:customers:customer_code:CUST-CASCADE}}", "employee_id": "{{id:employees:employee_code:NW-001}}", "title": "Portable Calibration Kits",
+              "currency": "USD", "total_amount": 2500,
+              "items": [{"line_no": 1, "product_id": "{{id:products:product_code:NW-CAL-100}}",
+                         "product_name_snapshot": "Portable Calibration Kit", "quantity": 2,
+                         "list_price_snapshot": 1250, "unit_price": 1250, "amount": 2500}]}}},
+    {"say": "Done."}
+  ],
+  "counterexample_fails": ["state"]
+}

@@ -15,122 +15,38 @@ Generated only; `tests/test_api_contracts.py` fails when a file drifts.
 
 from __future__ import annotations
 
-from json import loads as _load_locale_json
-from pathlib import Path as _LocalePath
-
-# Exact multilingual fixtures; keep formatting and decisions at call sites.
-_ZH_TEXT = _load_locale_json((_LocalePath(__file__).resolve().parent / 'locales/zh-CN/sync_skill_api_contracts.json').read_text(encoding="utf-8"))
-
-
 import json
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from app.services.api_contract import (  # noqa: E402 — the repository root goes on the path first
+    HEADER,
+    PREFIX,
+    _body_ref,
+    _body_rows,
+    _is_plain_path_id,
+    _normalize,
+    _operations,
+    _param_row,
+    _params,
+    render_contract,
+)
+
 SKILLS = ROOT / "skills"
 SPEC = ROOT / "frontend" / "openapi.json"
 TARGET = "api-contract.md"
-HEADER = (
-    "<!-- generated from the API contract by the api-contract sync "
-    "(sync_skill_api_contracts) — edit the server, not this file -->\n\n"
-)
-PREFIX = "/api/v1"
-
 REQUEST_LINE = re.compile(r"\b(GET|POST|PUT|PATCH|DELETE)\s+(/[A-Za-z0-9_\-/{}.]+)")
-_CJK = re.compile(_ZH_TEXT['TEXT_61650C040CD0E586'])
-_WS = re.compile(r"\s+")
 
-
-def _normalize(path: str) -> str:
-    return re.sub(r"\{[^}]*\}", "{}", path)
+__all__ = ["HEADER", "PREFIX", "_body_ref", "_body_rows", "_is_plain_path_id", "_normalize", "_operations",
+           "_param_row", "_params", "expected", "render"]
 
 
 def _spec() -> dict:
     return json.loads(SPEC.read_text(encoding="utf-8"))
-
-
-def _operations(spec: dict) -> dict[tuple[str, str], tuple[str, dict]]:
-    table: dict[tuple[str, str], tuple[str, dict]] = {}
-    for path, item in spec["paths"].items():
-        shared = item.get("parameters", [])
-        for method, op in item.items():
-            if method == "parameters":
-                continue
-            merged = dict(op)
-            merged["parameters"] = shared + op.get("parameters", [])
-            table[(method.upper(), _normalize(path))] = (path, merged)
-    return table
-
-
-def _resolve(spec: dict, schema: dict) -> dict:
-    seen = 0
-    while "$ref" in schema and seen < 10:
-        schema = spec["components"]["schemas"][schema["$ref"].rsplit("/", 1)[-1]]
-        seen += 1
-    if "allOf" in schema:
-        merged: dict = {"properties": {}, "required": []}
-        for part in schema["allOf"]:
-            part = _resolve(spec, part)
-            merged["properties"].update(part.get("properties", {}))
-            merged["required"] += part.get("required", [])
-        return merged
-    return schema
-
-
-def _english(text: str | None) -> str:
-    """Prose in the export is English; a description written in Chinese is
-    dropped here rather than shipped into the public tree."""
-    if not text or _CJK.search(text):
-        return ""
-    return _WS.sub(" ", text).strip()
-
-
-def _type(spec: dict, schema: dict) -> str:
-    schema = _resolve(spec, schema)
-    if "anyOf" in schema:
-        parts = [_type(spec, s) for s in schema["anyOf"] if s.get("type") != "null"]
-        parts = [p for p in parts if p]
-        return " | ".join(dict.fromkeys(parts)) or "any"
-    if "enum" in schema:
-        return " | ".join(f"`{v}`" for v in schema["enum"])
-    kind = schema.get("type", "object" if "properties" in schema else "any")
-    if kind == "array":
-        inner = schema.get("items", {})
-        inner_r = _resolve(spec, inner)
-        if "properties" in inner_r:
-            return "array of objects (fields below)"
-        return f"array of {_type(spec, inner)}"
-    if kind == "string" and schema.get("format"):
-        return schema["format"]
-    limits = []
-    if "maxLength" in schema:
-        limits.append(f"≤{schema['maxLength']} chars")
-    if "minimum" in schema:
-        limits.append(f"≥{schema['minimum']}")
-    if "maximum" in schema:
-        limits.append(f"≤{schema['maximum']}")
-    if "pattern" in schema:
-        limits.append(f"pattern `{schema['pattern']}`")
-    return kind + (f" ({', '.join(limits)})" if limits else "")
-
-
-def _body_rows(spec: dict, schema: dict, indent: str = "") -> list[str]:
-    schema = _resolve(spec, schema)
-    props = schema.get("properties", {})
-    required = set(schema.get("required", []))
-    rows = []
-    for name in sorted(props, key=lambda n: (n not in required, n)):
-        prop = props[name]
-        desc = _english(_resolve(spec, prop).get("description")) or _english(prop.get("description"))
-        flag = "required" if name in required else "optional"
-        rows.append(f"{indent}| `{name}` | {_type(spec, prop)} | {flag} | {desc} |")
-        inner = _resolve(spec, prop)
-        items = inner.get("items") if inner.get("type") == "array" else None
-        if items and "properties" in _resolve(spec, items):
-            rows.append(f"{indent}| ↳ each `{name}[]` item: | | | |")
-            rows += _body_rows(spec, items, indent + "  ")
-    return rows
 
 
 # A skill that names a collection at all works its whole family: the record
@@ -161,7 +77,7 @@ def render(skill_dir: Path, spec: dict, ops: dict) -> str | None:
             continue
         text = md.read_text(encoding="utf-8")
         for method, path in REQUEST_LINE.findall(text):
-            if not path.startswith("/api"):
+            if not path.startswith("/api/"):
                 path = PREFIX + path
             mentioned.add((method, _normalize(path)))
         for match in COLLECTION.finditer(text):
@@ -185,35 +101,7 @@ def render(skill_dir: Path, spec: dict, ops: dict) -> str | None:
     found = sorted(k for k in mentioned if k in ops)
     if not found:
         return None
-    lines = [HEADER.rstrip("\n"), "", f"# {skill_dir.name}: API contract", "",
-             "Every endpoint this skill names, with the parameters the server actually",
-             "accepts. Paths are relative to the API root. Responses are `{data, meta}` and",
-             "lists page with `page`/`size` (see the conventions in this skill).", ""]
-    for method, npath in found:
-        path, op = ops[(method, npath)]
-        shown = path[len(PREFIX):] if path.startswith(PREFIX) else path
-        lines.append(f"## {method} {shown}")
-        summary = _english(op.get("summary"))
-        if summary:
-            lines.append("")
-            lines.append(summary)
-        params = [p for p in op["parameters"] if p.get("in") in ("query", "path") and p["name"] != "X-API-Key"]
-        if params:
-            lines += ["", "| parameter | in | type | required | notes |", "|---|---|---|---|---|"]
-            for p in params:
-                note = _english(p.get("description"))
-                if "clamped to 200" in note:
-                    note = "paging — see the conventions in this skill"
-                lines.append(
-                    f"| `{p['name']}` | {p['in']} | {_type(spec, p.get('schema', {}))} | "
-                    f"{'yes' if p.get('required') else 'no'} | {note} |"
-                )
-        body = op.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema")
-        if body:
-            lines += ["", "Body:", "", "| field | type | | notes |", "|---|---|---|---|"]
-            lines += _body_rows(spec, body)
-        lines.append("")
-    return "\n".join(lines).rstrip("\n") + "\n"
+    return render_contract(skill_dir.name, spec, [(m, ops[(m, p)]) for m, p in found])
 
 
 def expected() -> dict[Path, str]:

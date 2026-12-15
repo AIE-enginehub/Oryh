@@ -510,7 +510,7 @@ def _refresh(db: Session, p: dict[str, str]) -> JSONResponse:
     if not token:
         return _oauth_error(400, "invalid_request", "refresh_token is required")
     try:
-        data = auth_api.refresh_api_key(TokenRefreshRequest(refresh_token=token), db)["data"]
+        data = auth_api.refresh_interactive_key(TokenRefreshRequest(refresh_token=token), db)["data"]
     except HTTPException as exc:
         return _oauth_error(400, "invalid_grant", str(exc.detail))
     return _token_response(data["api_key"], data["refresh_token"], data.get("expires_at"))

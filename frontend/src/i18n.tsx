@@ -35,6 +35,11 @@ function initialLanguage(defaultLanguage?: Language): Language {
   return defaultLanguage ?? (navigator.language.toLowerCase().startsWith("zh") ? "zh-CN" : "en");
 }
 
+export function consoleLoadingMessage() {
+  const language = initialLanguage();
+  return { language, label: messages[language].loadingConsole };
+}
+
 export function LanguageProvider({ children, defaultLanguage }: { children: ReactNode; defaultLanguage?: Language }) {
   const [language, setLanguage] = useState<Language>(() => initialLanguage(defaultLanguage));
 

@@ -34,7 +34,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"     # the principal's user-bound key
+  credential_profile: "{{CREDENTIAL_PROFILE}}"     # local profile
 <!-- /only -->
   resource_request:
     resource_type: "meeting_room"
@@ -55,7 +55,7 @@ oryh:
 Minimum required values:
 
 - `api_base_url`
-- `api_key`
+- `credential_profile`
 
 <!-- /only -->
 ## Parameter Semantics

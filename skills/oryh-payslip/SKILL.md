@@ -45,7 +45,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"     # no payroll capability required to read your own
+  credential_profile: "{{CREDENTIAL_PROFILE}}"     # no payroll capability required to read your own
 <!-- /only -->
   employee_id: "{{EMPLOYEE_ID}}"  # who "mine" means
 ```

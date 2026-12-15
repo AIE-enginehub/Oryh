@@ -7,7 +7,7 @@
 -- those migrations land, dumped from a database migrated to head. The "why"
 -- behind any table lives in its migration's docstring, not here.
 --
--- Alembic revision: 20261209_0135
+-- Alembic revision: 20261210_0138
 --
 
 --
@@ -3076,7 +3076,9 @@ CREATE TABLE oryh.stock_transfers (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
-    CONSTRAINT stock_transfers_distinct_facilities_chk CHECK (((from_facility)::text <> (to_facility)::text))
+    outbound_reversed_at timestamp with time zone,
+    CONSTRAINT stock_transfers_distinct_facilities_chk CHECK (((from_facility)::text <> (to_facility)::text)),
+    CONSTRAINT stock_transfers_reversal_chk CHECK (((outbound_reversed_at IS NULL) OR ((outbound_posted_at IS NOT NULL) AND (inbound_posted_at IS NULL))))
 );
 
 
@@ -3087,7 +3089,7 @@ CREATE TABLE oryh.stock_transfers (
 CREATE TABLE oryh.store_daily_reports (
     id uuid NOT NULL,
     tenant_id uuid NOT NULL,
-    store_id uuid,
+    store_id uuid NOT NULL,
     business_date date NOT NULL,
     collected_date date,
     collected_at timestamp with time zone,
@@ -3120,7 +3122,6 @@ CREATE TABLE oryh.store_daily_reports (
     CONSTRAINT store_daily_reports_foot_traffic_chk CHECK (((foot_traffic IS NULL) OR (foot_traffic >= 0))),
     CONSTRAINT store_daily_reports_monthly_target_chk CHECK (((monthly_target_amount IS NULL) OR (monthly_target_amount >= (0)::numeric))),
     CONSTRAINT store_daily_reports_revision_no_chk CHECK ((revision_no >= 1)),
-    CONSTRAINT store_daily_reports_store_or_snapshot_chk CHECK (((store_id IS NOT NULL) OR (store_name_snapshot IS NOT NULL))),
     CONSTRAINT store_daily_reports_temp_order_chk CHECK (((temp_max_c IS NULL) OR (temp_min_c IS NULL) OR (temp_max_c >= temp_min_c))),
     CONSTRAINT store_daily_reports_tx_count_chk CHECK (((transaction_count IS NULL) OR (transaction_count >= 0)))
 );
@@ -3409,13 +3410,11 @@ CREATE TABLE oryh.transfer_request_items (
     product_id uuid NOT NULL,
     sku_id uuid,
     requested_quantity numeric(14,4) NOT NULL,
-    fulfilled_quantity numeric(14,4) DEFAULT 0 NOT NULL,
     notes text,
     custom_fields_jsonb jsonb DEFAULT '{}'::jsonb NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
-    CONSTRAINT transfer_request_items_fulfilled_qty_chk CHECK ((fulfilled_quantity >= (0)::numeric)),
     CONSTRAINT transfer_request_items_requested_qty_chk CHECK ((requested_quantity > (0)::numeric))
 );
 
@@ -6589,6 +6588,13 @@ CREATE INDEX inventory_item_details_tenant_idx ON oryh.inventory_item_details US
 
 
 --
+-- Name: inventory_item_details_transfer_effect_uq; Type: INDEX; Schema: oryh; Owner: -
+--
+
+CREATE UNIQUE INDEX inventory_item_details_transfer_effect_uq ON oryh.inventory_item_details USING btree (tenant_id, entity_id, inventory_item_id, ((quantity_on_hand_diff > (0)::numeric))) WHERE ((entity_type)::text = 'stock_transfer_item'::text);
+
+
+--
 -- Name: inventory_items_facility_id_idx; Type: INDEX; Schema: oryh; Owner: -
 --
 
@@ -8433,14 +8439,14 @@ CREATE INDEX stock_transfers_tenant_status_idx ON oryh.stock_transfers USING btr
 -- Name: store_daily_reports_latest_store_date_uk; Type: INDEX; Schema: oryh; Owner: -
 --
 
-CREATE UNIQUE INDEX store_daily_reports_latest_store_date_uk ON oryh.store_daily_reports USING btree (tenant_id, store_id, business_date) WHERE (is_latest AND (store_id IS NOT NULL));
+CREATE UNIQUE INDEX store_daily_reports_latest_store_date_uk ON oryh.store_daily_reports USING btree (tenant_id, store_id, business_date) WHERE is_latest;
 
 
 --
 -- Name: store_daily_reports_store_date_rev_uk; Type: INDEX; Schema: oryh; Owner: -
 --
 
-CREATE UNIQUE INDEX store_daily_reports_store_date_rev_uk ON oryh.store_daily_reports USING btree (tenant_id, store_id, business_date, revision_no) WHERE (store_id IS NOT NULL);
+CREATE UNIQUE INDEX store_daily_reports_store_date_rev_uk ON oryh.store_daily_reports USING btree (tenant_id, store_id, business_date, revision_no);
 
 
 --

@@ -1,7 +1,7 @@
 // Chinese browser locale fixtures. Preserve the original sample values.
 export const zhCN = {
   e2eProductionEntrySpec: {
-    message: "企业邮箱" as const,
+    message: "邮箱地址" as const,
     message2: "密码" as const,
     name: "进入控制台" as const,
     name2: "返回网站首页" as const,

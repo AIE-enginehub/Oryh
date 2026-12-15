@@ -85,40 +85,235 @@ from app.models import (
     Vendor,
 )
 from app.schemas import (
+    APIModel,
     ApprovalRecordRead,
-    ClaimInvoiceRead,
     AttachmentRead,
-    CreateExpenseClaimRequest,
-    CreateExpenseItemRequest,
-    CreateTimesheetEntryRequest,
-    CreateTimesheetHeaderRequest,
-    DeleteExpenseClaimRequest,
-    DeleteTimesheetHeaderRequest,
-    ExpenseClaimDetailEnvelope,
-    ExpenseClaimDetailRead,
-    ExpenseClaimListEnvelope,
+    delete_request_model,
+    Envelope,
+    ExpenseCategory,
+    ExpenseClaimBase,
     ExpenseClaimRead,
-    ExpenseItemDetailRead,
-    ExpenseItemRead,
-    RestoreExpenseClaimRequest,
-    RestoreTimesheetHeaderRequest,
-    SubmitExpenseClaimRequest,
-    SubmitTimesheetRequest,
-    TimesheetDetailRead,
-    TimesheetEntryRead,
-    TimesheetEntryBase,
-    TimesheetHeaderListEnvelope,
-    TimesheetHeaderRead,
-    UpdateExpenseClaimRequest,
-    UpdateExpenseItemRequest,
-    UpdateTimesheetEntryRequest,
-    UpdateTimesheetHeaderRequest,
-    SaveTimesheetDocumentRequest,
-    SaveExpenseClaimRequest,
     ExpenseItemBase,
+    InvoiceType,
+    ListEnvelope,
+    partial_model,
+    RequestModel,
+    restore_request_model,
+    SaveExpenseItemRow,
+    SaveTimesheetDocumentEntry,
+    submit_request_model,
+    TimesheetHeaderBase,
+    TimesheetHeaderRead,
+    WorkType,
 )
+from pydantic import AliasChoices, BaseModel, Field
+from typing import Any
 from app.services.type_options import require_type_option
 from app.services.state_machines import validate_status_filter
+
+
+# Request and response models of this router (docs/development/router-local-models.md).
+class CreateTimesheetHeaderRequest(TimesheetHeaderBase):
+    employee_id: str
+    period_start: date
+    period_end: date
+    # the whole document in one request: rows ride the same transaction, so a
+    # half-filled draft can no longer be left behind by a crash mid-entries,
+    # and an agent stops spending one turn (~12s) per line
+    entries: list[TimesheetEntryBase] = Field(default_factory=list, max_length=100)
+
+
+UpdateTimesheetHeaderRequest = partial_model("UpdateTimesheetHeaderRequest", TimesheetHeaderBase, exclude=("employee_id", "period_start", "period_end"))
+
+
+DeleteTimesheetHeaderRequest = delete_request_model("DeleteTimesheetHeaderRequest")
+
+
+RestoreTimesheetHeaderRequest = restore_request_model("RestoreTimesheetHeaderRequest")
+
+
+SubmitTimesheetRequest = submit_request_model("SubmitTimesheetRequest")
+
+
+TimesheetHeaderListEnvelope = ListEnvelope[TimesheetHeaderRead]
+
+
+class TimesheetEntryBase(RequestModel):
+    header_id: str | None = None
+    employee_id: str | None = None
+    work_date: date | None = None
+    project_id: str | None = None
+    project_name_snapshot: str | None = Field(default=None, max_length=200)
+    client: str | None = Field(default=None, max_length=200)
+    # a task of the entry's project; `task` stays the free-text name
+    task_id: str | None = None
+    task: str | None = Field(default=None, max_length=200)
+    hours: float | None = Field(default=None, gt=0, le=24)
+    work_type: WorkType = "regular"
+    notes: str | None = Field(default=None, max_length=2000)
+    custom_fields: dict[str, Any] = Field(default_factory=dict)
+
+
+class SaveTimesheetDocumentRequest(RequestModel):
+    expected_revision: str = Field(min_length=64, max_length=64)
+    intent_id: str = Field(min_length=1, max_length=100)
+    period_start: date
+    period_end: date
+    source_report_text: str = Field(default="", max_length=10000)
+    entries: list[SaveTimesheetDocumentEntry] = Field(min_length=1, max_length=100)
+
+
+class CreateTimesheetEntryRequest(TimesheetEntryBase):
+    header_id: str
+    employee_id: str
+    work_date: date
+    hours: float = Field(gt=0, le=24)
+
+
+UpdateTimesheetEntryRequest = partial_model("UpdateTimesheetEntryRequest", TimesheetEntryBase, exclude=("header_id", "employee_id", "work_date"))
+
+
+class TimesheetEntryRead(APIModel):
+    id: str
+    header_id: str
+    employee_id: str
+    work_date: date
+    project_id: str | None = None
+    project_name_snapshot: str | None = None
+    client: str | None = None
+    task_id: str | None = None
+    task: str | None = None
+    hours: float
+    work_type: WorkType
+    notes: str | None = None
+    custom_fields_jsonb: dict[str, Any] = Field(
+        validation_alias=AliasChoices("custom_fields_jsonb", "custom_fields"),
+        serialization_alias="custom_fields",
+    )
+    created_at: datetime
+    updated_at: datetime | None = None
+
+
+class CreateExpenseClaimRequest(ExpenseClaimBase):
+    employee_id: str
+    items: list[ExpenseItemBase] = Field(default_factory=list, max_length=100)
+    title: str = Field(max_length=200)
+
+
+UpdateExpenseClaimRequest = partial_model("UpdateExpenseClaimRequest", ExpenseClaimBase, exclude=("employee_id",))
+
+
+DeleteExpenseClaimRequest = delete_request_model("DeleteExpenseClaimRequest")
+
+
+RestoreExpenseClaimRequest = restore_request_model("RestoreExpenseClaimRequest")
+
+
+SubmitExpenseClaimRequest = submit_request_model("SubmitExpenseClaimRequest")
+
+
+ExpenseClaimListEnvelope = ListEnvelope[ExpenseClaimRead]
+
+
+class CreateExpenseItemRequest(ExpenseItemBase):
+    claim_id: str
+    employee_id: str
+    expense_date: date
+    amount: float = Field(gt=0, le=9_999_999.99)
+
+
+class SaveExpenseClaimRequest(RequestModel):
+    """`POST /expense-claims/{id}/save`: header fields stated are set, `items`
+    is the claim's whole item list restated."""
+
+    expected_revision: str = Field(min_length=64, max_length=64)
+    title: str | None = Field(default=None, max_length=200)
+    claim_date: date | None = None
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    source_report_text: str | None = Field(default=None, max_length=10000)
+    custom_fields: dict[str, Any] | None = None
+    items: list[SaveExpenseItemRow] = Field(max_length=100)
+
+
+UpdateExpenseItemRequest = partial_model("UpdateExpenseItemRequest", ExpenseItemBase, exclude=("claim_id", "employee_id"))
+
+
+class ExpenseItemRead(APIModel):
+    id: str
+    claim_id: str
+    employee_id: str
+    expense_date: date
+    category: ExpenseCategory
+    amount: float
+    tax_amount: float | None = None
+    vendor_id: str | None = None
+    merchant: str | None = None
+    invoice_number: str | None = None
+    invoice_type: InvoiceType | None = None
+    project_id: str | None = None
+    project_name_snapshot: str | None = None
+    client: str | None = None
+    attachment_id: str | None = None
+    extracted_fields_jsonb: dict[str, Any] = Field(
+        validation_alias=AliasChoices("extracted_fields_jsonb", "extracted_fields"),
+        serialization_alias="extracted_fields",
+    )
+    budget_line_id: str | None = None
+    notes: str | None = None
+    custom_fields_jsonb: dict[str, Any] = Field(
+        validation_alias=AliasChoices("custom_fields_jsonb", "custom_fields"),
+        serialization_alias="custom_fields",
+    )
+    created_at: datetime
+    updated_at: datetime | None = None
+
+
+class ExpenseItemDetailRead(ExpenseItemRead):
+    """Expense line enriched for review screens without changing the write model."""
+
+    vendor_name: str | None = None
+
+
+class TimesheetDetailRead(BaseModel):
+    header: TimesheetHeaderRead
+    entries: list[TimesheetEntryRead]
+    approval_records: list[ApprovalRecordRead]
+
+
+class ClaimInvoiceRead(APIModel):
+    """One reimbursement invoice raised from this claim. The claim carries no
+    stored list — a stored list drifts the moment an invoice is voided — so
+    this is read from the invoices themselves each time."""
+
+    id: str
+    invoice_no: str
+    status: str
+    billed_total: float
+    applied_amount: float
+    outstanding_amount: float
+
+
+class ExpenseClaimDetailRead(BaseModel):
+    claim: ExpenseClaimRead
+    items: list[ExpenseItemDetailRead]
+    approval_records: list[ApprovalRecordRead]
+    attachments: list[AttachmentRead]
+    total_amount: float
+    total_tax_amount: float
+    # every reimbursement invoice raised from this claim, oldest first — a
+    # claim is billed in instalments, so there may be several
+    invoices: list[ClaimInvoiceRead]
+    # what the invoices between them bill, and what is left. The claim's own
+    # `applied_amount` stays zero forever now that money reaches it through the
+    # invoices, so these are the numbers to route on — never the status.
+    invoiced_amount: float
+    uninvoiced_amount: float
+    # what `POST …/save` takes as expected_revision
+    revision: str | None = None
+
+
+ExpenseClaimDetailEnvelope = Envelope[ExpenseClaimDetailRead]
+
 
 router = APIRouter()
 

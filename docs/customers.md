@@ -1,9 +1,6 @@
-# Customers: one table for retail and B2B, and why not Party
+# Customers in retail and B2B {#customers-one-table-for-retail-and-b2b-and-why-not-party}
 
-A company's book routinely holds both a retail member and a group account. `customers` is
-one table, and the question this document answers is why — because the two
-obvious alternatives (a second table, or an OFBiz Party layer) were both on the
-table and both refused.
+Use the built-in customer collection for individuals and organizations. Follow one `customer_id` through quotation, order, invoice and settlement. Keep campaign attribution on leads and opportunities. See [customer balances](billing-accounts.md) for credit, prepayments and points.
 
 ## Why one table
 
@@ -53,12 +50,7 @@ unique per person is the obvious candidate, and a tenant-extensible vocabulary
 could never support one), and if a Party layer is ever built this is exactly
 the discriminator it needs, unchanged.
 
-Null is a first-class answer on that axis. Nobody stated a kind is a true
-statement; `company` guessed onto ten thousand imported members is a false one
-repeated by every later report, and a sole proprietor sits genuinely on the line. The
-0048 migration backfills `company` only where `tax_id is not null` — a
-A unified social credit code on the record means the tenant already files that customer as an
-organization, which is what the number IS rather than an inference from it.
+Leave `customer_kind` unset when the source does not establish whether the customer is a person or an organization. Preserve uncertainty on import instead of inferring the kind from a name or a phone number.
 
 `customer_type` is the tenant's own segmentation (retail, wholesale, dealer,
 e-commerce, government and public bodies, related parties),
@@ -72,63 +64,19 @@ The moment the server branches on `customer_type`, the tenant can no longer
 extend it safely, which is the same argument that keeps `Invoice.direction` and
 `BillingAccount.unit_type` OUT of the vocabulary and in a CHECK.
 
-## Retail's one real structural difference
+## Retail imports and deduplication {#retails-one-real-structural-difference}
 
-Not the schema — the scale and the natural key. A retail book is orders of
-magnitude longer than a vendor list, and the lookup is by phone, so
-`customers_tenant_phone_idx` exists. It is deliberately **not** unique: a shared
-household number is an ordinary fact, and a duplicate member record costs a
-merge rather than money — the bar every constraint in this codebase has to
-clear.
+Use a stable `customer_code` for bulk imports. Preserve the source member ID where possible and agree on a mapping before importing. The phone index supports lookup. Phone numbers can be shared by several members of a household.
 
-`customer_code` remains required for bulk import, retail included. The skill's
-instruction is to settle the convention with the person once (the old system's
-member number, else `M-<phone>`) and apply it to the whole file, because that
-choice is what makes the next import an update instead of a second copy.
+When sources disagree, keep each source and external ID in `/customer-identities`. With `master_data.manage`, review the evidence, confidence and validity dates before linking them via `/customer-identity-links`. Use `GET /customer-identities/{identity_id}/resolved` to check the active links. Revoke an incorrect link through `POST /customer-identity-links/{link_id}/revoke` and check the result. The underlying identities remain available.
 
-## Why not Party (and when to revisit)
+## Related parties and customer identity {#why-not-party-and-when-to-revisit}
 
-OFBiz's `Party` collapses customer/vendor/employee into one identity with roles,
-which would replace `customer_id` / `vendor_id` / `payee_employee_id` with a
-single `party_id`. It was considered and deferred:
+Sales documents reference a customer, purchase documents a vendor, and personnel documents an employee. Keep those IDs distinct even if an organization both buys and sells. A shared phone number is insufficient evidence to merge records.
 
-- OFBiz's own `Payment` does not carry one `partyId` — it carries `partyIdFrom`,
-  `partyIdTo` and `roleTypeIdTo`. "One pointer" is really a pointer plus a role
-  plus a role vocabulary; here, the role is encoded in the column NAME, free.
-- The counterparty set is stable at three (seller, buyer, our own people). Tax
-  authorities, banks, landlords and contractors are all counterparties —
-  vendors — which is how OFBiz files
-  them too (a tax authority is a PartyGroup with a `TAX_AUTHORITY` role).
-- Database guarantees would weaken. `invoices_direction_counterparty_ck` today
-  proves in the DB that `direction='sales'` implies a customer and no vendor.
-  Against a `party_id` that becomes a cross-table join — an application check at
-  best.
-- The API's consumer is an agent reading skill docs. `customer_id` is
-  self-describing; `party_id` adds a dereference ("who is this, in what role?")
-  to every read and write.
+## Related records {#what-hangs-off-the-customer-today}
 
-Revisit when any of these is actually true — not before:
-
-1. A fourth or fifth counterparty type appears that genuinely needs its own
-   master-data lifecycle, and is not a vendor wearing a hat. (Shareholders —
-   dividends and shareholder loans — are the plausible one.)
-2. Something needs "any party" as data: a unified contact-method or bank-account
-   table (OFBiz's `ContactMech`), or cross-role netting that must be stored
-   rather than computed by an agent.
-3. A CRM-shaped module arrives where the person-to-organization relationship is
-   itself the content.
-
-And when that day comes, grow it from the edge: add `parties`, hang a
-`party_id` off `customers` / `vendors` / `employees`, and let new features join
-through it — leaving every document FK and every agent-visible field alone. The
-uuid-primary-key convention is not an obstacle either way (OFBiz's shared-PK
-one-to-one maps onto it directly); the migration surface is, which is precisely
-why it should be paid for by a feature that needs it.
-
-## What hangs off the customer today
-
-Three things grew beside the table since this was written, none of them a
-reason to revisit Party:
+Use these related records when preparing a quotation or converting a lead.
 
 - **The rolodex** — `customer_contacts`: the people at a B2B customer, one row
   each, one primary per customer (setting a new one demotes the old in the

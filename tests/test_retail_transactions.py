@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from conftest import invite_member, make_client, provision_tenant
+from conftest import audit_checks, invite_member, make_client, provision_tenant, run_checks
 
 
 @pytest.fixture()
@@ -398,3 +398,73 @@ def test_attributions_are_read_with_their_order_and_a_replace_is_audited(retail)
     entry = next(row for row in trail if row["action"] == "sales_order_item.attributions_replaced")
     assert [float(a["share_ratio"]) for a in entry["detail"]["attributions"]] == [0.5, 0.5]
 
+
+
+def test_a_return_line_reverses_a_line_of_the_order_it_returns(retail) -> None:
+    """Review 2026-12-09, finding 8: the header rule (a return reverses an
+    ORDER) was not applied to lines. A return on order A accepted a line
+    naming an item of order B, and an ordinary order accepted the link too."""
+    client, admin, product = retail["client"], retail["admin"], retail["product"]
+
+    def order(title: str) -> dict:
+        made = client.post("/api/v1/sales-orders", headers=admin, json={
+            "title": title, "items": [{"product_id": product, "quantity": 2, "unit_price": 10}]})
+        assert made.status_code == 201, made.text
+        return made.json()["data"]
+
+    a, b = order("Order A"), order("Order B")
+    a_line, b_line = a["items"][0]["id"], b["items"][0]["id"]
+
+    def return_line(original_item: str, **header) -> dict:
+        return {"title": "Return", "order_kind": "return", **header,
+                "items": [{"product_id": product, "quantity": -1, "unit_price": 10,
+                           "original_order_item_id": original_item}]}
+
+    wrong = client.post("/api/v1/sales-orders", headers=admin,
+                        json=return_line(b_line, original_order_id=a["id"]))
+    assert wrong.status_code == 422 and "not of" in wrong.text, wrong.text
+    headless = client.post("/api/v1/sales-orders", headers=admin, json=return_line(a_line))
+    assert headless.status_code == 422 and "names no original order" in headless.text, headless.text
+    on_order = client.post("/api/v1/sales-orders", headers=admin, json={
+        "title": "Not a return", "items": [{"product_id": product, "quantity": 1, "unit_price": 10,
+                                            "original_order_item_id": a_line}]})
+    assert on_order.status_code == 422 and "belongs on a return" in on_order.text, on_order.text
+
+    ret = client.post("/api/v1/sales-orders", headers=admin,
+                      json=return_line(a_line, original_order_id=a["id"]))
+    assert ret.status_code == 201, ret.text
+    ret_id, ret_line = ret.json()["data"]["id"], ret.json()["data"]["items"][0]["id"]
+
+    # the standalone line writes hold the same rule
+    added = client.post("/api/v1/sales-order-items", headers=admin, json={
+        "order_id": ret_id, "product_id": product, "quantity": -1, "unit_price": 10,
+        "original_order_item_id": b_line})
+    assert added.status_code == 422, added.text
+    moved = client.patch(f"/api/v1/sales-order-items/{ret_line}", headers=admin,
+                         json={"original_order_item_id": b_line})
+    assert moved.status_code == 422, moved.text
+    plain = client.patch(f"/api/v1/sales-order-items/{a_line}", headers=admin,
+                         json={"original_order_item_id": b_line})
+    assert plain.status_code == 422 and "belongs on a return" in plain.text, plain.text
+
+    # the header cannot move to another order while its lines name A's lines
+    repointed = client.patch(f"/api/v1/sales-orders/{ret_id}", headers=admin,
+                             json={"original_order_id": b["id"]})
+    assert repointed.status_code == 422 and "clear their original_order_item_id" in repointed.text
+    assert client.patch(f"/api/v1/sales-order-items/{ret_line}", headers=admin,
+                        json={"original_order_item_id": None}).status_code == 200
+    assert client.patch(f"/api/v1/sales-orders/{ret_id}", headers=admin,
+                        json={"original_order_id": b["id"]}).status_code == 200
+
+    # rows written before the rule are the audit's to report, not the API's to rewrite
+    from sqlalchemy import text
+
+    checks = audit_checks("return lines")
+    assert run_checks(client.session_factory, checks) == {
+        "return lines name a line of the order their return reverses": 0}
+    with client.session_factory() as db:
+        db.execute(text("update sales_order_items set original_order_item_id = :b where id = :a"),
+                   {"a": a_line.replace("-", ""), "b": b_line.replace("-", "")})
+        db.commit()
+    assert run_checks(client.session_factory, checks) == {
+        "return lines name a line of the order their return reverses": 1}

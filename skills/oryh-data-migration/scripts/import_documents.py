@@ -16,8 +16,7 @@ Usage (from this skill's directory):
         --on-missing-reference snapshot
 
 rows.json is a JSON array of document rows exactly as references/api.md
-gives. Connection: --base-url/--api-key flags, then ORYH_BASE_URL/
-ORYH_API_KEY environment variables, then the bundle's values.
+gives. Connection: the installed profile or --credentials <private-file>.
 
 Prints progress per chunk to stderr and one JSON report on stdout:
 
@@ -44,13 +43,13 @@ import re
 import sys
 import time
 from contextlib import ExitStack
-import urllib.error
-import urllib.request
+from pathlib import Path
 
-# Rendered per person at bundle download; the repo copy keeps the literal
-# placeholder, which _configured() treats as "not set".
-DEFAULT_BASE_URL = "{{ORYH_BASE_URL}}"
-DEFAULT_API_KEY = "{{ORYH_API_KEY}}"
+if not (Path(__file__).parent / "oryh_credentials.py").exists():
+    # The source checkout keeps the shared runtime one level above this skill.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "_common" / "scripts"))
+import oryh_credentials as credentials  # noqa: E402
+
 
 SERVER_MAX_ROWS = 500
 KINDS = {
@@ -61,34 +60,8 @@ KINDS = {
 }
 
 
-def _configured(flag: str | None, env: str, rendered: str) -> str:
-    if flag:
-        return flag
-    if os.environ.get(env):
-        return os.environ[env]
-    return "" if rendered.startswith("{{") else rendered
-
-
-def _site_origin(base_url: str) -> str:
-    """The site origin, whichever address was handed in. Bundles now surface
-    `api_base_url` (…/api/v1) more prominently than the bare site URL, so a
-    caller passing that to --base-url is the likely mistake, not an exotic one —
-    and it would build …/api/v1/api/v1/… , a 404 blamed on the server. Trimming
-    a trailing API prefix costs nothing and cannot misfire: no site origin ends
-    in /api/v1."""
-    trimmed = base_url.rstrip("/")
-    return trimmed[: -len("/api/v1")] if trimmed.endswith("/api/v1") else trimmed
-
-
-def _post_chunk(base_url: str, api_key: str, path: str, payload: dict) -> dict:
-    request = urllib.request.Request(
-        f"{_site_origin(base_url)}/api/v1/{path}/bulk",
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json", "X-API-Key": api_key},
-        method="POST",
-    )
-    with urllib.request.urlopen(request, timeout=600) as response:
-        return json.loads(response.read().decode("utf-8"))["data"]
+def _post_chunk(client, path, payload):
+    return client.post(f"/{path}/bulk", payload, timeout=600)[1]
 
 
 def _cause(error: str) -> str:
@@ -130,15 +103,10 @@ def run(files: ExitStack) -> int:
         help="error: report documents whose codes match nothing; snapshot: import them as text",
     )
     parser.add_argument("--chunk-size", type=int, default=SERVER_MAX_ROWS)
-    parser.add_argument("--base-url", help="server base URL; the API root is accepted too (default: env ORYH_BASE_URL, then bundle)")
-    parser.add_argument("--api-key", help="user-bound API key (default: env ORYH_API_KEY, then bundle)")
+    credentials.arguments(parser)
     args = parser.parse_args()
 
-    base_url = _configured(args.base_url, "ORYH_BASE_URL", DEFAULT_BASE_URL)
-    api_key = _configured(args.api_key, "ORYH_API_KEY", DEFAULT_API_KEY)
-    if not base_url or not api_key:
-        print("no base URL / API key: pass --base-url/--api-key or set ORYH_BASE_URL/ORYH_API_KEY", file=sys.stderr)
-        return 1
+    client = credentials.from_args(args)
     if not 1 <= args.chunk_size <= SERVER_MAX_ROWS:
         print(f"--chunk-size must be 1..{SERVER_MAX_ROWS}", file=sys.stderr)
         return 1
@@ -175,24 +143,16 @@ def run(files: ExitStack) -> int:
         chunk = rows[offset : offset + args.chunk_size]
         started = time.monotonic()
         try:
-            data = _post_chunk(base_url, api_key, path, {
+            data = _post_chunk(client, path, {
                 "rows": chunk,
                 "dry_run": not args.apply,
                 "on_error": args.on_error,
                 "on_missing_reference": args.on_missing_reference,
                 **({"on_existing": args.on_existing} if args.on_existing else {}),
             })
-        except urllib.error.HTTPError as error:
-            body = error.read().decode("utf-8", "replace")
-            try:
-                detail = json.loads(body).get("detail", body)
-            except json.JSONDecodeError:
-                detail = body
-            print(f"HTTP {error.code} on rows {offset}..{offset + len(chunk) - 1}: {detail}", file=sys.stderr)
-            stopped_at_row = offset
-            break
-        except (urllib.error.URLError, TimeoutError) as error:
-            print(f"connection failed on rows {offset}..{offset + len(chunk) - 1}: {error}", file=sys.stderr)
+        except (credentials.CredentialError, OSError) as error:
+            detail = str(error) if isinstance(error, credentials.CredentialError) else "connection failed"
+            print(f"Stopped on rows {offset}..{offset + len(chunk) - 1}: {detail}", file=sys.stderr)
             stopped_at_row = offset
             break
 
@@ -240,4 +200,4 @@ def run(files: ExitStack) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(credentials.run_cli(main))

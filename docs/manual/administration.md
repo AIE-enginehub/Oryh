@@ -1,113 +1,59 @@
 # Administration
 
-The console administers the workspace. It is not where the work happens — that
-is [daily use](daily-use.md) — but it is where you check what the work did,
-and where the exceptions get handled.
+The console has four areas. A role can hide a screen or limit the records it shows. Check the signed-in workspace and permissions before treating an empty view as evidence that nothing happened.
 
-It is available in Chinese and English; the switch is in the interface.
+<a id="dashboard"></a>
+<a id="activity-records"></a>
 
-## Dashboard
+## Workspace
 
-Workspace status and the latest overview, plus the way into everything below.
-A screen you check, not one you work in.
+- **Dashboard** shows the overview and shortcuts.
+- **To-dos** shows assigned work. A personal queue needs a linked employee. Check that link if a new user has no queue.
+- **Approval log** shows recorded decisions for authorized readers. Search for the document, then compare the actor and decision with the current document state. A decision and a subsequent transition are distinct events.
 
-## People & access
+<a id="master-data"></a>
 
-| Screen | What it is for |
+## Business data
+
+| Screen | What to check |
 |---|---|
-| **Users & invitations** | Sign-in identities. Invite, disable, set roles. |
-| **Roles & permissions** | Named bundles of capabilities. |
-| **Employee profiles** | Personnel records — name, employee number, the person documents refer to. |
+| Business objects | Find a quotation, expense or custom record and open its details. |
+| Financial statements | Compare the period and currency with the posted journal. |
+| Data browser | Inspect collections available to your account. |
+| Customers, Products, Vendors | Match master records before importing or issuing a document. |
+| Projects, Resources | Verify project and resource identities before logging time or booking. |
 
-Users and employees are different records and either can exist without the
-other; [set up the workspace](workspace.md) explains why that matters.
+<a id="people-access"></a>
 
-Role names are lowercase with underscores. A capability is a verb, sometimes
-scoped to an object type. What a person's agent may do is exactly what their
-role grants — decided by the credential presented, never by what the caller
-claims about itself.
+## Team & access
 
-## Master data
+1. Create or locate the personnel record under **Employees**.
+2. Invite the person under **Users**. Check activation, role and the employee link. A user can sign in without a personnel record.
+3. Under **Roles & permissions**, grant only the tasks and read scopes needed. A role change can affect several people. Check one allowed task and one out-of-scope read as the intended user.
 
-Projects, vendors, products and SKUs (with their category tree, pictures and
-bills of materials), sales channels, stores, facilities, resources — each
-with filtering and paging. Customers have their own screen, with their
-contacts and price agreements. These are reference screens; bulk loading
-belongs to `oryh-master-data`.
+See [workspace setup](workspace.md) for invitations and examples of scoped grants.
 
-## Objects & rules
+<a id="objects-rules"></a>
+<a id="skills-distribution-and-credentials"></a>
 
-| Screen | What it is for |
-|---|---|
-| **Object types & business rules** | Field rules, status flow, and the rules agents read — approval flows, data rules, linkages, policies — every version kept, for shipped documents and your own types alike. |
-| **Business objects** | Every record in the workspace, with a detail view. |
+## Settings & automation
 
-Built-in entities require a state-machine definition; your own types need a
-field schema and a lifecycle in your own vocabulary. Both are administrator
-territory, and both are gated: an account without workspace-configuration
-permission is told so rather than shown a broken screen. A custom type may
-not take the name of something shipped (`customer`, `product`, `quote`…);
-the server refuses it and names the real collection.
+**Object types** defines fields and permitted transitions. A custom type needs its own name, schema and lifecycle. Use the built-in collection for a customer or a product. Review versioned rules with `oryh-business-rules`.
 
-## Activity records
+**Skills** shows who receives each skill. A targeted skill with no recipients reaches no personal bundles. Check the audience as well as the role, then sync an installed bundle. The public release ships rule templates. Hosted approval drivers are maintained separately.
 
-| Screen | What it is for |
-|---|---|
-| **To-dos** | The human work queue — the workspace's, and your own. |
-| **Approval log** | The complete, immutable approval history. |
+**Access credentials** lets authorized users issue or disable keys. A disabled or inactive user may also explain failed authentication. Revoke a lost device explicitly. In `v2026.12.12`, issuing a replacement personal bundle as an administrator invalidates that user's previous active keys. A device syncing its own bundle keeps its key. See [device authorization](../device-flow.md) before replacing a bundle.
 
-The approval log is a read-only audit view, and reading it is itself a
-permission. An account without it is told it lacks permission rather than
-shown an empty table.
+**Flow agent** shows subscriptions and runs. If a subscription is **parked**, repeated runs found waiting documents and moved none. The subscription can still look enabled.
 
-"My to-dos" needs an employee profile to be about. An account with no linked
-employee record is told exactly that — it is a real state, not an error.
-
-## Skills, distribution and credentials
-
-| Screen | What it is for |
-|---|---|
-| **Skills** | Which skills exist and who each one reaches. |
-| **Access credentials** | API keys. Issue, label, disable. |
-| **Flow agent** | Whether unattended flow driving moved anything, and whether more is waiting. |
-
-The skills screen exists to answer one question at a glance: **who does this
-skill reach?** A skill aimed at named people with nobody actually named is
-shown as *targeted · nobody* — a real state, and one worth catching, because
-it reaches no one while looking configured. The exception is shown as
-*runner only*: the approval-flow skills ship targeted with nobody named,
-because the hosted flow agent drives them and ignores audience. They stay out
-of every person's bundle by default; name a person on one only to let them
-take a flow over by hand.
-
-Access credentials is where you issue an agent key without needing the
-bootstrap key from first boot, and where you disable one that leaked. A key
-can be unusable for reasons that are not about the key — its user is disabled,
-or was never activated — and the screen distinguishes those cases rather than
-reporting a flat failure.
-
-The flow agent screen has one state worth knowing by name: **parked**. The
-runner stops a subscription after several runs in a row that found documents
-waiting and moved none of them — almost always because the approval
-flow for that family does not say where those documents go. A parked
-subscription stays enabled and does nothing until a person lifts the stop.
-Two things lift it: publishing the next version of that family's approval
-flow (the usual fix, and the park clears by itself), or `PATCH
-/flow-subscriptions/{id}` with `clear_park: true` when the cause was
-elsewhere — an approver without an employee record, say. The setup report
-lists parked subscriptions with their reason under `flow_driving`. An agent
-holding `keys.manage` can read the subscription and clear the park; nothing
-about it needs the platform operator.
+1. Check the run reason, active driver, applicable approval flow and approver's employee record. The setup report lists parked subscriptions under `flow_driving`.
+2. Fix the cause. Publishing the next approval flow for that family clears its park. For a different cause, an authorized operator with `keys.manage` can send `{"clear_park": true}` to `PATCH /api/v1/flow-subscriptions/{id}` after the fix.
+3. Verify one eligible document moved and only one intended task was assigned. See [Flow Runner setup](operations.md#run-the-flow-runner).
 
 ## The API
 
-The console is compiled against the same contract you can read:
-
-- `/redoc` — the API, documented from the schema
-- `/openapi.json` — the contract itself
-
-Anything the console does, an agent can do.
+Open `/redoc` for the deployed contract or `/openapi.json` for the schema. Each request is checked against the identity that makes it.
 
 ## Next
 
-[Operations](operations.md) — keeping it running.
+[Operations](operations.md) covers backups, recovery, upgrades and troubleshooting.

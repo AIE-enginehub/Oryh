@@ -407,6 +407,39 @@ def require_rule_applied(db: Session, tenant_id: str, rule_id: str, document, *,
         )
 
 
+def require_original_order_item(db: Session, tenant_id: str, order, original_item_id: str) -> SalesOrderItem:
+    """A return line names the order line it reverses. The header rule
+    (`require_original_order`) holds for lines too: only a return's line
+    carries the link, and the line it names belongs to the order the return
+    reverses (review 2026-12-09, finding 8). Whether the customer matches or
+    more comes back than was sold is the agent's to judge, not refused here."""
+    orig_item = get_scoped_or_404(db, SalesOrderItem, tenant_id, original_item_id)
+    if orig_item.deleted_at is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="original_order_item_id not found")
+    if order.order_kind != "return":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="original_order_item_id belongs on a return's line (order_kind='return'); this line is on an order",
+        )
+    if order.original_order_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=(
+                "this return names no original order; set original_order_id on the return first, "
+                "then link its lines to that order's lines"
+            ),
+        )
+    if orig_item.order_id != order.original_order_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=(
+                f"original_order_item_id {original_item_id} is a line of order {orig_item.order_id}, "
+                f"not of {order.original_order_id}, the order this return reverses"
+            ),
+        )
+    return orig_item
+
+
 def build_item(db: Session, actor: Actor, model, payload, *, parent=None):
     """One validated line, standalone or inline — the single set of rules for
     both paths; the inline path exists to save turns, not to skip checks.
@@ -447,12 +480,7 @@ def build_item(db: Session, actor: Actor, model, payload, *, parent=None):
         )
     values = {field: getattr(payload, field) for field in family.extra_fields}
     if model is SalesOrderItem and values.get("original_order_item_id"):
-        orig_item = get_scoped_or_404(db, SalesOrderItem, tenant_id, values["original_order_item_id"])
-        if orig_item.deleted_at is not None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="original_order_item_id not found",
-            )
+        require_original_order_item(db, tenant_id, parent, values["original_order_item_id"])
     if family.link_field:
         values[family.link_field] = link_id
     if family.capture_list_price:
@@ -627,9 +655,8 @@ def apply_item_updates(db: Session, actor: Actor, model, item, updates: dict) ->
     preserve_variance = bool(updates.pop("preserve_amount_variance", False))
     pending_attributions = updates.pop("attributions", None) if model is SalesOrderItem else None
     if model is SalesOrderItem and updates.get("original_order_item_id"):
-        orig_item = get_scoped_or_404(db, SalesOrderItem, tenant_id, updates["original_order_item_id"])
-        if orig_item.deleted_at is not None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="original_order_item_id not found")
+        require_original_order_item(
+            db, tenant_id, db.get(family.parent_model, item.order_id), updates["original_order_item_id"])
     # F-28: a stored amount is an override, and an override written for the
     # OLD price is stale the moment the price or quantity changes. Unless this
     # write sets amount itself, drop it so the line reads as price × quantity

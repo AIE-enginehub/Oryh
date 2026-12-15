@@ -1,12 +1,6 @@
 # Daily use
 
-Day to day, nobody opens the console. People talk to their own agent, and the
-agent uses the skills your workspace issued it. This page is what that looks
-like, by role.
-
-The skills below are the ones the current public release ships. `skills/` in
-the repository is the authority on what your copy actually has — the list
-grows between releases.
+Ask your agent to do a job, then use the record ID it returns to verify the result. This guide covers the 39 [skills in v2026.12.12](https://github.com/AIE-enginehub/Oryh/tree/v2026.12.12/skills). Your bundle depends on your role and the workspace audience for each skill. The server checks every operation separately.
 
 ## Everyone
 
@@ -27,17 +21,7 @@ having to ask.
 
 ## Filing your own documents
 
-Before an agent writes anything — files a claim, ships an order, posts
-stock, records a payment — it shows you exactly what it is about to write
-and waits for your yes: the document, the lines, the amounts, the state it
-will end in, with anything it guessed labelled as a guess. One question
-per intent, not one per call; reads never ask. If your workspace wants a
-lighter touch on one routine write, an administrator names it in that
-skill's calibration.
-
-
-Each of these covers one document, for the person filing it: draft it, amend
-it, query it, submit it.
+For interactive writes, expect a preview of the document, amounts, assumptions and intended state. Check the whole proposal before confirming. Read-only queries, explicitly calibrated exceptions and unattended workflows have different confirmation requirements.
 
 | Document | Skill |
 |---|---|
@@ -58,17 +42,9 @@ turns it into fields and reads the result back — and reading it back is the
 important half, because the structure is the agent's interpretation and only
 the person can confirm it is what they meant.
 
-A name that is not in the master data — a project, a vendor, a customer —
-ends the exchange at once: the agent says the record does not exist and asks
-whether the name is wrong or the record is missing. It does not go looking
-for spellings or substitutes; that is what used to make a two-minute filing
-take ten. Whole-document creates (timesheets, expense claims) also accept
-`?validate_only=true`, which runs every server check and writes nothing, so
-"would this land as sent" is one call.
+If a required reference is missing, ask the owner to resolve it. A quotation can also preserve a prospect's supplied name as a snapshot. Never silently substitute a similar customer or product.
 
-"How many products do we have", "how many orders this month" is one call
-too: any list with `page=1&size=1` and the filters that define the set
-answers in `meta.total`. Nothing is downloaded to be counted.
+Whole-document timesheet and expense creates support `?validate_only=true` for a server check without saving. For paginated lists that return `meta.total`, use the same filters with `page=1&size=1` to count visible matches.
 
 ## Approving
 
@@ -77,21 +53,13 @@ answers in `meta.total`. Nothing is downloaded to be counted.
 | Approve, reject or return one document | `oryh-approve` |
 | Tell the participants something moved | `approval-notifier` |
 
-`oryh-approve` is one skill for every document type — a timesheet, an expense
-claim and a purchase request are approved the same way, because approval is
-the same act. What differs is the routing, and routing is a document your
-workspace writes rather than a graph someone draws.
-
-**Routing itself is not shipped.** The hosted service maintains its own
-approval-flow skills; a self-hosted deployment writes its own with
-`oryh-skill-author`, or approves directly. If you want it unattended, the
-optional flow runner drives queues with your own agent runtime and model key —
-see [operations](operations.md).
+`oryh-approve` records the approver's decision. A separate driver reads the approval flow and routes documents. The public release includes templates, while hosted routing skills are maintained separately. For unattended self-hosted routing, supply an authorized driver skill, an enabled subscription and the [Flow Runner](operations.md#run-the-flow-runner) with workspace and model credentials.
 
 ## Sales pipeline
 
 | Ask for | Skill |
 |---|---|
+| Plan a trade fair, register attendees and review its results | `oryh-campaign` |
 | Capture and advance leads, convert one into a customer and an opportunity; record who introduced a deal, who the end client is, and open the project once it is won | `oryh-crm` |
 | Record orders from Tmall, JD or another platform — dedup by the platform number, translate listings through the product map, confirm the unmapped ones once | `oryh-order-submit` |
 | Land a whole platform export as drafts — dedup, translate through the map, propose the likeliest product for the rest, and have the person confirm every proposal in one message before the drafts are created | `oryh-channel-order-import` |
@@ -103,7 +71,17 @@ see [operations](operations.md).
 |---|---|
 | Place and maintain purchase orders, receive against them; hand an OEM factory the material advice from the bill of materials | `oryh-purchase-order` |
 | File a contract's original and its key terms, then ask "what is the payment schedule on this one"; reference the upstream agreement a subcontract serves | `oryh-contracts` |
-| Goods in, goods out, counts, adjustments; reservations, picklists, shipments and their stock posting | `oryh-inventory` |
+| Check stock, count or adjust it, record damage, reserve units and prepare picklists | `oryh-inventory` |
+| Dispatch an order, receive a customer return or send a purchase return. Track the parcel and post its stock movement once | `oryh-shipping` |
+
+Receive purchase orders through `oryh-purchase-order`. Never post an extra shipment for the same receipt.
+
+## Projects and budgets
+
+| Ask for | Skill |
+|---|---|
+| Set milestones, freeze a baseline and review delays and effort | `oryh-project` |
+| Plan monthly amounts, post a reasoned change and compare commitments with actuals | `oryh-budget` |
 
 ## Finance
 
@@ -113,6 +91,8 @@ see [operations](operations.md).
 | Book what a supplier billed, check it against the PO, pay it | `oryh-payables` |
 | Customer deposits and credit lines | `oryh-billing-account` |
 | Where the money sits and moves — bank and platform accounts, statement import, bank charges as register facts, reconciliation of a line to a payment or to a whole payroll batch | `oryh-treasury` |
+| Post or reverse a balanced journal entry and close a period with `period.close` | `oryh-ledger` |
+| Read the income statement and balance sheet with `ledger.read` | `oryh-financial-statements` |
 
 Settlement is a ledger, not a status field — an invoice is not "paid" because
 somebody set it to paid, it is paid because payments were matched against it.
@@ -124,7 +104,7 @@ accounts](../billing-accounts.md).
 
 | Ask for | Skill |
 |---|---|
-| Set or revise someone's pay terms | `oryh-payroll` |
+| Set or revise pay terms and prepare a payslip with the additional invoice grant | `oryh-payroll` |
 | Read pay — your own, or a batch if you hold `payroll.read` | `oryh-payslip` |
 
 Pay is the sharpest example of reads being permissions: `oryh-payslip` shows a
@@ -146,26 +126,13 @@ someone the workspace deliberately named. See [payroll](../payroll.md).
 
 ## Changing how it behaves
 
-Most of what a company calls "our process" is prose here, so changing it is
-usually a sentence to an agent rather than a project:
+| Request | Where to change it | When to check |
+|---|---|---|
+| “Show just titles and due dates.” | Calibrate `oryh-my-work`. | Refresh installed skills with `oryh-skill-sync`, then try a fresh session. Check distribution changes the same way. |
+| “Pay approved claims directly.” | Review the expense `linkage` and `oryh-payables` calibration together. Stop on conflicting instructions. | The next decision reads the published rule for the relevant date and scope. Sync any changed skill separately. |
+| “Add a review step to this custom record.” | Check the object type's lifecycle, allowed transitions and driver. | Test a new record and an existing one against the saved definition. |
 
-> "When you report my todos, list titles and due dates only — do not expand
-> the linked record."
-
-> "Pay approved expense claims directly. We do not raise reimbursement
-> invoices."
-
-> "Call the post-approval invoice state `approved`, not `issued`."
-
-Those land on three different knobs — a skill's calibration, the approval
-flow, the lifecycle machine — and an administrator's agent knows which.
-All three take effect immediately, for everyone, with no fork and no deploy.
-Agents pick the change up on their next session and are told what changed.
-
-**Where prose stops:** calibration cannot widen what a skill may do. The
-server enforces permissions, state transitions, settlement arithmetic and
-attribution regardless of what any instruction says. Natural language decides
-how work is done; it never decides what is allowed.
+A rule draft has no effect. Publishing a rule requires no skill download and creates no background job. The server still checks identity, permissions, transitions and accounting constraints. See [business rules](../business-rules.md).
 
 ## Next
 

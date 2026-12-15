@@ -31,6 +31,8 @@ def provision_member(client: TestClient) -> dict:
 def start_flow(client: TestClient, client_name: str = "WorkBuddy on test") -> dict:
     response = client.post("/api/v1/auth/device/start", json={"client_name": client_name})
     assert response.status_code == 201, response.text
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["Idempotency-Replayable"] == "false"
     return response.json()["data"]
 
 
@@ -107,7 +109,7 @@ def test_device_flow_happy_path(client: TestClient) -> None:
     }
     assert "oryh-device-co-skill-sync" in tenant_skills
     rendered = archive.read("oryh-skills-device-co/oryh-device-co-my-work/SKILL.md").decode()
-    assert key in rendered
+    assert key not in rendered and me["credential_profile"] in rendered
     # the shared copy is the same file for every employer, so it must never
     # carry this company's credential
     shared_connect = archive.read("oryh-connect/SKILL.md").decode()
@@ -162,8 +164,6 @@ def test_device_flow_bad_codes(client: TestClient) -> None:
 
 
 def test_device_key_is_per_device_no_rotation(client: TestClient) -> None:
-    import re
-
     ctx = provision_member(client)
     # device A connects
     grant_a = start_flow(client, client_name="laptop")
@@ -184,14 +184,12 @@ def test_device_key_is_per_device_no_rotation(client: TestClient) -> None:
     labels = {k["label"] for k in keys}
     assert "device:laptop" in labels and "device:desktop" in labels
 
-    # admin issuance still rotates ALL personal keys (both devices die)
+    # An admin download never disrupts a device.
     response = client.post(f"/api/v1/users/{ctx['user_id']}/skill-bundle", headers=ctx["service"])
     assert response.status_code == 200
-    fresh = re.search(r"calw_[A-Za-z0-9_-]+", zipfile.ZipFile(io.BytesIO(response.content)).read(
-        "oryh-skills-device-co/oryh-device-co-my-work/SKILL.md").decode()).group(0)
-    assert client.get("/api/v1/auth/me", headers={"X-API-Key": key_a}).status_code == 401
-    assert client.get("/api/v1/auth/me", headers={"X-API-Key": key_b}).status_code == 401
-    assert client.get("/api/v1/auth/me", headers={"X-API-Key": fresh}).status_code == 200
+    assert "X-Oryh-Refresh-Token" not in response.headers
+    for key in (key_a, key_b):
+        assert client.get("/api/v1/auth/me", headers={"X-API-Key": key}).status_code == 200
 
 
 def test_connect_skill_download_is_public_and_rendered(client: TestClient) -> None:

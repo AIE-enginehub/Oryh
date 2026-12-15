@@ -14,6 +14,7 @@ _ZH_TEXT = _load_locale_json((_LocalePath(__file__).resolve().parent / 'locales/
 
 
 import io
+from json import loads
 import zipfile
 
 import pytest
@@ -48,32 +49,34 @@ def test_tools_are_the_rest_contract_bound_and_dispatched_as_the_same_principal(
         assert init.status_code == 200
         result = init.json()["result"]
         assert result["protocolVersion"] == "2025-06-18" and "tools" in result["capabilities"]
-        assert "judgement lives in the prompts" in result["instructions"]
+        assert "judgement lives in the skills" in result["instructions"]
 
         notified = client.post("/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}, headers=bearer)
         assert notified.status_code == 202, "a notification is acknowledged with nothing to say"
 
         tools = {tool["name"] for tool in _rpc(client, bearer, "tools/list").json()["result"]["tools"]}
-        assert {"oryh_request", "oryh_list", "oryh_get", "builtin_object_types", "upload_attachment"} <= tools
+        assert {"oryh_read", "oryh_write", "oryh_request", "oryh_list", "oryh_get", "builtin_object_types", "upload_attachment"} <= tools
 
         client.post("/api/v1/customers", json={"name": _ZH_TEXT['TEXT_85DED9E803B8D55E']}, headers=admin)
         listed = _rpc(client, bearer, "tools/call", {"name": "oryh_list", "arguments": {"collection": "customers"}}).json()["result"]
         assert not listed.get("isError") and listed["structuredContent"]["data"][0]["name"] == _ZH_TEXT['TEXT_85DED9E803B8D55E'], listed
 
-        forbidden = _rpc(client, bearer, "tools/call", {"name": "oryh_request", "arguments": {
-            "method": "POST", "path": "/customers", "body": {"name": _ZH_TEXT['TEXT_337DBF6CB6F623DF']}}}).json()["result"]
+        forbidden = _rpc(client, bearer, "tools/call", {"name": "oryh_write", "arguments": {
+            "method": "POST", "path": "/customers", "body": {"name": _ZH_TEXT['TEXT_337DBF6CB6F623DF']},
+            "idempotency_key": "mcp-forbidden-1"}}).json()["result"]
         assert forbidden["isError"] and forbidden["structuredContent"]["detail"].startswith("requires") or "master_data.manage" in forbidden["content"][0]["text"], \
             "the REST 403 comes through the tool unchanged — same guards, same principal"
 
-        outside = _rpc(client, bearer, "tools/call", {"name": "oryh_request", "arguments": {"method": "GET", "path": "/not-a-collection"}}).json()["result"]
+        outside = _rpc(client, bearer, "tools/call", {"name": "oryh_read", "arguments": {"path": "/not-a-collection"}}).json()["result"]
         assert outside["isError"] and "not an operation" in outside["content"][0]["text"]
 
         unknown = _rpc(client, bearer, "tools/call", {"name": "make_coffee", "arguments": {}}).json()
         assert unknown["error"]["code"] == -32602
 
         admin_bearer = {"Authorization": f"Bearer {t['plain_text_api_key']}"}
-        created = _rpc(client, admin_bearer, "tools/call", {"name": "oryh_request", "arguments": {
-            "method": "POST", "path": "/customers", "body": {"name": _ZH_TEXT['TEXT_7FEB5082185D6023']}}}).json()["result"]
+        created = _rpc(client, admin_bearer, "tools/call", {"name": "oryh_write", "arguments": {
+            "method": "POST", "path": "/customers", "body": {"name": _ZH_TEXT['TEXT_7FEB5082185D6023']},
+            "idempotency_key": "mcp-created-1"}}).json()["result"]
         assert not created.get("isError") and created["structuredContent"]["data"]["name"] == _ZH_TEXT['TEXT_7FEB5082185D6023']
         audit = client.get("/api/v1/audit-logs", params={"entity_type": "customer"}, headers=admin)
         if audit.status_code == 200:
@@ -82,11 +85,56 @@ def test_tools_are_the_rest_contract_bound_and_dispatched_as_the_same_principal(
 
         # a write cut off mid-call is repeated with the same idempotency_key and lands once
         args = {"method": "POST", "path": "/customers", "body": {"name": _ZH_TEXT['TEXT_9F05995737530266']}, "idempotency_key": "mcp-paper-1"}
-        first = _rpc(client, admin_bearer, "tools/call", {"name": "oryh_request", "arguments": args}).json()["result"]
-        again = _rpc(client, admin_bearer, "tools/call", {"name": "oryh_request", "arguments": args}).json()["result"]
+        first = _rpc(client, admin_bearer, "tools/call", {"name": "oryh_write", "arguments": args}).json()["result"]
+        again = _rpc(client, admin_bearer, "tools/call", {"name": "oryh_write", "arguments": args}).json()["result"]
         assert again["structuredContent"] == first["structuredContent"], "the retry is answered from the first attempt"
         names = [c["name"] for c in client.get("/api/v1/customers", headers=admin).json()["data"]]
         assert names.count(_ZH_TEXT['TEXT_9F05995737530266']) == 1
+
+
+def test_reads_and_writes_are_separate_tools_and_the_old_one_still_answers() -> None:
+    """AIE-enginehub/Oryh#13 (B1): hosts approve by tool, so a read must never
+    travel through a tool marked destructive. oryh_read refuses a write,
+    oryh_write refuses a read and a call with no idempotency_key — each
+    refusal names the tool and argument to use — and oryh_request still
+    answers, with its answer first and a migration hint after it."""
+    with make_client([]) as client:
+        t = provision_tenant(client, company_name="Split Co", email="admin@split-co.example")
+        bearer = {"Authorization": f"Bearer {t['plain_text_api_key']}"}
+
+        def call(name: str, arguments: dict) -> dict:
+            return _rpc(client, bearer, "tools/call", {"name": name, "arguments": arguments}).json()["result"]
+
+        tools = {tool["name"]: tool for tool in _rpc(client, bearer, "tools/list").json()["result"]["tools"]}
+        assert tools["oryh_read"]["annotations"]["readOnlyHint"] is True
+        assert "method" not in tools["oryh_read"]["inputSchema"]["required"]
+        assert tools["oryh_write"]["inputSchema"]["required"] == ["method", "path", "idempotency_key"]
+        assert "GET" not in tools["oryh_write"]["inputSchema"]["properties"]["method"]["enum"]
+        assert tools["oryh_request"]["description"].startswith("DEPRECATED")
+
+        read = call("oryh_read", {"path": "/customers", "query": {"size": 5}})
+        assert not read.get("isError") and read["structuredContent"]["data"] == []
+
+        disguised = call("oryh_read", {"method": "POST", "path": "/customers", "body": {"name": "Sneaky"}})
+        assert disguised["isError"] and "oryh_write" in disguised["content"][0]["text"]
+
+        unkeyed = call("oryh_write", {"method": "POST", "path": "/customers", "body": {"name": "Unkeyed"}})
+        assert unkeyed["isError"] and "idempotency_key" in unkeyed["content"][0]["text"] \
+            and "UUID" in unkeyed["content"][0]["text"], "the refusal says how to repeat the call"
+        as_read = call("oryh_write", {"method": "GET", "path": "/customers", "idempotency_key": "k-1"})
+        assert as_read["isError"] and "oryh_read" in as_read["content"][0]["text"]
+        names = [c["name"] for c in client.get("/api/v1/customers", headers={"X-API-Key": t["plain_text_api_key"]}).json()["data"]]
+        assert "Sneaky" not in names and "Unkeyed" not in names, "a refused call writes nothing"
+
+        written = call("oryh_write", {"method": "POST", "path": "/customers", "body": {"name": "Keyed"},
+                                      "idempotency_key": "split-co-1"})
+        assert not written.get("isError") and written["structuredContent"]["data"]["name"] == "Keyed"
+
+        legacy = call("oryh_request", {"method": "GET", "path": "/customers"})
+        assert not legacy.get("isError")
+        assert legacy["structuredContent"]["data"][0]["name"] == "Keyed", "the old tool still answers"
+        assert '"data"' in legacy["content"][0]["text"], "its answer stays first"
+        assert "deprecated" in legacy["content"][-1]["text"] and "oryh_read" in legacy["content"][-1]["text"]
 
 
 def test_prompts_and_resources_are_the_callers_skills() -> None:
@@ -136,7 +184,8 @@ def test_skills_over_mcp_carry_no_key_script_or_bundle_upkeep() -> None:
         api_md = "oryh://skills/oryh-expense-submit/references/api.md"
         assert api_md in uris
         reference = _rpc(client, bearer, "resources/read", {"uri": api_md}).json()["result"]["contents"][0]["text"]
-        assert "oryh_request" in reference and "X-API-Key" not in reference
+        assert "oryh_read" in reference and "oryh_write" in reference and "X-API-Key" not in reference
+        assert "oryh_request" not in reference, "skills point at the split tools, not the deprecated one"
         assert not any("/scripts/" in uri or "/agents/" in uri for uri in uris), "scripts and runtime config are not reading material"
         script = _rpc(client, bearer, "resources/read", {"uri": "oryh://skills/oryh-expense-submit/scripts/upload_attachment.py"}).json()
         assert script["error"]["code"] == -32602
@@ -146,7 +195,7 @@ def test_skills_over_mcp_carry_no_key_script_or_bundle_upkeep() -> None:
         with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
             skill_md = next(n for n in archive.namelist() if n.endswith("expense-submit/SKILL.md"))
             bundled = archive.read(skill_md).decode()
-        assert "api_key:" in bundled and "scripts/upload_attachment.py" in bundled and "<!-- only:" not in bundled
+        assert "credential_profile:" in bundled and "api_key:" not in bundled and "scripts/upload_attachment.py" in bundled and "<!-- only:" not in bundled
 
 
 def test_publishing_a_skill_with_an_unpaired_delivery_block_is_refused() -> None:
@@ -199,8 +248,8 @@ def test_protocol_negotiation_and_tool_discovery(version):
         listed = _rpc(client, headers, "tools/list")
         assert listed.status_code == 200
         tools = listed.json()["result"]["tools"]
-        assert len(tools) == 8
-        assert "oryh_request" in {tool["name"] for tool in tools}
+        assert len(tools) == 13
+        assert {"oryh_read", "oryh_write", "oryh_request"} <= {tool["name"] for tool in tools}
         assert all(tool["inputSchema"]["type"] == "object" for tool in tools)
 
 
@@ -218,3 +267,83 @@ def test_unknown_initialize_version_falls_back_but_invalid_transport_version_is_
             assert "unsupported MCP-Protocol-Version" in rejected.json()["error"]["message"]
         # Legacy clients without a version header still reach discovery.
         assert _rpc(client, headers, "tools/list").status_code == 200
+
+
+def test_the_rules_every_skill_shares_reach_an_agent_that_never_loads_a_prompt() -> None:
+    """Many clients show the agent only the tools and the instructions string,
+    never the prompts. The shared rules must therefore be in that string, short
+    enough not to be truncated, and no later edit may quietly drop one."""
+    from app.api.mcp import INSTRUCTIONS, TOOLS
+
+    text = INSTRUCTIONS.lower()
+    assert len(INSTRUCTIONS.split()) <= 150, "clients truncate long instructions"
+    rules = {
+        "fetch the skill first, else read-only": ("fetch its skill", "stay read-only"),
+        "confirm before writing, showing the facts": ("confirm before writing", "facts", "explicit yes"),
+        "label values you supplied": ("label", "supplied yourself"),
+        "403 names the missing capability": ("403", "missing capability", "stop"),
+        "404 is not proof of absence": ("404", "does not mean it does not exist", "may not read"),
+        "every write carries an idempotency key": ("every write", "idempotency key"),
+    }
+    for rule, words in rules.items():
+        assert all(word in text for word in words), f"instructions lost the rule: {rule}"
+
+    described = {tool["name"]: tool["description"].lower() for tool in TOOLS}
+    assert all(w in described["oryh_write"] for w in ("confirmed", "facts", "supplied yourself", "idempotency_key")), \
+        "the write tool carries the write rules for a client that shows only tool descriptions"
+    assert all(w in described["oryh_read"] for w in ("403", "missing capability", "404", "may not read"))
+
+
+def test_a_client_that_never_loads_prompts_gets_the_skills_through_tools() -> None:
+    """Many clients show the agent tools and nothing else. oryh_skills and
+    oryh_skill carry the prompts' text by the prompts' reach, so tools alone
+    take an agent from fetching the skill to a keyed write."""
+    with make_client([]) as client:
+        t = provision_tenant(client, company_name="Toolonly Co", email="admin@toolonly-co.example")
+        admin = {"X-API-Key": t["plain_text_api_key"]}
+        nobody = invite_member(client, admin, "nobody", [])
+        member = {"Authorization": f"Bearer {nobody['X-API-Key']}"}
+        owner = {"Authorization": f"Bearer {t['plain_text_api_key']}"}
+
+        def call(headers, name, arguments):
+            return _rpc(client, headers, "tools/call", {"name": name, "arguments": arguments}).json()["result"]
+
+        tools = {tool["name"]: tool for tool in _rpc(client, member, "tools/list").json()["result"]["tools"]}
+        for name in ("oryh_skills", "oryh_skill"):
+            assert tools[name]["annotations"]["readOnlyHint"] is True
+        assert "no skill, no write" in tools["oryh_skill"]["description"]
+
+        listed = loads(call(member, "oryh_skills", {})["content"][0]["text"])["skills"]
+        names = {s["name"] for s in listed}
+        prompts = {p["name"] for p in _rpc(client, member, "prompts/list").json()["result"]["prompts"]}
+        assert names == prompts, "the tool list is the prompt list: same reach"
+        assert "oryh-help" in names and "oryh-treasury" not in names
+        assert all(s["purpose"] and "\n" not in s["purpose"] and len(s["purpose"]) <= 240 for s in listed)
+
+        gated = call(member, "oryh_skill", {"name": "oryh-treasury"})
+        missing = call(member, "oryh_skill", {"name": "oryh-no-such-skill"})
+        assert gated["isError"] and missing["isError"]
+        assert "404" in gated["content"][0]["text"]
+        assert gated["content"][0]["text"].replace("oryh-treasury", "X") == missing["content"][0]["text"].replace("oryh-no-such-skill", "X"), \
+            "a gated skill and a missing one answer alike, as a REST 404 does"
+
+        help_text = call(member, "oryh_skill", {"name": "oryh-help"})["content"][0]["text"]
+        prompt = _rpc(client, member, "prompts/get", {"name": "oryh-help"}).json()["result"]["messages"][0]["content"]["text"]
+        assert help_text.startswith(prompt), "the same text the prompt carries"
+        assert "references/faq.md" in help_text, "the skill names its reference files"
+        faq = call(member, "oryh_skill", {"name": "oryh-help", "reference": "references/faq.md"})
+        assert "make them an admin" in faq["content"][0]["text"]
+        script = call(member, "oryh_skill", {"name": "oryh-expense-submit", "reference": "scripts/upload_attachment.py"})
+        assert script["isError"] and "404" in script["content"][0]["text"]
+
+        r = client.patch("/api/v1/skills/oryh-payables", headers=admin, json={"calibration": "Pay claims directly; this workspace never bills an expense claim."})
+        assert r.status_code == 200, r.text
+        payables = call(owner, "oryh_skill", {"name": "oryh-payables"})["content"][0]["text"]
+        assert "## Workspace calibration" in payables and "never bills an expense claim" in payables
+
+        skill = call(owner, "oryh_skill", {"name": "oryh-master-data"})["content"][0]["text"]
+        assert "confirm" in skill.lower()
+        created = call(owner, "oryh_write", {"method": "POST", "path": "/customers", "body": {"name": "Tool Only Customer"},
+                                             "idempotency_key": "mcp-tool-only-1"})
+        assert not created.get("isError"), created
+        assert client.get("/api/v1/customers", params={"keyword": "Tool Only"}, headers=admin).json()["data"]

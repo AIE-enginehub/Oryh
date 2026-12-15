@@ -3,7 +3,7 @@
 <!-- only: bundle -->
 Use with:
 
-- header: `X-API-Key: <the admin's user-bound key>`
+- Use the installed request helper and its private profile.
 - base path: `api_base_url`, exactly as given — no version prefix to add
 <!-- /only -->
 
@@ -146,7 +146,7 @@ POST /type-options                // custom type vocabulary entry — needs obje
 ## Distribution (after publish)
 
 ```text
-POST /users/{id}/skill-bundle     → admin-issued bundle (rotates ALL that user's keys; needs users.manage + keys.manage)
+POST /users/{id}/skill-bundle     → admin-issued bundle (no credentials included or changed; needs users.manage + keys.manage)
 GET  /my/skills/manifest          → what each agent's own sync compares against
 ```
 

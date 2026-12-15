@@ -218,27 +218,15 @@ def test_a_key_without_the_permission_is_refused(client, workspace):
     """
     headers, employee_id, _ = workspace
     member = invite_member(client, headers, "member", role="member", email="member@notify.example",
-                           display_name=_ZH_TEXT['TEXT_21DFFBD46E2674C1'], password="member-pass1", key=False)
+                           display_name=_ZH_TEXT['TEXT_21DFFBD46E2674C1'], password="member-pass1")
 
     from app.services.emails import outbox as mailbox
 
-    bundle = client.post(f"/api/v1/users/{member.user_id}/skill-bundle", headers=headers)
-    assert bundle.status_code == 200, bundle.text
-
-    import io
-    import re
-    import zipfile
-
-    archive = zipfile.ZipFile(io.BytesIO(bundle.content))
-    rendered = archive.read(
-        next(n for n in archive.namelist() if n.endswith("-my-work/SKILL.md"))
-    ).decode()
-    member_key = re.search(r"calw_[A-Za-z0-9_-]+", rendered).group(0)
     mailbox.clear()
 
     response = client.post(
         "/api/v1/notifications",
-        headers={"X-API-Key": member_key},
+        headers=member,
         json={"employee_id": employee_id, "event": "assigned", "title": "x"},
     )
     assert response.status_code == 403, response.text

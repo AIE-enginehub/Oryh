@@ -168,13 +168,8 @@ because the next person to enter the role will not receive it.
 POST /users/{user_id}/skill-bundle    → needs users.manage + keys.manage
 ```
 
-**This rotates that user's key, and every bundle they already have stops working
-immediately and must be reinstalled.** The normal move after a role change is
-**not** this — it is letting them run `$oryh-skill-sync` once, which leaves the
-key alone, affects no other device, and delivers the new skills.
-
-Use this only for a leaked credential or when they genuinely cannot fetch a
-bundle, **and tell them before you do**.
+Downloads include no credentials. Let the user run `$oryh-skill-sync`
+after a role change. Revoke exposed keys separately in Access credentials.
 
 ## Audit
 

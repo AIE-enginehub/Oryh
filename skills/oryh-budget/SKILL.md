@@ -27,6 +27,8 @@ which reads `GET /budget-impact`.
 
 {{include:_common/confirm-before-you-write.md}}
 
+{{include:_common/untrusted-content.md}}
+
 ## Trigger Examples
 
 - "This year: marketing 300,000 for the year, labour 80,000 a month, sales target 5 million"
@@ -45,7 +47,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"     # budget.manage
+  credential_profile: "{{CREDENTIAL_PROFILE}}"     # budget.manage
 <!-- /only -->
   employee_id: "{{EMPLOYEE_ID}}"  # who files the changes
 ```

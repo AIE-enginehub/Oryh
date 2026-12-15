@@ -72,6 +72,9 @@ def read_skill_dir(skill_dir: Path) -> dict[str, str]:
             if problem:
                 raise ValueError(f"{skill_dir.name}/{path.relative_to(skill_dir)}: {problem}")
             files[str(path.relative_to(skill_dir))] = content
+    credentials = common_dir / "scripts" / "oryh_credentials.py"
+    if any(path.endswith(".py") for path in files) and credentials.is_file():
+        files["scripts/oryh_credentials.py"] = credentials.read_text(encoding="utf-8")
     # Discovery text is runtime matching data. Preserve the original bilingual
     # aliases while the maintained entrypoint and instructions stay English.
     discovery = files.get("locales/zh-CN/discovery.json")

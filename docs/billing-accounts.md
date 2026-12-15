@@ -1,7 +1,8 @@
-# Billing accounts: one shape for money and for points
+# Billing accounts for money and points {#billing-accounts-one-shape-for-money-and-for-points}
 
-A billing account is **one party's standing balance in one unit**. OFBiz has
-the money half of this; the rest is an extension it does not model.
+A billing account belongs to exactly one customer, vendor or employee and carries one unit. Owner, unit type and unit are fixed at creation. A customer with both a currency deposit and reward points has two accounts.
+
+For example, a balance of 300, a credit limit of 200 and exposure of 120 leave 380 available. Check the contributing orders and invoices with `GET /billing-accounts/{id}/detail`. A charge against credit leaves the underlying invoice open until settlement.
 
 ## Why one table
 
@@ -21,7 +22,7 @@ So `unit_type` sits beside the money case:
 | | `unit_type: currency` | `unit_type: points` |
 |---|---|---|
 | `unit` | a currency code (`CNY`) | a tenant vocabulary entry (`point`, a fuel-card allowance…) |
-| typical `credit_limit` | the credit line | 0 — points cannot be overdrawn |
+| typical `credit_limit` | the credit line | 0 for a prepaid points program |
 | settled by payments | yes | **never** |
 | `expires_at` on entries | refused | the point of the field |
 
@@ -115,16 +116,12 @@ a leak. The only invoice charged directly is one that came from no order
 
 ### Two shapes, one mechanism
 
-**Prepaid** — the deposit is already in the account; settlement moves it onto
-the invoice as ONE atomic multi-line apply, the negative line releasing the
-account (ledger reason `charge` — paying a document from the account balance), the positive line
-settling the invoice:
+**Prepaid.** To apply a deposit, submit both lines in one request to `POST /payments/{deposit_payment_id}/apply`. The negative line releases the account amount and the positive line settles the invoice. Replace the example IDs with records for the same owner and currency.
 
 ```json
-POST /payments/{deposit_payment_id}/apply
 {"lines": [
-  {"applied_to_type": "billing_account", "applied_to_id": "…", "amount_applied": -100},
-  {"applied_to_type": "invoice",         "applied_to_id": "…", "amount_applied": 100}
+  {"applied_to_type": "billing_account", "applied_to_id": "account-id", "amount_applied": -100},
+  {"applied_to_type": "invoice", "applied_to_id": "invoice-id", "amount_applied": 100}
 ]}
 ```
 
@@ -195,7 +192,7 @@ the sign of the effect comes from the payment's direction instead.
 2. a `discount` line on that document for ¥5.
 
 The server will not turn points into money. The rate is a business rule that
-belongs in the tenant's workflow definition, and a record layer that quietly
+belongs in the workspace's published rules, and a record layer that quietly
 applied one would be inventing policy — the same position that makes
 settling across currencies without a stated rate a 409 rather than a conversion.
 
@@ -206,8 +203,7 @@ products earn at all. None of them are here.
 
 "Use 500 points for ¥5 off the next order" keeps the two facts and adds what
 held them together only in an agent's head: the act that writes both, and
-the thread from one to the other. Built 2026-10-28 (migration
-`20261028_0105`, `app/api/points.py`).
+the thread from one to the other. See also the [redemption implementation](../app/api/points.py).
 
 | Act | Writes |
 |---|---|
@@ -281,17 +277,13 @@ that the server reports the batches and the agent applies the workspace's rule.
 
 ## Capabilities
 
-| capability | scopable | holder |
-|---|---|---|
-| `billing_account.manage` | no | opening accounts, credit limits, freezing, closing |
-| `billing_account.post` | `:currency` / `:points` | writing movements |
+| Capability | Purpose |
+|---|---|
+| `billing_account.read` | Inspect balances within the caller's visibility. |
+| `billing_account.manage` | Open accounts, set credit limits, freeze or close. |
+| `billing_account.post:currency` or `billing_account.post:points` | Post movements for the authorized unit type. |
 
-The split is not ceremony: granting points is the fraud-prone action in this
-family, and the scope lets membership operations hold `:points` while finance holds
-`:currency` — neither of them able to open an account or change a credit line
-(the hosted flow agent holds `billing_account.post:points`).
-`billing_account.post:*` is in the hosted flow agent's fixed grant set so it can
-run the expiry sweep. Neither capability is in the `member` default.
+The account ledger is append-only. Use `POST /payments/{id}/apply` for deposits, `POST /business-objects/{id}/post-entries` for an eligible account document, and `POST /billing-accounts/{id}/expire` for a reviewed expiry. Verify the corresponding permissions for each operation. An unattended expiry sweep requires an authorized driver.
 
 ## Deliberately out of scope
 

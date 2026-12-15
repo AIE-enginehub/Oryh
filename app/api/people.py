@@ -75,33 +75,233 @@ from app.models import (
     User,
 )
 from app.schemas import (
-    CreateEmployeeLeaveRequest,
-    CreateEmployeeRequest,
-    CreatePayHistoryRequest,
-    DeleteEmployeeLeaveRequest,
-    DisplayNameResolutionEnvelope,
-    DisplayNameResolutionRead,
-    DisplayNameResolveRequest,
-    EmployeeEnvelope,
-    EmployeeLeaveEnvelope,
-    EmployeeLeaveListEnvelope,
+    APIModel,
+    delete_request_model,
+    EmployeeBase,
     EmployeeLeaveRead,
-    EmployeeListEnvelope,
-    EmployeeRead,
-    PayHistoryChangeEnvelope,
-    PayHistoryChangeRead,
-    PayHistoryEnvelope,
-    PayHistoryListEnvelope,
-    PayHistoryRead,
+    EmployeeStatus,
+    Envelope,
+    LeaveStatus,
+    ListEnvelope,
+    PayComponentType,
+    PayPeriodType,
+    PrincipalKind,
+    RequestModel,
     TodoListEnvelope,
     TodoRead,
-    UpdateEmployeeLeaveRequest,
-    UpdateEmployeeRequest,
-    UpdatePayHistoryRequest,
 )
+from datetime import datetime
+from pydantic import AliasChoices, BaseModel, Field, field_validator
+from typing import Any
 from app.services.audit import record_audit
 from app.services.type_options import require_type_option
 from app.services.state_machines import validate_status_filter
+
+
+# Request and response models of this router (docs/development/router-local-models.md).
+class DisplayNameResolveRequest(RequestModel):
+    employee_ids: list[str] = Field(default_factory=list)
+    actor_labels: list[str] = Field(default_factory=list)
+
+    @field_validator("employee_ids", "actor_labels", mode="before")
+    @classmethod
+    def deduplicate_bounded_values(cls, value):
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            return value
+        # Reject an oversized raw collection before doing any de-duplication.
+        # Besides making the API contract unambiguous, this keeps validation
+        # linear even for an adversarial request full of unique values.
+        if len(value) > 200:
+            raise ValueError("at most 200 values are allowed")
+        unique = []
+        seen: set[str] = set()
+        for item in value:
+            # Let Pydantic produce the normal item-level validation error for
+            # non-string JSON values instead of trying to hash them here.
+            if not isinstance(item, str):
+                return value
+            if item not in seen:
+                seen.add(item)
+                unique.append(item)
+        return unique
+
+
+class DisplayNameResolutionRead(BaseModel):
+    employees: dict[str, str]
+    actors: dict[str, str]
+    # Structural identity beside the display string, keyed by the same actor
+    # label. Only principals that are more than a tenant-issued key appear here,
+    # so a console can badge ORYH's hosted agent from the kind rather than from
+    # text a tenant could have typed into a key label.
+    actor_kinds: dict[str, PrincipalKind] = Field(default_factory=dict)
+
+
+DisplayNameResolutionEnvelope = Envelope[DisplayNameResolutionRead]
+
+
+class CreateEmployeeRequest(EmployeeBase):
+    name: str = Field(max_length=200)
+
+
+class UpdateEmployeeRequest(EmployeeBase):
+    pass
+
+
+class EmployeeRead(APIModel):
+    id: str
+    employee_code: str | None = None
+    name: str
+    email: str | None = None
+    timezone: str | None = None
+    hire_date: date | None = None
+    status: EmployeeStatus
+    cost_center_id: str | None = None
+    metadata_jsonb: dict[str, Any] = Field(
+        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
+        serialization_alias="metadata",
+    )
+    created_at: datetime
+    updated_at: datetime | None = None
+
+
+EmployeeListEnvelope = ListEnvelope[EmployeeRead]
+
+
+EmployeeEnvelope = Envelope[EmployeeRead]
+
+
+class CreateEmployeeLeaveRequest(RequestModel):
+    """One absence. Note what is NOT here: any statement about entitlement.
+
+    The server is not told, and does not ask, how many days this person has —
+    that follows from the tenant's leave policy applied to their length of service and their
+    other leave, and it is recomputed every time somebody wants to know. A
+    request that exceeds the allowance is still a legal record of a request;
+    whether it is granted is the approver's call, informed by the same
+    computation.
+    """
+
+    employee_id: str
+    # a `leave_type` type-option value, validated against the tenant's list
+    leave_type: str = Field(max_length=50)
+    from_date: date
+    thru_date: date
+    # Days, halves allowed. The agent computes it from the tenant's rules about
+    # weekends and holidays BEFORE filing; the server records the figure that
+    # was agreed rather than subtracting two dates itself.
+    duration_days: float = Field(gt=0)
+    reason: str | None = Field(default=None, max_length=2000)
+    status: LeaveStatus | None = None
+    source_report_text: str | None = Field(default=None, max_length=10000)
+    custom_fields: dict[str, Any] = Field(default_factory=dict)
+
+
+class UpdateEmployeeLeaveRequest(RequestModel):
+    leave_type: str | None = Field(default=None, max_length=50)
+    from_date: date | None = None
+    thru_date: date | None = None
+    duration_days: float | None = Field(default=None, gt=0)
+    reason: str | None = Field(default=None, max_length=2000)
+    status: LeaveStatus | None = None
+    source_report_text: str | None = Field(default=None, max_length=10000)
+    custom_fields: dict[str, Any] | None = None
+
+
+DeleteEmployeeLeaveRequest = delete_request_model("DeleteEmployeeLeaveRequest")
+
+
+EmployeeLeaveListEnvelope = ListEnvelope[EmployeeLeaveRead]
+
+
+EmployeeLeaveEnvelope = Envelope[EmployeeLeaveRead]
+
+
+class CreatePayHistoryRequest(RequestModel):
+    """Setting or changing one term of someone's pay.
+
+    There is no "change the amount" call. Posting a new record from a date
+    closes whatever was in force for that COMPONENT the day before and opens
+    this one, in a single transaction — as two calls they would eventually
+    drift, and a compensation history with a hole in it cannot explain a
+    payslip.
+
+    State the term in whichever shape fits: an `amount` (12000 a month), a
+    `rate` with the `basis` it applies to (3% of collections), or a `formula` in
+    words. At least one is required, and a rate without a basis is refused —
+    a proportion with nothing to apply it to is not a rule."""
+
+    employee_id: str
+    effective_from: date
+    component: PayComponentType = "base_salary"
+    amount: float | None = Field(default=None, ge=0, le=9_999_999_999.99)
+    rate: float | None = Field(default=None, ge=0, le=1000)
+    basis: str | None = Field(default=None, max_length=200)
+    formula: str | None = Field(default=None, max_length=4000)
+    period_type: PayPeriodType = "month"
+    currency: str = Field(default="CNY", min_length=3, max_length=3)
+    # only for closing a record with no successor (someone leaving)
+    effective_thru: date | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+    # the person's own facts that are not the term itself — social-insurance contribution base lives
+    # here, where it inherits this table's effective dating for free
+    custom_fields: dict[str, Any] = Field(default_factory=dict)
+
+
+class UpdatePayHistoryRequest(RequestModel):
+    """Correcting a mistake, not recording a change — a change is a new record.
+    Refused once a payslip has cited this one."""
+
+    amount: float | None = Field(default=None, ge=0, le=9_999_999_999.99)
+    rate: float | None = Field(default=None, ge=0, le=1000)
+    basis: str | None = Field(default=None, max_length=200)
+    formula: str | None = Field(default=None, max_length=4000)
+    period_type: PayPeriodType | None = None
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    effective_from: date | None = None
+    effective_thru: date | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+    custom_fields: dict[str, Any] | None = None
+
+
+class PayHistoryRead(APIModel):
+    id: str
+    employee_id: str
+    component: str
+    effective_from: date
+    effective_thru: date | None = None
+    amount: float | None = None
+    rate: float | None = None
+    basis: str | None = None
+    formula: str | None = None
+    period_type: str
+    currency: str
+    notes: str | None = None
+    created_by: str | None = None
+    custom_fields_jsonb: dict[str, Any] = Field(
+        validation_alias=AliasChoices("custom_fields_jsonb", "custom_fields"),
+        serialization_alias="custom_fields",
+    )
+    created_at: datetime
+    updated_at: datetime
+
+
+PayHistoryListEnvelope = ListEnvelope[PayHistoryRead]
+
+
+PayHistoryEnvelope = Envelope[PayHistoryRead]
+
+
+class PayHistoryChangeRead(BaseModel):
+    """What a raise actually did: the record it opened, and the one it closed."""
+
+    current: PayHistoryRead
+    superseded: PayHistoryRead | None = None
+
+
+PayHistoryChangeEnvelope = Envelope[PayHistoryChangeRead]
+
 
 router = APIRouter()
 

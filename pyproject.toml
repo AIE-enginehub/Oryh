@@ -53,6 +53,7 @@ extend-exclude = [
   # per-skill copies are `{{include:_common/scripts/...}}` templates, not
   # Python; the real code in skills/_common/scripts is linted
   "skills/[!_]*/scripts/oryh_request.py",
+  "skills/[!_]*/scripts/oryh_connect.py",
   "skills/[!_]*/scripts/upload_attachment.py",
   "skills/[!_]*/scripts/bulk_import.py",
   # the operations tree is the environments' own, and out of this check

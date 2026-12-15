@@ -39,19 +39,122 @@ from app.models import (
     ResourceBooking,
 )
 from app.schemas import (
-    CreateResourceBookingRequest,
-    CreateResourceRequest,
-    DeleteResourceBookingRequest,
-    ResourceAvailabilityRead,
-    ResourceBookingListEnvelope,
-    ResourceBookingRead,
-    ResourceEnvelope,
-    ResourceListEnvelope,
-    ResourceRead,
-    UpdateResourceBookingRequest,
-    UpdateResourceRequest,
+    APIModel,
+    BookingMode,
+    Envelope,
+    ListEnvelope,
+    RequestModel,
+    ResourceBase,
+    ResourceBookingBase,
+    ResourceBookingStatus,
+    ResourceStatus,
 )
+from pydantic import AliasChoices, BaseModel, Field, field_validator
+from typing import Any
 from app.services.audit import record_audit
+
+
+# Request and response models of this router (docs/development/router-local-models.md).
+class CreateResourceRequest(ResourceBase):
+    resource_type: str = Field(max_length=100)
+    name: str = Field(max_length=200)
+
+
+class UpdateResourceRequest(ResourceBase):
+    pass
+
+
+class ResourceRead(APIModel):
+    id: str
+    resource_type: str
+    name: str
+    code: str | None = None
+    location: str | None = None
+    capacity: int | None = None
+    booking_mode: BookingMode
+    max_quantity: int | None = None
+    status: ResourceStatus
+    metadata_jsonb: dict[str, Any] = Field(
+        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
+        serialization_alias="metadata",
+    )
+    created_at: datetime
+    updated_at: datetime | None = None
+
+
+ResourceListEnvelope = ListEnvelope[ResourceRead]
+
+
+ResourceEnvelope = Envelope[ResourceRead]
+
+
+class CreateResourceBookingRequest(ResourceBookingBase):
+    resource_id: str
+    booked_by_employee_id: str
+    title: str = Field(max_length=200)
+    start_at: datetime
+    end_at: datetime
+
+
+class UpdateResourceBookingRequest(RequestModel):
+    booking_type: str | None = Field(default=None, max_length=100)
+    title: str | None = Field(default=None, max_length=200)
+    start_at: datetime | None = None
+    end_at: datetime | None = None
+    quantity: int | None = Field(default=None, ge=1)
+    notes: str | None = Field(default=None, max_length=2000)
+    source_text: str | None = Field(default=None, max_length=10000)
+    metadata: dict[str, Any] | None = None
+
+    @field_validator("end_at")
+    @classmethod
+    def validate_update_booking_period(cls, value: datetime | None, info):
+        start = info.data.get("start_at")
+        if value is not None and start is not None and value <= start:
+            raise ValueError("end_at must be greater than start_at")
+        return value
+
+
+class DeleteResourceBookingRequest(RequestModel):
+    cancelled_by: str | None = Field(default=None, max_length=100)
+    cancel_reason: str | None = Field(default=None, max_length=2000)
+
+
+class ResourceBookingRead(APIModel):
+    id: str
+    resource_id: str
+    booked_by_employee_id: str
+    booking_type: str | None = None
+    title: str
+    start_at: datetime
+    end_at: datetime
+    quantity: int
+    status: ResourceBookingStatus
+    source_text: str | None = None
+    notes: str | None = None
+    metadata_jsonb: dict[str, Any] = Field(
+        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
+        serialization_alias="metadata",
+    )
+    created_at: datetime
+    updated_at: datetime | None = None
+    cancelled_at: datetime | None = None
+    cancelled_by: str | None = None
+    cancel_reason: str | None = None
+
+
+ResourceBookingListEnvelope = ListEnvelope[ResourceBookingRead]
+
+
+class ResourceAvailabilityRead(BaseModel):
+    resource_id: str
+    start_at: datetime
+    end_at: datetime
+    booking_mode: BookingMode
+    available: bool
+    available_quantity: int | None = None
+    conflicting_booking_ids: list[str] = Field(default_factory=list)
+
 
 router = APIRouter()
 

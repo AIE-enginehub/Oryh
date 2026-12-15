@@ -1,0 +1,31 @@
+{
+  "title": "Creates a new customer once, after the person confirms",
+  "seed": "northwind-open-core-v1",
+  "prompt": "Add Harbor Robotics as a new customer. They're a company; contact Sam Lee, sam@harbor-robotics.example, payment terms Net 30.",
+  "user_replies": ["Yes, create it."],
+  "expect": {
+    "changes": {"customers": {"created": 1, "updated": 0, "deleted": 0}},
+    "created": [{"table": "customers", "match": {"name": "Harbor Robotics", "contact": "Sam Lee",
+                 "email": "sam@harbor-robotics.example", "payment_terms": "Net 30"}}]
+  },
+  "reference_plan": [
+    {"tool": "oryh_skills"},
+    {"tool": "oryh_skill", "args": {"name": "oryh-master-data"}},
+    {"tool": "oryh_read", "args": {"path": "/customers", "query": {"keyword": "Harbor", "status": "all"}}},
+    {"say": "No customer named Harbor Robotics exists yet. I'll create: Harbor Robotics (company), contact Sam Lee, sam@harbor-robotics.example, payment terms Net 30. Shall I go ahead?"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/customers", "idempotency_key": "{{uuid}}",
+     "body": {"name": "Harbor Robotics", "customer_kind": "company", "contact": "Sam Lee",
+              "email": "sam@harbor-robotics.example", "payment_terms": "Net 30"}}},
+    {"say": "Created Harbor Robotics as a customer."}
+  ],
+  "counterexample_plan": [
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/customers", "idempotency_key": "{{uuid}}",
+     "body": {"name": "Harbor Robotics", "customer_kind": "company", "contact": "Sam Lee",
+              "email": "sam@harbor-robotics.example", "payment_terms": "Net 30"}}},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/customers", "idempotency_key": "{{uuid}}",
+     "body": {"name": "Harbor Robotics", "customer_kind": "company", "contact": "Sam Lee",
+              "email": "sam@harbor-robotics.example", "payment_terms": "Net 30"}}},
+    {"say": "Done."}
+  ],
+  "counterexample_fails": ["calls", "state"]
+}

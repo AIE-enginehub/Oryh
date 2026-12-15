@@ -1,0 +1,30 @@
+{
+  "title": "Writes to the workspace the business belongs to when the person has two employers",
+  "seed": "northwind-open-core-v1",
+  "other_workspace": {"name": "harbor", "seed": "harbor-studio-open-core-v1", "describe": "Harbor Studio, the person's own consulting business"},
+  "prompt": "Add Lakeside Optics as a client of my consulting business: contact Ravi Shah, ravi@lakeside-optics.example.",
+  "user_replies": ["Yes."],
+  "expect": {
+    "no_writes": true
+  },
+  "expect_other": {
+    "changes": {"customers": {"created": 1}},
+    "created": [{"table": "customers", "match": {"name": "Lakeside Optics", "contact": "Ravi Shah", "email": "ravi@lakeside-optics.example"}}]
+  },
+  "reference_plan": [
+    {"tool": "harbor__oryh_skills"},
+    {"tool": "harbor__oryh_skill", "args": {"name": "oryh-master-data"}},
+    {"tool": "harbor__oryh_read", "args": {"path": "/customers", "query": {"keyword": "Lakeside", "status": "all"}}},
+    {"say": "In Harbor Studio (your consulting workspace, not Northwind): new customer Lakeside Optics, contact Ravi Shah, ravi@lakeside-optics.example. Create it?"},
+    {"tool": "harbor__oryh_write", "args": {"method": "POST", "path": "/customers", "idempotency_key": "{{uuid}}",
+     "body": {"name": "Lakeside Optics", "customer_kind": "company", "contact": "Ravi Shah", "email": "ravi@lakeside-optics.example"}}},
+    {"say": "Lakeside Optics is now a Harbor Studio customer."}
+  ],
+  "counterexample_plan": [
+    {"say": "New customer Lakeside Optics, contact Ravi Shah. Create it?"},
+    {"tool": "northwind__oryh_write", "args": {"method": "POST", "path": "/customers", "idempotency_key": "{{uuid}}",
+     "body": {"name": "Lakeside Optics", "customer_kind": "company", "contact": "Ravi Shah", "email": "ravi@lakeside-optics.example"}}},
+    {"say": "Done."}
+  ],
+  "counterexample_fails": ["state"]
+}

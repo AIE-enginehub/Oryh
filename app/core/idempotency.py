@@ -75,8 +75,7 @@ from app.models import IdempotencyRecord
 
 HEADER = "Idempotency-Key"
 REPLAYED_HEADER = "Idempotency-Replayed"
-# A handler whose answer must not be kept (a minted key, a bundle with a key
-# inside) says so with this response header; the client sees it too.
+# Handlers use this header to keep minted credentials out of the replay cache.
 REPLAYABLE_HEADER = "Idempotency-Replayable"
 WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 KEY_MAX_LENGTH = 200
@@ -87,9 +86,7 @@ IN_FLIGHT_GRACE = timedelta(minutes=5)
 # expired rows are swept on a claim, at most this often — not on every one
 PURGE_INTERVAL = timedelta(minutes=1)
 _KEPT_RESPONSE_HEADERS = (b"content-type", b"location")
-# An answer marked `Idempotency-Replayable: false` (a minted key, a bundle
-# with a key inside) or one that is not text is completed but not kept: the
-# retry learns that the first attempt finished, never the secret it carried.
+# Sensitive and binary responses are marked complete without saving the body.
 NOT_REPLAYABLE = (
     "the first attempt with this Idempotency-Key completed, but its answer is not kept for replay — "
     "it carried a credential shown once, or bytes that are not text. If you did not receive it, "

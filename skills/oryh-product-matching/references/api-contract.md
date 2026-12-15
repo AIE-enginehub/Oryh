@@ -5,287 +5,119 @@
 Every endpoint this skill names, with the parameters the server actually
 accepts. Paths are relative to the API root. Responses are `{data, meta}` and
 lists page with `page`/`size` (see the conventions in this skill).
+A `{name}` in a path is a required string id unless the endpoint lists it.
+`Shared query:` names parameters defined once in the table below;
+`Optional string query:` names optional string parameters with no notes;
+`Body: Name` names a request body defined once under Shared request bodies.
 
-## DELETE /external-product-maps/{map_id}
-
-Delete External Product Map
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `map_id` | path | string | yes |  |
-
-## DELETE /product-skus/{sku_id}
-
-Delete Product Sku
+## Shared query parameters
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `sku_id` | path | string | yes |  |
-
-## DELETE /products/{product_id}
-
-Delete Product
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `product_id` | path | string | yes |  |
-
-## DELETE /sales-channels/{channel_id}
-
-Delete Sales Channel
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `channel_id` | path | string | yes |  |
-
-## DELETE /skills/{skill_ref}
-
-Archive Skill
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `skill_ref` | path | string | yes |  |
-
-## DELETE /skills/{skill_ref}/assignments/{assignment_id}
-
-Remove Skill Assignment
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `skill_ref` | path | string | yes |  |
-| `assignment_id` | path | string | yes |  |
-
-## GET /employees
-
-List Employees
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `keyword` | query | string | no |  |
-| `status` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
 | `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
 | `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
+| `keyword` | query | string | no |  |
+| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
+| `page` | query | integer (≥1) | no |  |
+| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
+| `status` | query | string | no |  |
+
+## DELETE /external-product-maps/{map_id} — Delete External Product Map
+
+## DELETE /product-skus/{sku_id} — Delete Product Sku
+
+## DELETE /products/{product_id} — Delete Product
+
+## DELETE /sales-channels/{channel_id} — Delete Sales Channel
+
+## DELETE /skills/{skill_ref} — Archive Skill
+
+## DELETE /skills/{skill_ref}/assignments/{assignment_id} — Remove Skill Assignment
+
+## GET /employees — List Employees
+Shared query: `keyword`, `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
 | `hire_date_from` | query | date | no | rows whose hire_date is on or after this |
 | `hire_date_thru` | query | date | no | rows whose hire_date is on or before this |
 
-## GET /employees/{employee_id}
+## GET /employees/{employee_id} — Get Employee
 
-Get Employee
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | path | string | yes |  |
-
-## GET /external-product-maps
-
-List External Product Maps
+## GET /external-product-maps — List External Product Maps
+Shared query: `keyword`, `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `source`, `external_product_id`, `external_name`, `external_sku_id`, `product_id`, `sku_id`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `source` | query | string | no |  |
-| `external_product_id` | query | string | no |  |
-| `external_name` | query | string | no |  |
-| `external_sku_id` | query | string | no |  |
-| `product_id` | query | string | no |  |
-| `keyword` | query | string | no |  |
 | `at` | query | date | no | Resolve the map AS OF this date — rows whose [effective_from, effective_to) window covers it, null bounds open. This is THE translation query: pass the ORDER's date, because a listing that swapped products means different things on different days. Without an explicit status filter, `at` returns live rows only — an archived (withdrawn) pairing never described the listing. |
-| `status` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `effective_from_from` | query | date | no | rows whose effective_from is on or after this |
 | `effective_from_thru` | query | date | no | rows whose effective_from is on or before this |
 | `effective_to_from` | query | date | no | rows whose effective_to is on or after this |
 | `effective_to_thru` | query | date | no | rows whose effective_to is on or before this |
-| `sku_id` | query | string | no |  |
 
-## GET /external-product-maps/{map_id}
+## GET /external-product-maps/{map_id} — Get External Product Map
 
-Get External Product Map
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `map_id` | path | string | yes |  |
-
-## GET /product-matches
-
-Match Products By Title
+## GET /product-matches — Match Products By Title
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
 | `title` | query | string (≤300 chars) | yes |  |
 | `limit` | query | integer (≥1, ≤20) | no |  |
 
-## GET /product-skus
+## GET /product-skus — List Product Skus
+Shared query: `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `product_id`, `sku_code`
 
-List Product Skus
+## GET /product-skus/{sku_id} — Get Product Sku
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `product_id` | query | string | no |  |
-| `sku_code` | query | string | no |  |
-| `status` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
+## GET /products — List Products
+Shared query: `keyword`, `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `category_id`, `product_type`, `currency`
 
-## GET /product-skus/{sku_id}
+## GET /products/{product_id} — Get Product
 
-Get Product Sku
+## GET /products/{product_id}/attachments/{attachment_id}/content — Get Product Attachment
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `sku_id` | path | string | yes |  |
+## GET /sales-channels — List Sales Channels
+Shared query: `status`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `channel_kind`
 
-## GET /products
+## GET /sales-channels/{channel_id} — Get Sales Channel
 
-List Products
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `keyword` | query | string | no |  |
-| `category_id` | query | string | no |  |
-| `product_type` | query | string | no |  |
-| `status` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
-| `currency` | query | string | no |  |
-
-## GET /products/{product_id}
-
-Get Product
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `product_id` | path | string | yes |  |
-
-## GET /products/{product_id}/attachments/{attachment_id}/content
-
-Get Product Attachment
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `product_id` | path | string | yes |  |
-| `attachment_id` | path | string | yes |  |
-
-## GET /sales-channels
-
-List Sales Channels
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `channel_kind` | query | string | no |  |
-| `status` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
-
-## GET /sales-channels/{channel_id}
-
-Get Sales Channel
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `channel_id` | path | string | yes |  |
-
-## GET /skills
-
-List Skills
+## GET /skills — List Skills
+Shared query: `keyword`, `page`, `size`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
 | `status` | query | `active` | `archived` | `all` | no |  |
 | `kind` | query | `product` | `custom` | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
 
-## GET /skills/{skill_ref}
+## GET /skills/{skill_ref} — Get Skill
 
-Get Skill
+## GET /skills/{skill_ref}/assignments — List Skill Assignments
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `skill_ref` | path | string | yes |  |
+## GET /skills/{skill_ref}/files/{file_path} — Get Skill File
 
-## GET /skills/{skill_ref}/assignments
-
-List Skill Assignments
+## GET /todos — List Todos
+Shared query: `status`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `employee_id`, `entity_type`, `entity_id`, `include`, `todo_type`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `skill_ref` | path | string | yes |  |
-
-## GET /skills/{skill_ref}/files/{file_path}
-
-Get Skill File
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `skill_ref` | path | string | yes |  |
-| `file_path` | path | string | yes |  |
-
-## GET /todos
-
-List Todos
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | query | string | no |  |
-| `status` | query | string | no |  |
-| `entity_type` | query | string | no |  |
-| `entity_id` | query | string | no |  |
 | `due_before` | query | date-time | no |  |
-| `include` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
 | `completed_at_from` | query | date-time | no | rows whose completed_at is at or after this |
 | `completed_at_thru` | query | date-time | no | rows whose completed_at is at or before this |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `due_at_from` | query | date-time | no | rows whose due_at is at or after this |
 | `due_at_thru` | query | date-time | no | rows whose due_at is at or before this |
-| `todo_type` | query | string | no |  |
 
-## GET /todos/{todo_id}
+## GET /todos/{todo_id} — Get Todo
 
-Get Todo
+## GET /type-options — List Type Options
+Shared query: `status`
+Optional string query: `family`
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `todo_id` | path | string | yes |  |
-
-## GET /type-options
-
-List Type Options
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `family` | query | string | no |  |
-| `status` | query | string | no |  |
-
-## PATCH /external-product-maps/{map_id}
-
-Update External Product Map
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `map_id` | path | string | yes |  |
+## PATCH /external-product-maps/{map_id} — Update External Product Map
 
 Body:
 
@@ -299,13 +131,7 @@ Body:
 | `sku_id` | string | optional |  |
 | `status` | `active` | `archived` | optional |  |
 
-## PATCH /product-skus/{sku_id}
-
-Update Product Sku
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `sku_id` | path | string | yes |  |
+## PATCH /product-skus/{sku_id} — Update Product Sku
 
 Body:
 
@@ -317,13 +143,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `variant_attrs` | object | optional |  |
 
-## PATCH /products/{product_id}
-
-Update Product
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `product_id` | path | string | yes |  |
+## PATCH /products/{product_id} — Update Product
 
 Body:
 
@@ -343,13 +163,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `unit` | string (≤50 chars) | optional |  |
 
-## PATCH /sales-channels/{channel_id}
-
-Update Sales Channel
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `channel_id` | path | string | yes |  |
+## PATCH /sales-channels/{channel_id} — Update Sales Channel
 
 Body:
 
@@ -361,13 +175,7 @@ Body:
 | `remarks` | string (≤2000 chars) | optional |  |
 | `status` | `active` | `archived` | optional |  |
 
-## PATCH /skills/{skill_ref}
-
-Update Skill
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `skill_ref` | path | string | yes |  |
+## PATCH /skills/{skill_ref} — Update Skill
 
 Body:
 
@@ -381,13 +189,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## PATCH /todos/{todo_id}
-
-Update Todo
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `todo_id` | path | string | yes |  |
+## PATCH /todos/{todo_id} — Update Todo
 
 Body:
 
@@ -399,9 +201,7 @@ Body:
 | `status` | `open` | `completed` | `cancelled` | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## POST /external-product-maps
-
-Create External Product Map
+## POST /external-product-maps — Create External Product Map
 
 Body:
 
@@ -419,9 +219,7 @@ Body:
 | `sku_id` | string | optional |  |
 | `status` | `active` | `archived` | optional |  |
 
-## POST /external-product-maps/resolve
-
-Resolve External Products
+## POST /external-product-maps/resolve — Resolve External Products
 
 Body:
 
@@ -438,9 +236,7 @@ Body:
 | `candidate_limit` | integer (≥1.0, ≤10.0) | optional |  |
 | `with_candidates` | boolean | optional |  |
 
-## POST /product-skus
-
-Create Product Sku
+## POST /product-skus — Create Product Sku
 
 Body:
 
@@ -453,9 +249,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `variant_attrs` | object | optional |  |
 
-## POST /products
-
-Create Product
+## POST /products — Create Product
 
 Body:
 
@@ -475,9 +269,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `unit` | string (≤50 chars) | optional |  |
 
-## POST /products/bulk
-
-Bulk Upsert Products
+## POST /products/bulk — Bulk Upsert Products
 
 Body:
 
@@ -520,13 +312,7 @@ Body:
 | `dry_run` | boolean | optional |  |
 | `on_error` | `abort` | `skip` | optional |  |
 
-## POST /products/{product_id}/skus/batch
-
-Batch Create Product Skus
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `product_id` | path | string | yes |  |
+## POST /products/{product_id}/skus/batch — Batch Create Product Skus
 
 Body:
 
@@ -536,9 +322,7 @@ Body:
 | `values` | array of string | required |  |
 | `list_price` | number (≥0.0, ≤9999999.99) | string (pattern `^(?!^[-+.]*$)[+-]?0*\d*\.?\d{0,2}0*$`) | optional |  |
 
-## POST /sales-channels
-
-Create Sales Channel
+## POST /sales-channels — Create Sales Channel
 
 Body:
 
@@ -551,9 +335,7 @@ Body:
 | `remarks` | string (≤2000 chars) | optional |  |
 | `status` | `active` | `archived` | optional |  |
 
-## POST /skills
-
-Create Skill
+## POST /skills — Create Skill
 
 Body:
 
@@ -567,13 +349,7 @@ Body:
 | `required_capability` | string (≤100 chars) | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## POST /skills/{skill_ref}/assignments
-
-Add Skill Assignment
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `skill_ref` | path | string | yes |  |
+## POST /skills/{skill_ref}/assignments — Add Skill Assignment
 
 Body:
 

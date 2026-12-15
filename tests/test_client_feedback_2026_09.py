@@ -101,11 +101,12 @@ def test_mcp_tools_say_whether_they_read_or_write() -> None:
     with _office() as (client, admin, employee):
         bearer = {"Authorization": f"Bearer {admin['X-API-Key']}"}
         tools = {t["name"]: t for t in _rpc(client, bearer, "tools/list").json()["result"]["tools"]}
-        for name in ("oryh_list", "oryh_get", "oryh_detail", "builtin_object_types", "object_directory", "setup_report"):
+        for name in ("oryh_read", "oryh_skills", "oryh_skill", "oryh_contract", "oryh_list", "oryh_get", "oryh_detail", "builtin_object_types", "object_directory", "setup_report"):
             assert tools[name]["annotations"]["readOnlyHint"] is True, name
             assert tools[name]["annotations"]["destructiveHint"] is False, name
-        assert tools["oryh_request"]["annotations"] == {
-            "readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False}
+        for name in ("oryh_write", "oryh_request"):
+            assert tools[name]["annotations"] == {
+                "readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False}, name
         assert tools["upload_attachment"]["annotations"]["readOnlyHint"] is False
         assert tools["upload_attachment"]["annotations"]["idempotentHint"] is True, "deduplicated by content"
 

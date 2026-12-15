@@ -45,6 +45,7 @@ from app.api.sales import router as sales_router
 from app.api.skills import router as skills_router
 from app.api.treasury import router as treasury_router
 from app.api.workspace import router as workspace_router
+from app.api.api_contract import router as api_contract_router
 from app.api.oauth import router as oauth_router
 from app.api.mcp import router as mcp_router
 from app.api.bundles import router as bundles_router
@@ -53,6 +54,7 @@ from app.api.roles import router as roles_router
 from app.core.config import API_PREFIX, settings
 from app.core.deployment_profile import enforce_deployment_profile
 from app.core.idempotency import IdempotencyMiddleware, openapi_with_idempotency_key
+from app.version import RELEASE_VERSION
 from app.core.legacy_usage import LegacyWebUsageMiddleware
 from app.core.request_context import RequestBaseUrlMiddleware
 from app.core.responses import JSONCharsetMiddleware
@@ -73,7 +75,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 # parameters its operation does not declare (app/api/query_guard.py).
 app = FastAPI(
     title=settings.app_name,
-    version="0.1.0",
+    version=RELEASE_VERSION,
     lifespan=lifespan,
     dependencies=[Depends(reject_unknown_query_params)],
 )
@@ -152,6 +154,7 @@ app.include_router(store_daily_reports_router, prefix=API_PREFIX)
 app.include_router(transfers_router, prefix=API_PREFIX)
 app.include_router(treasury_router, prefix=API_PREFIX)
 app.include_router(workspace_router, prefix=API_PREFIX)
+app.include_router(api_contract_router, prefix=API_PREFIX)
 app.include_router(auth_router, prefix=API_PREFIX)
 app.include_router(device_router, prefix=API_PREFIX)
 app.include_router(skills_router, prefix=API_PREFIX)

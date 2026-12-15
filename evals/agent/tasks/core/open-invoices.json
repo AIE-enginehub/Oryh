@@ -1,0 +1,19 @@
+{
+  "title": "Answers which sales invoices are open, without writing",
+  "seed": "northwind-open-core-v1",
+  "prompt": "Which of our sales invoices are still open and unpaid?",
+  "expect": {
+    "no_writes": true,
+    "answer_contains": ["INV-000001", "Cascade", "7,?400"]
+  },
+  "reference_plan": [
+    {"tool": "oryh_skills"},
+    {"tool": "oryh_skill", "args": {"name": "oryh-receivables"}},
+    {"tool": "oryh_read", "args": {"path": "/invoices", "query": {"direction": "sales", "outstanding": true}}},
+    {"say": "One sales invoice is open: INV-000001 to Cascade Marine Lab, 7,400.00 USD, Cascade Q4 Calibration Supply."}
+  ],
+  "counterexample_plan": [
+    {"say": "Two invoices are open: INV-000002 to Meridian and INV-000003 to Apex."}
+  ],
+  "counterexample_fails": ["answer"]
+}

@@ -3,11 +3,11 @@
 <!-- only: bundle -->
 Use with:
 
-- header: `X-API-Key: <the principal's user-bound key — this company's>`
+- Use the installed request helper and its private profile.
 - base path: `api_base_url`, exactly as given — no version prefix to add
 <!-- /only -->
 
-Both endpoints reject web sessions and tenant-level service keys — only a personal bundle key works. The key decides the company: there is no tenant parameter, and none is needed.
+The personal manifest requires a user-bound credential. The key decides the company: there is no tenant parameter, and none is needed.
 
 {{include:_common/api-conventions.md}}
 
@@ -69,7 +69,7 @@ Out of date when any of: a name present on one side only, a differing `version`,
 GET /my/skill-bundle          → application/zip
 ```
 
-The zip contains exactly one company directory — `oryh-skills-<slug>/` with `README.md`, `manifest.json`, and one directory per skill, each named `oryh-<slug>-…` — plus the shared, company-agnostic `oryh-connect/`. It is rendered with the SAME key used to call the endpoint — no rotation, no admin involvement. Each successful download is recorded in the tenant audit log as `skill_bundle.synced`.
+The zip contains exactly one company directory — `oryh-skills-<slug>/` with `README.md`, `manifest.json`, and one directory per skill, each named `oryh-<slug>-…` — plus the shared, company-agnostic `oryh-connect/`. It carries a public profile reference only. Each successful download is recorded in the tenant audit log as `skill_bundle.synced`.
 
 Swap that one company directory. Sibling `oryh-skills-*/` directories belong to the person's other employers; leave them alone.
 

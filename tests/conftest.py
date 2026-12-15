@@ -303,3 +303,23 @@ def stack() -> Generator[tuple[TestClient, Engine], None, None]:
     """(client, engine) for tests that also instrument the engine."""
     with make_stack() as pair:
         yield pair
+
+
+def audit_checks(*markers: str) -> list[tuple[str, str]]:
+    """The checks of scripts/data_integrity_audit.py whose name holds a
+    marker, loaded textually because scripts/ is not a package."""
+    import pathlib
+
+    source = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "data_integrity_audit.py"
+    text = source.read_text(encoding="utf-8")
+    namespace: dict = {"__file__": str(source)}
+    exec(text[: text.index("def main()")], namespace)
+    return [(name, sql) for name, sql in namespace["STRUCTURAL_CHECKS"] if any(m in name for m in markers)]
+
+
+def run_checks(session_factory, checks) -> dict[str, int]:
+    """Run audit checks over a test database: name → offending rows."""
+    from sqlalchemy import text
+
+    with session_factory() as db:
+        return {name: db.execute(text(sql)).scalar() for name, sql in checks}

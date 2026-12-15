@@ -44,9 +44,7 @@ The `password:` line appears only when the password was generated here. If you
 set `ORYH_STANDALONE_ADMIN_PASSWORD` yourself, it is presumed you already know
 it and it is not echoed.
 
-**Store both lines now**, in whatever your team uses for secrets. The agent key
-is a service credential for the workspace; the console password is your
-administrator sign-in.
+**Store the generated credentials privately.** The workspace service key has broad access. Use a personal [device authorization](connect-agent.md) for everyday work. Keep the startup log, invitation and password reset links out of chat and issue reports.
 
 ## Sign in
 

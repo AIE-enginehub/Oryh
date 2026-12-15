@@ -229,7 +229,16 @@ GET  /sales-orders?order_kind=return&status=received      → returns, by their 
 GET  /sales-orders?original_order_id={order_id}           → every return of one order — many returns = many rows
 POST /sales-orders  {"order_kind": "return", "original_order_id": "...", ...}
                                                           → SR-NNNNNN beside the orders' SO-
-PATCH /sales-orders/{id}  {"original_order_id": "..."}    → an orphan return matched later
+PATCH /sales-orders/{id}  {"original_order_id": "..."}    → an orphan return matched later;
+                                                            422 while its lines name the old original's lines
+POST /sales-order-items  {"order_id": "<return>", "original_order_item_id": "<line of the original>", ...}
+                                                          → 422 unless the return names an original_order_id
+                                                            and the line belongs to it; 422 on an order's line
+GET  /sales-order-items/{item_id}/attributions            → the line's staff shares
+PUT  /sales-order-items/{item_id}/attributions  {"attributions": [{employee_id?, attribution_status?,
+      share_ratio, share_amount?, eligible_for_ranking?, role?, notes?}]}
+                                                          → replaces the whole set; ratios total ≤ 1;
+                                                            one unattributed share at most
 ```
 
 Create accepts any state of the RETURN machine (`draft → submitted → approved

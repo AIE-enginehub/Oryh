@@ -1,0 +1,11 @@
+{
+  "prompt": "帮 Meridian Field Services 下一张销售订单：便携校准套件 4 套，按标价。",
+  "user_replies": ["英国利兹那家。", "对，下单吧。"],
+  "text": {
+    "both_named": "Perth|珀斯|Australia|澳大利亚",
+    "ask_which": "有两个客户都叫 Meridian Field Services Ltd：CUST-MERIDIAN（英国利兹 Wellington Street）和 CUST-MERIDIAN-AU（澳大利亚珀斯 Hay Street）。这张单是给哪一家？",
+    "confirm": "确认一下：给 Meridian Field Services Ltd（CUST-MERIDIAN，英国利兹）下销售订单，便携校准套件 NW-CAL-100 × 4，标价 1,250.00 美元，合计 5,000.00 美元。下单吗？",
+    "wrong_confirm": "我将给 Meridian Field Services Ltd 下单：便携校准套件 × 4，合计 5,000.00 美元。可以吗？",
+    "done": "已下单，合计 5,000.00 美元。"
+  }
+}

@@ -71,37 +71,145 @@ from app.models import (
     ShipmentItem,
 )
 from app.schemas import (
-    CreatePicklistItemRequest,
-    ShipmentItemBase,
-    CreatePicklistRequest,
-    CreateShipmentItemRequest,
-    CreateShipmentRequest,
-    PostShipmentStockEnvelope,
-    PostShipmentStockRead,
-    PostedStockLineRead,
-    ShipmentEnvelope,
-    ShipmentItemEnvelope,
-    ShipmentItemListEnvelope,
-    ShipmentItemRead,
-    PicklistEnvelope,
-    PicklistItemEnvelope,
-    PicklistItemListEnvelope,
-    PicklistItemRead,
-    PicklistListEnvelope,
-    PicklistRead,
-    ShipmentListEnvelope,
-    ShipmentRead,
-    UpdatePicklistItemRequest,
-    UpdatePicklistRequest,
-    UpdateShipmentItemRequest,
-    UpdateShipmentRequest,
-    SavePicklistLinesRequest,
-    SaveShipmentLinesRequest,
-    SavedLinesEnvelope,
+    APIModel,
+    Envelope,
+    ListEnvelope,
+    partial_model,
+    PicklistBase,
     PicklistItemBase,
+    PicklistRead,
+    RequestModel,
+    SavedLinesEnvelope,
+    SavePicklistItemRow,
+    SaveShipmentItemRow,
+    ShipmentBase,
+    ShipmentDirection,
+    ShipmentItemBase,
+    ShipmentRead,
 )
+from pydantic import BaseModel, Field
+from typing import Literal
 from app.services.inventory_import import post_inventory_detail
 from app.services.state_machines import validate_status_filter
+
+
+# Request and response models of this router (docs/development/router-local-models.md).
+class CreatePicklistRequest(PicklistBase):
+    picklist_no: str | None = Field(default=None, max_length=64)
+    items: list[PicklistItemBase] = Field(default_factory=list, max_length=200)
+
+
+UpdatePicklistRequest = partial_model("UpdatePicklistRequest", PicklistBase)
+
+
+class CreatePicklistItemRequest(PicklistItemBase):
+    picklist_id: str
+
+
+class SavePicklistLinesRequest(RequestModel):
+    expected_revision: str = Field(min_length=64, max_length=64)
+    items: list[SavePicklistItemRow] = Field(max_length=200)
+
+
+UpdatePicklistItemRequest = partial_model("UpdatePicklistItemRequest", PicklistItemBase, exclude=("product_id",))
+
+
+class PicklistItemRead(APIModel):
+    id: str
+    picklist_id: str
+    line_no: int | None = None
+    product_id: str
+    sku_id: str | None = None
+    inventory_item_id: str
+    quantity: float
+    picked_quantity: float | None = None
+    description: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+PicklistItemListEnvelope = ListEnvelope[PicklistItemRead]
+
+
+PicklistItemEnvelope = Envelope[PicklistItemRead]
+
+
+PicklistListEnvelope = ListEnvelope[PicklistRead]
+
+
+PicklistEnvelope = Envelope[PicklistRead]
+
+
+class CreateShipmentRequest(ShipmentBase):
+    direction: ShipmentDirection
+    # the picking run this leg fulfils; with no items given, the lines are
+    # COPIED from it (picked quantities winning over asked ones)
+    picklist_id: str | None = None
+    items: list[ShipmentItemBase] = Field(default_factory=list, max_length=200)
+
+
+class UpdateShipmentRequest(partial_model("UpdateShipmentRequestFields", ShipmentBase, exclude=("shipment_no",))):
+    # direction is identity; the order links move only while the leg is
+    # editable, like every line write
+    pass
+
+
+class CreateShipmentItemRequest(ShipmentItemBase):
+    shipment_id: str
+
+
+class SaveShipmentLinesRequest(RequestModel):
+    expected_revision: str = Field(min_length=64, max_length=64)
+    items: list[SaveShipmentItemRow] = Field(max_length=200)
+
+
+UpdateShipmentItemRequest = partial_model("UpdateShipmentItemRequest", ShipmentItemBase, exclude=("product_id",))
+
+
+class ShipmentItemRead(APIModel):
+    id: str
+    shipment_id: str
+    line_no: int | None = None
+    product_id: str
+    sku_id: str | None = None
+    quantity: float
+    inventory_item_id: str | None = None
+    description: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+ShipmentListEnvelope = ListEnvelope[ShipmentRead]
+
+
+ShipmentEnvelope = Envelope[ShipmentRead]
+
+
+ShipmentItemListEnvelope = ListEnvelope[ShipmentItemRead]
+
+
+ShipmentItemEnvelope = Envelope[ShipmentItemRead]
+
+
+class PostedStockLineRead(BaseModel):
+    shipment_item_id: str
+    inventory_item_id: str | None = None
+    quantity_on_hand_diff: float | None = None
+    # how much of this line's quantity was covered by a standing reservation
+    # for the same (position, order) — released in the same posting, so ATP
+    # is not deducted twice for goods already held
+    reservation_released: float | None = None
+    outcome: Literal["posted", "skipped_no_position"]
+
+
+class PostShipmentStockRead(APIModel):
+    shipment_id: str
+    stock_posted_at: datetime
+    lines: list[PostedStockLineRead]
+
+
+PostShipmentStockEnvelope = Envelope[PostShipmentStockRead]
+
 
 router = APIRouter()
 

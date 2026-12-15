@@ -10,6 +10,8 @@ required_capability: contract.manage
 
 {{include:_common/confirm-before-you-write.md}}
 
+{{include:_common/untrusted-content.md}}
+
 A contract in oryh is a natural-language file plus the clauses located
 inside it. The originals — PDF, scanned pages, Word — live in the
 attachment store, linked to the contract with the text you extracted from
@@ -52,7 +54,7 @@ of forty pages, and never your memory of them.
 oryh:
 <!-- only: bundle -->
   api_base_url: "{{ORYH_API_BASE_URL}}"  # every API path below hangs off THIS — already complete
-  api_key: "{{ORYH_API_KEY}}"            # the contract desk's key (contract.manage:purchase / :sales)
+  credential_profile: "{{CREDENTIAL_PROFILE}}"            # local profile (contract.manage:purchase / :sales)
 <!-- /only -->
 ```
 

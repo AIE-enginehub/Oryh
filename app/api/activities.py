@@ -56,30 +56,153 @@ from app.models import (
     Opportunity,
 )
 from app.schemas import (
-    ActivityEnvelope,
-    ActivityListEnvelope,
+    ActivityBase,
     ActivityRead,
-    CommunicationEventEnvelope,
-    CommunicationEventListEnvelope,
+    APIModel,
+    CommunicationEventBase,
     CommunicationEventRead,
-    CreateActivityRequest,
-    CreateCommunicationEventRequest,
-    CreateEventParticipantRequest,
-    CreateEventRequest,
-    EventEnvelope,
-    EventListEnvelope,
-    EventParticipantEnvelope,
-    EventParticipantListEnvelope,
-    EventParticipantRead,
+    Envelope,
+    EventBase,
     EventRead,
-    LogEventRequest,
-    UpdateActivityRequest,
-    UpdateCommunicationEventRequest,
-    UpdateEventParticipantRequest,
-    UpdateEventRequest,
+    ListEnvelope,
+    partial_model,
+    RequestModel,
 )
+from pydantic import AliasChoices, Field, model_validator
+from typing import Any
 from app.services.audit import record_audit
 from app.services.state_machines import get_builtin_machine, state_for_role, validate_status_filter
+
+
+# Request and response models of this router (docs/development/router-local-models.md).
+class CreateActivityRequest(ActivityBase):
+    # the writer's own employee unless the credential may act for anyone
+    employee_id: str | None = None
+
+    @model_validator(mode="after")
+    def _names_a_party(self) -> "CreateActivityRequest":
+        if self.customer_id is None and self.lead_id is None and self.opportunity_id is None:
+            raise ValueError("an activity hangs off a customer, a lead or an opportunity — at least one")
+        return self
+
+
+class UpdateActivityRequest(RequestModel):
+    customer_id: str | None = None
+    lead_id: str | None = None
+    opportunity_id: str | None = None
+    contact_id: str | None = None
+    activity_type: str | None = Field(default=None, max_length=50)
+    occurred_at: datetime | None = None
+    subject: str | None = Field(default=None, min_length=1, max_length=200)
+    content: str | None = Field(default=None, max_length=10000)
+    source_text: str | None = Field(default=None, max_length=20000)
+    outcome: str | None = Field(default=None, max_length=50)
+    next_action: str | None = Field(default=None, max_length=500)
+    next_action_at: datetime | None = None
+    event_id: str | None = None
+    communication_event_id: str | None = None
+    custom_fields: dict[str, Any] | None = None
+
+
+ActivityListEnvelope = ListEnvelope[ActivityRead]
+
+
+ActivityEnvelope = Envelope[ActivityRead]
+
+
+class CreateEventRequest(EventBase):
+    employee_id: str | None = None
+    event_no: str | None = Field(default=None, max_length=64)
+
+
+UpdateEventRequest = partial_model("UpdateEventRequest", EventBase)
+
+
+EventListEnvelope = ListEnvelope[EventRead]
+
+
+EventEnvelope = Envelope[EventRead]
+
+
+class LogEventRequest(RequestModel):
+    """What the held event produced, for the activity logged from it."""
+
+    subject: str | None = Field(default=None, max_length=200)
+    content: str | None = Field(default=None, max_length=10000)
+    source_text: str | None = Field(default=None, max_length=20000)
+    outcome: str | None = Field(default=None, max_length=50)
+    next_action: str | None = Field(default=None, max_length=500)
+    next_action_at: datetime | None = None
+
+
+class CreateEventParticipantRequest(RequestModel):
+    event_id: str
+    employee_id: str | None = None
+    contact_id: str | None = None
+    response: str | None = Field(default=None, max_length=50)
+    remarks: str | None = Field(default=None, max_length=2000)
+    metadata_jsonb: dict[str, Any] = Field(
+        default_factory=dict,
+        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
+        serialization_alias="metadata",
+    )
+
+    @model_validator(mode="after")
+    def _one_person(self) -> "CreateEventParticipantRequest":
+        if (self.employee_id is None) == (self.contact_id is None):
+            raise ValueError("a participant is one of our people OR one of the customer's — name exactly one")
+        return self
+
+
+class UpdateEventParticipantRequest(RequestModel):
+    response: str | None = Field(default=None, max_length=50)
+    remarks: str | None = Field(default=None, max_length=2000)
+    metadata_jsonb: dict[str, Any] | None = Field(
+        default=None,
+        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
+        serialization_alias="metadata",
+    )
+
+
+class EventParticipantRead(APIModel):
+    id: str
+    event_id: str
+    employee_id: str | None = None
+    contact_id: str | None = None
+    response: str | None = None
+    remarks: str | None = None
+    metadata_jsonb: dict[str, Any] = Field(
+        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
+        serialization_alias="metadata",
+    )
+    created_at: datetime
+    updated_at: datetime
+
+
+EventParticipantListEnvelope = ListEnvelope[EventParticipantRead]
+
+
+EventParticipantEnvelope = Envelope[EventParticipantRead]
+
+
+class CreateCommunicationEventRequest(CommunicationEventBase):
+    employee_id: str | None = None
+
+    @model_validator(mode="after")
+    def _names_a_party(self) -> "CreateCommunicationEventRequest":
+        if all(v is None for v in (self.customer_id, self.lead_id, self.opportunity_id, self.contact_id)):
+            raise ValueError("a message names who it was with — a customer, a lead, an opportunity or a contact")
+        return self
+
+
+UpdateCommunicationEventRequest = partial_model("UpdateCommunicationEventRequest", CommunicationEventBase, exclude=("channel", "direction", "from_address", "to_addresses", "cc_addresses", "occurred_at", "message_id"))
+
+
+CommunicationEventListEnvelope = ListEnvelope[CommunicationEventRead]
+
+
+CommunicationEventEnvelope = Envelope[CommunicationEventRead]
+
 
 router = APIRouter()
 

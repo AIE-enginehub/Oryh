@@ -43,40 +43,219 @@ from app.models import (
     TimesheetEntry,
 )
 from app.schemas import (
-    CreateProjectBaselineRequest,
-    CreateProjectIssueRequest,
-    CreateProjectMilestoneRequest,
-    CreateProjectReportRequest,
-    CreateProjectTaskDependencyRequest,
-    CreateProjectTaskRequest,
-    ProjectBaselineEnvelope,
-    ProjectBaselineListEnvelope,
-    ProjectBaselineRead,
-    ProjectIssueEnvelope,
-    ProjectIssueListEnvelope,
-    ProjectIssueRead,
-    ProjectMilestoneEnvelope,
-    ProjectMilestoneListEnvelope,
-    ProjectMilestoneRead,
-    ProjectReportEnvelope,
-    ProjectReportListEnvelope,
-    ProjectReportRead,
-    ProjectTaskDependencyEnvelope,
-    ProjectTaskDependencyListEnvelope,
-    ProjectTaskDependencyRead,
-    ProjectTaskEnvelope,
-    ProjectTaskListEnvelope,
-    ProjectTaskRead,
-    ReachProjectMilestoneRequest,
-    UpdateProjectIssueRequest,
-    UpdateProjectMilestoneRequest,
-    UpdateProjectReportRequest,
-    UpdateProjectTaskRequest,
+    APIModel,
+    Envelope,
+    ListEnvelope,
+    partial_model,
+    ProjectIssueBase,
+    ProjectMilestoneBase,
+    ProjectReportBase,
+    ProjectTaskBase,
+    RequestModel,
 )
+from pydantic import Field
+from typing import Any, Literal
 from app.services import project_work as work
 from app.services.audit import record_audit
 from app.services.state_machines import counted_states
 from app.services.type_options import require_type_option
+
+
+# Request and response models of this router (docs/development/router-local-models.md).
+class CreateProjectTaskRequest(ProjectTaskBase):
+    project_id: str
+
+
+UpdateProjectTaskRequest = partial_model("UpdateProjectTaskRequest", ProjectTaskBase)
+
+
+class ProjectTaskRead(APIModel):
+    id: str
+    project_id: str
+    parent_task_id: str | None = None
+    task_code: str | None = None
+    name: str
+    assignee_employee_id: str | None = None
+    planned_start: date | None = None
+    planned_end: date | None = None
+    actual_start: date | None = None
+    actual_end: date | None = None
+    planned_hours: float | None = None
+    status: str
+    sort_order: int | None = None
+    description: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+ProjectTaskEnvelope = Envelope[ProjectTaskRead]
+
+
+ProjectTaskListEnvelope = ListEnvelope[ProjectTaskRead]
+
+
+class CreateProjectTaskDependencyRequest(RequestModel):
+    predecessor_task_id: str
+    successor_task_id: str
+    dependency_type: Literal["FS", "SS", "FF", "SF"] = "FS"
+    lag_days: int = Field(default=0, ge=-3650, le=3650)
+
+
+class ProjectTaskDependencyRead(APIModel):
+    id: str
+    predecessor_task_id: str
+    successor_task_id: str
+    dependency_type: str
+    lag_days: int
+    created_at: datetime
+
+
+ProjectTaskDependencyEnvelope = Envelope[ProjectTaskDependencyRead]
+
+
+ProjectTaskDependencyListEnvelope = ListEnvelope[ProjectTaskDependencyRead]
+
+
+class CreateProjectMilestoneRequest(ProjectMilestoneBase):
+    project_id: str
+
+
+class UpdateProjectMilestoneRequest(partial_model("UpdateProjectMilestoneFields", ProjectMilestoneBase)):
+    status: Literal["open", "cancelled"] | None = None
+
+
+class ReachProjectMilestoneRequest(RequestModel):
+    reached_on: date
+    # who confirmed it was met — the customer's signatory, the reviewer;
+    # defaults to the credential writing it
+    confirmed_by: str | None = Field(default=None, max_length=200)
+    evidence_attachment_id: str | None = None
+
+
+class ProjectMilestoneRead(APIModel):
+    id: str
+    project_id: str
+    name: str
+    due_date: date
+    reached_on: date | None = None
+    confirmed_by: str | None = None
+    evidence_attachment_id: str | None = None
+    contract_term_id: str | None = None
+    invoice_id: str | None = None
+    status: str
+    description: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+ProjectMilestoneEnvelope = Envelope[ProjectMilestoneRead]
+
+
+ProjectMilestoneListEnvelope = ListEnvelope[ProjectMilestoneRead]
+
+
+class CreateProjectIssueRequest(ProjectIssueBase):
+    project_id: str
+    # server-allocated (PI-) when omitted; bring your own for a workspace's convention
+    issue_no: str | None = Field(default=None, max_length=64)
+    # when it was raised, if earlier than now
+    raised_at: datetime | None = None
+
+
+class UpdateProjectIssueRequest(partial_model("UpdateProjectIssueFields", ProjectIssueBase)):
+    pass
+
+
+class ProjectIssueRead(APIModel):
+    id: str
+    project_id: str
+    task_id: str | None = None
+    issue_no: str
+    issue_type: str
+    title: str
+    description: str | None = None
+    severity: str | None = None
+    raised_by_employee_id: str | None = None
+    owner_employee_id: str | None = None
+    raised_at: datetime
+    resolved_at: datetime | None = None
+    resolution: str | None = None
+    status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+ProjectIssueEnvelope = Envelope[ProjectIssueRead]
+
+
+ProjectIssueListEnvelope = ListEnvelope[ProjectIssueRead]
+
+
+class CreateProjectReportRequest(ProjectReportBase):
+    project_id: str
+    period_start: date
+    period_end: date
+
+
+class UpdateProjectReportRequest(partial_model("UpdateProjectReportFields", ProjectReportBase)):
+    period_end: date | None = None
+
+
+class ProjectReportRead(APIModel):
+    id: str
+    project_id: str
+    period_start: date
+    period_end: date
+    revision: int
+    health: str
+    summary: str
+    done: str | None = None
+    next_steps: str | None = None
+    blockers: str | None = None
+    # the project's figures as they stood at publication (GET
+    # /projects/{id}/execution with as_of = period_end); parts the reader
+    # may not see are left out and named in figures.withheld
+    figures: dict[str, Any] | None = None
+    status: str
+    published_by: str | None = None
+    published_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+ProjectReportEnvelope = Envelope[ProjectReportRead]
+
+
+ProjectReportListEnvelope = ListEnvelope[ProjectReportRead]
+
+
+class CreateProjectBaselineRequest(RequestModel):
+    project_id: str
+    # what this plan is: "Signed plan", "Re-plan after the permit delay"
+    name: str = Field(min_length=1, max_length=200)
+    note: str | None = Field(default=None, max_length=10000)
+
+
+class ProjectBaselineRead(APIModel):
+    id: str
+    project_id: str
+    baseline_no: int
+    name: str
+    note: str | None = None
+    # tasks[] {task_id, task_code, name, parent_task_id, planned_start,
+    # planned_end, planned_hours, status} and milestones[] {milestone_id,
+    # name, due_date, status}, as they stood when captured
+    snapshot: dict[str, Any]
+    captured_by: str
+    captured_at: datetime
+    created_at: datetime
+
+
+ProjectBaselineEnvelope = Envelope[ProjectBaselineRead]
+
+
+ProjectBaselineListEnvelope = ListEnvelope[ProjectBaselineRead]
+
 
 router = APIRouter()
 

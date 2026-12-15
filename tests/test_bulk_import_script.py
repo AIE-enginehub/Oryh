@@ -93,7 +93,7 @@ def test_payment_receipts_are_chunked_indexed_and_only_link_committed_ids(tmp_pa
     rows.write_text(json.dumps([{"payment_no": str(i)} for i in range(3)]))
     calls = []
 
-    def post(_url, _key, path, body):
+    def post(_client, path, body):
         assert path == "payments" and body["on_existing"] == "skip"
         calls.append(len(body["rows"]))
         return {"applied": not body["dry_run"], "summary": {"unchanged": len(body["rows"])},
@@ -105,7 +105,7 @@ def test_payment_receipts_are_chunked_indexed_and_only_link_committed_ids(tmp_pa
         dest = tmp_path / f"receipts-{apply}.jsonl"
         monkeypatch.setattr(sys, "argv", [str(script), str(rows), "--kind", "payments", "--chunk-size", "2",
                             "--on-existing", "skip", "--results-file", str(dest), "--api-key", "x",
-                            "--base-url", "http://unused.invalid"] + (["--apply"] if apply else []))
+                            "--base-url", "https://unused.invalid"] + (["--apply"] if apply else []))
         assert main() == 0
         report = json.loads(capsys.readouterr().out)
         assert report["chunks_applied"] == (2 if apply else 0)

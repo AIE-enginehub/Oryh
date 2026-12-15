@@ -5,365 +5,145 @@
 Every endpoint this skill names, with the parameters the server actually
 accepts. Paths are relative to the API root. Responses are `{data, meta}` and
 lists page with `page`/`size` (see the conventions in this skill).
+A `{name}` in a path is a required string id unless the endpoint lists it.
+`Shared query:` names parameters defined once in the table below;
+`Optional string query:` names optional string parameters with no notes;
+`Body: Name` names a request body defined once under Shared request bodies.
 
-## DELETE /business-rules/{rule_id}
-
-Delete Business Rule
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
-| `reason` | query | string (≤500 chars) | no |  |
-
-## DELETE /capabilities/{name}
-
-Delete Capability
+## Shared query parameters
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `name` | path | string | yes |  |
-
-## DELETE /object-type-definitions/{definition_id}
-
-Archive Object Type Definition
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `definition_id` | path | string | yes |  |
-
-## DELETE /product-skus/{sku_id}
-
-Delete Product Sku
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `sku_id` | path | string | yes |  |
-
-## DELETE /products/{product_id}
-
-Delete Product
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `product_id` | path | string | yes |  |
-
-## DELETE /roles/{role_ref}
-
-Delete Role
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `role_ref` | path | string | yes |  |
-
-## DELETE /skills/{skill_ref}
-
-Archive Skill
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `skill_ref` | path | string | yes |  |
-
-## DELETE /skills/{skill_ref}/assignments/{assignment_id}
-
-Remove Skill Assignment
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `skill_ref` | path | string | yes |  |
-| `assignment_id` | path | string | yes |  |
-
-## DELETE /type-options/{type_option_id}
-
-Archive Type Option
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `type_option_id` | path | string | yes |  |
-
-## GET /auth/me
-
-Me
-
-## GET /builtin-object-types
-
-Get Builtin Object Types
-
-## GET /business-rules
-
-List Business Rules
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `kind` | query | string | no |  |
-| `entity_kind` | query | string | no |  |
-| `object_type` | query | string | no |  |
-| `name` | query | string | no |  |
-| `code` | query | string | no |  |
-| `category` | query | string | no |  |
-| `status` | query | string | no |  |
-| `visibility` | query | string | no |  |
-| `in_force_on` | query | date | no |  |
-| `keyword` | query | string | no |  |
-| `include_deleted` | query | boolean | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
 | `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
 | `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
+| `keyword` | query | string | no |  |
+| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
+| `page` | query | integer (≥1) | no |  |
+| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
+| `status` | query | string | no |  |
+
+## DELETE /business-rules/{rule_id} — Delete Business Rule
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `reason` | query | string (≤500 chars) | no |  |
+
+## DELETE /capabilities/{name} — Delete Capability
+
+## DELETE /object-type-definitions/{definition_id} — Archive Object Type Definition
+
+## DELETE /product-skus/{sku_id} — Delete Product Sku
+
+## DELETE /products/{product_id} — Delete Product
+
+## DELETE /roles/{role_ref} — Delete Role
+
+## DELETE /skills/{skill_ref} — Archive Skill
+
+## DELETE /skills/{skill_ref}/assignments/{assignment_id} — Remove Skill Assignment
+
+## DELETE /type-options/{type_option_id} — Archive Type Option
+
+## GET /auth/me — Me
+
+## GET /builtin-object-types — Get Builtin Object Types
+
+## GET /business-rules — List Business Rules
+Shared query: `status`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `kind`, `entity_kind`, `object_type`, `name`, `code`, `category`, `visibility`, `attachment_id`, `owner_employee_id`, `supersedes_id`, `origin`
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `in_force_on` | query | date | no |  |
+| `include_deleted` | query | boolean | no |  |
 | `effective_from_from` | query | date | no | rows whose effective_from is on or after this |
 | `effective_from_thru` | query | date | no | rows whose effective_from is on or before this |
 | `effective_thru_from` | query | date | no | rows whose effective_thru is on or after this |
 | `effective_thru_thru` | query | date | no | rows whose effective_thru is on or before this |
 | `published_at_from` | query | date-time | no | rows whose published_at is at or after this |
 | `published_at_thru` | query | date-time | no | rows whose published_at is at or before this |
-| `attachment_id` | query | string | no |  |
-| `owner_employee_id` | query | string | no |  |
-| `supersedes_id` | query | string | no |  |
-| `origin` | query | string | no |  |
 
-## GET /business-rules/{rule_id}
+## GET /business-rules/{rule_id} — Get Business Rule
 
-Get Business Rule
+## GET /business-rules/{rule_id}/attachments/{attachment_id}/content — Get Business Rule Attachment
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+## GET /capabilities — List Capabilities
 
-## GET /business-rules/{rule_id}/attachments/{attachment_id}/content
-
-Get Business Rule Attachment
+## GET /employees — List Employees
+Shared query: `keyword`, `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
-| `attachment_id` | path | string | yes |  |
-
-## GET /capabilities
-
-List Capabilities
-
-## GET /employees
-
-List Employees
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `keyword` | query | string | no |  |
-| `status` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `hire_date_from` | query | date | no | rows whose hire_date is on or after this |
 | `hire_date_thru` | query | date | no | rows whose hire_date is on or before this |
 
-## GET /employees/{employee_id}
+## GET /employees/{employee_id} — Get Employee
 
-Get Employee
+## GET /my/skill-bundle — My Skill Bundle
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | path | string | yes |  |
+## GET /my/skills/manifest — My Skills Manifest
 
-## GET /my/skill-bundle
+## GET /my/skills/reach — My Skill Reach
 
-My Skill Bundle
+## GET /object-type-definitions — List Object Type Definitions
+Shared query: `status`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `object_type`, `entity_kind`
 
-## GET /my/skills/manifest
+## GET /object-type-definitions/{definition_id} — Get Object Type Definition
 
-My Skills Manifest
+## GET /product-skus — List Product Skus
+Shared query: `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `product_id`, `sku_code`
 
-## GET /my/skills/reach
+## GET /product-skus/{sku_id} — Get Product Sku
 
-My Skill Reach
+## GET /products — List Products
+Shared query: `keyword`, `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `category_id`, `product_type`, `currency`
 
-## GET /object-type-definitions
+## GET /products/{product_id} — Get Product
 
-List Object Type Definitions
+## GET /products/{product_id}/attachments/{attachment_id}/content — Get Product Attachment
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `object_type` | query | string | no |  |
-| `entity_kind` | query | string | no |  |
-| `status` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
+## GET /roles — List Roles
 
-## GET /object-type-definitions/{definition_id}
+## GET /roles/{role_ref}/skills — Role Skill Reach
 
-Get Object Type Definition
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `definition_id` | path | string | yes |  |
-
-## GET /product-skus
-
-List Product Skus
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `product_id` | query | string | no |  |
-| `sku_code` | query | string | no |  |
-| `status` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
-
-## GET /product-skus/{sku_id}
-
-Get Product Sku
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `sku_id` | path | string | yes |  |
-
-## GET /products
-
-List Products
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `keyword` | query | string | no |  |
-| `category_id` | query | string | no |  |
-| `product_type` | query | string | no |  |
-| `status` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
-| `currency` | query | string | no |  |
-
-## GET /products/{product_id}
-
-Get Product
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `product_id` | path | string | yes |  |
-
-## GET /products/{product_id}/attachments/{attachment_id}/content
-
-Get Product Attachment
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `product_id` | path | string | yes |  |
-| `attachment_id` | path | string | yes |  |
-
-## GET /roles
-
-List Roles
-
-## GET /roles/{role_ref}/skills
-
-Role Skill Reach
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `role_ref` | path | string | yes |  |
-
-## GET /skills
-
-List Skills
+## GET /skills — List Skills
+Shared query: `keyword`, `page`, `size`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
 | `status` | query | `active` | `archived` | `all` | no |  |
 | `kind` | query | `product` | `custom` | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
 
-## GET /skills/{skill_ref}
+## GET /skills/{skill_ref} — Get Skill
 
-Get Skill
+## GET /skills/{skill_ref}/assignments — List Skill Assignments
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `skill_ref` | path | string | yes |  |
+## GET /skills/{skill_ref}/files/{file_path} — Get Skill File
 
-## GET /skills/{skill_ref}/assignments
-
-List Skill Assignments
+## GET /todos — List Todos
+Shared query: `status`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `employee_id`, `entity_type`, `entity_id`, `include`, `todo_type`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `skill_ref` | path | string | yes |  |
-
-## GET /skills/{skill_ref}/files/{file_path}
-
-Get Skill File
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `skill_ref` | path | string | yes |  |
-| `file_path` | path | string | yes |  |
-
-## GET /todos
-
-List Todos
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | query | string | no |  |
-| `status` | query | string | no |  |
-| `entity_type` | query | string | no |  |
-| `entity_id` | query | string | no |  |
 | `due_before` | query | date-time | no |  |
-| `include` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
 | `completed_at_from` | query | date-time | no | rows whose completed_at is at or after this |
 | `completed_at_thru` | query | date-time | no | rows whose completed_at is at or before this |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `due_at_from` | query | date-time | no | rows whose due_at is at or after this |
 | `due_at_thru` | query | date-time | no | rows whose due_at is at or before this |
-| `todo_type` | query | string | no |  |
 
-## GET /todos/{todo_id}
+## GET /todos/{todo_id} — Get Todo
 
-Get Todo
+## GET /type-options — List Type Options
+Shared query: `status`
+Optional string query: `family`
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `todo_id` | path | string | yes |  |
+## GET /users/{user_id}/skills — User Skill Reach
 
-## GET /type-options
-
-List Type Options
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `family` | query | string | no |  |
-| `status` | query | string | no |  |
-
-## GET /users/{user_id}/skills
-
-User Skill Reach
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `user_id` | path | string | yes |  |
-
-## PATCH /business-rules/{rule_id}
-
-Update Business Rule
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+## PATCH /business-rules/{rule_id} — Update Business Rule
 
 Body:
 
@@ -382,13 +162,7 @@ Body:
 | `title` | string (≤200 chars) | optional |  |
 | `visibility` | `internal` | `restricted` | `public` | optional |  |
 
-## PATCH /object-type-definitions/{definition_id}
-
-Update Object Type Definition
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `definition_id` | path | string | yes |  |
+## PATCH /object-type-definitions/{definition_id} — Update Object Type Definition
 
 Body:
 
@@ -400,13 +174,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## PATCH /product-skus/{sku_id}
-
-Update Product Sku
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `sku_id` | path | string | yes |  |
+## PATCH /product-skus/{sku_id} — Update Product Sku
 
 Body:
 
@@ -418,13 +186,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `variant_attrs` | object | optional |  |
 
-## PATCH /products/{product_id}
-
-Update Product
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `product_id` | path | string | yes |  |
+## PATCH /products/{product_id} — Update Product
 
 Body:
 
@@ -444,13 +206,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `unit` | string (≤50 chars) | optional |  |
 
-## PATCH /roles/{role_ref}
-
-Update Role
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `role_ref` | path | string | yes |  |
+## PATCH /roles/{role_ref} — Update Role
 
 Body:
 
@@ -460,13 +216,7 @@ Body:
 | `permissions` | array of string | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## PATCH /skills/{skill_ref}
-
-Update Skill
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `skill_ref` | path | string | yes |  |
+## PATCH /skills/{skill_ref} — Update Skill
 
 Body:
 
@@ -480,13 +230,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## PATCH /todos/{todo_id}
-
-Update Todo
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `todo_id` | path | string | yes |  |
+## PATCH /todos/{todo_id} — Update Todo
 
 Body:
 
@@ -498,13 +242,7 @@ Body:
 | `status` | `open` | `completed` | `cancelled` | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## PATCH /type-options/{type_option_id}
-
-Update Type Option
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `type_option_id` | path | string | yes |  |
+## PATCH /type-options/{type_option_id} — Update Type Option
 
 Body:
 
@@ -514,9 +252,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## POST /business-rules
-
-Create Business Rule
+## POST /business-rules — Create Business Rule
 
 Body:
 
@@ -540,9 +276,7 @@ Body:
 | `title` | string (≤200 chars) | optional |  |
 | `visibility` | `internal` | `restricted` | `public` | optional |  |
 
-## POST /business-rules/publish
-
-Publish Business Rule Now
+## POST /business-rules/publish — Publish Business Rule Now
 
 Body:
 
@@ -567,13 +301,7 @@ Body:
 | `title` | string (≤200 chars) | optional |  |
 | `visibility` | `internal` | `restricted` | `public` | optional |  |
 
-## POST /business-rules/{rule_id}/publish
-
-Publish Business Rule
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+## POST /business-rules/{rule_id}/publish — Publish Business Rule
 
 Body:
 
@@ -582,13 +310,7 @@ Body:
 | `effective_from` | date | optional |  |
 | `note` | string (≤2000 chars) | optional |  |
 
-## POST /business-rules/{rule_id}/repeal
-
-Repeal Business Rule
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+## POST /business-rules/{rule_id}/repeal — Repeal Business Rule
 
 Body:
 
@@ -597,13 +319,7 @@ Body:
 | `effective_thru` | date | optional |  |
 | `note` | string (≤2000 chars) | optional |  |
 
-## POST /business-rules/{rule_id}/visibility
-
-Rescope Business Rule
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+## POST /business-rules/{rule_id}/visibility — Rescope Business Rule
 
 Body:
 
@@ -613,9 +329,7 @@ Body:
 | `note` | string (≤2000 chars) | optional |  |
 | `required_capability` | string (≤100 chars) | optional |  |
 
-## POST /capabilities
-
-Create Capability
+## POST /capabilities — Create Capability
 
 Body:
 
@@ -625,9 +339,7 @@ Body:
 | `description` | string (≤2000 chars) | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## POST /object-type-definitions
-
-Create Object Type Definition
+## POST /object-type-definitions — Create Object Type Definition
 
 Body:
 
@@ -641,9 +353,7 @@ Body:
 | `state_machine` | object | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## POST /product-skus
-
-Create Product Sku
+## POST /product-skus — Create Product Sku
 
 Body:
 
@@ -656,9 +366,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `variant_attrs` | object | optional |  |
 
-## POST /products
-
-Create Product
+## POST /products — Create Product
 
 Body:
 
@@ -678,9 +386,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `unit` | string (≤50 chars) | optional |  |
 
-## POST /products/bulk
-
-Bulk Upsert Products
+## POST /products/bulk — Bulk Upsert Products
 
 Body:
 
@@ -723,13 +429,7 @@ Body:
 | `dry_run` | boolean | optional |  |
 | `on_error` | `abort` | `skip` | optional |  |
 
-## POST /products/{product_id}/skus/batch
-
-Batch Create Product Skus
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `product_id` | path | string | yes |  |
+## POST /products/{product_id}/skus/batch — Batch Create Product Skus
 
 Body:
 
@@ -739,9 +439,7 @@ Body:
 | `values` | array of string | required |  |
 | `list_price` | number (≥0.0, ≤9999999.99) | string (pattern `^(?!^[-+.]*$)[+-]?0*\d*\.?\d{0,2}0*$`) | optional |  |
 
-## POST /roles
-
-Create Role
+## POST /roles — Create Role
 
 Body:
 
@@ -752,9 +450,7 @@ Body:
 | `permissions` | array of string | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## POST /skills
-
-Create Skill
+## POST /skills — Create Skill
 
 Body:
 
@@ -768,13 +464,7 @@ Body:
 | `required_capability` | string (≤100 chars) | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## POST /skills/{skill_ref}/assignments
-
-Add Skill Assignment
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `skill_ref` | path | string | yes |  |
+## POST /skills/{skill_ref}/assignments — Add Skill Assignment
 
 Body:
 
@@ -783,9 +473,7 @@ Body:
 | `subject_id` | string (≤100 chars) | required |  |
 | `subject_type` | `user` | `role` | required |  |
 
-## POST /type-options
-
-Create Type Option
+## POST /type-options — Create Type Option
 
 Body:
 
@@ -796,10 +484,4 @@ Body:
 | `description` | string (≤2000 chars) | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## POST /users/{user_id}/skill-bundle
-
-Generate Skill Bundle
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `user_id` | path | string | yes |  |
+## POST /users/{user_id}/skill-bundle — Generate Skill Bundle

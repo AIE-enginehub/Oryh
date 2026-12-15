@@ -5,198 +5,94 @@
 Every endpoint this skill names, with the parameters the server actually
 accepts. Paths are relative to the API root. Responses are `{data, meta}` and
 lists page with `page`/`size` (see the conventions in this skill).
+A `{name}` in a path is a required string id unless the endpoint lists it.
+`Shared query:` names parameters defined once in the table below;
+`Optional string query:` names optional string parameters with no notes;
+`Body: Name` names a request body defined once under Shared request bodies.
 
-## DELETE /contract-terms/{term_id}
-
-Delete Contract Term
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `term_id` | path | string | yes |  |
-
-## DELETE /project-reports/{report_id}
-
-Delete Project Report
+## Shared query parameters
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `report_id` | path | string | yes |  |
-
-## DELETE /project-task-dependencies/{dependency_id}
-
-Delete Project Task Dependency
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `dependency_id` | path | string | yes |  |
-
-## DELETE /project-tasks/{task_id}
-
-Delete Project Task
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `task_id` | path | string | yes |  |
-
-## DELETE /projects/{project_id}
-
-Delete Project
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `project_id` | path | string | yes |  |
-
-## DELETE /type-options/{type_option_id}
-
-Archive Type Option
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `type_option_id` | path | string | yes |  |
-
-## GET /contract-terms
-
-List Contract Terms
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `contract_id` | query | string | no |  |
-| `term_type` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
 | `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
 | `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
-| `document_id` | query | string | no |  |
-
-## GET /employees
-
-List Employees
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
 | `keyword` | query | string | no |  |
+| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
+| `page` | query | integer (≥1) | no |  |
+| `project_id` | query | string | no |  |
+| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
 | `status` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
+
+## DELETE /contract-terms/{term_id} — Delete Contract Term
+
+## DELETE /project-reports/{report_id} — Delete Project Report
+
+## DELETE /project-task-dependencies/{dependency_id} — Delete Project Task Dependency
+
+## DELETE /project-tasks/{task_id} — Delete Project Task
+
+## DELETE /projects/{project_id} — Delete Project
+
+## DELETE /type-options/{type_option_id} — Archive Type Option
+
+## GET /contract-terms — List Contract Terms
+Shared query: `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `contract_id`, `term_type`, `document_id`
+
+## GET /employees — List Employees
+Shared query: `keyword`, `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
 | `hire_date_from` | query | date | no | rows whose hire_date is on or after this |
 | `hire_date_thru` | query | date | no | rows whose hire_date is on or before this |
 
-## GET /employees/{employee_id}
+## GET /employees/{employee_id} — Get Employee
 
-Get Employee
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | path | string | yes |  |
-
-## GET /project-baselines
-
-List Project Baselines
+## GET /project-baselines — List Project Baselines
+Shared query: `project_id`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `project_id` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `captured_at_from` | query | date-time | no | rows whose captured_at is at or after this |
 | `captured_at_thru` | query | date-time | no | rows whose captured_at is at or before this |
 
-## GET /project-baselines/{baseline_id}
+## GET /project-baselines/{baseline_id} — Get Project Baseline
 
-Get Project Baseline
+## GET /project-baselines/{baseline_id}/variance — Get Project Baseline Variance
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `baseline_id` | path | string | yes |  |
-
-## GET /project-baselines/{baseline_id}/variance
-
-Get Project Baseline Variance
+## GET /project-issues — List Project Issues
+Shared query: `project_id`, `status`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `task_id`, `issue_type`, `severity`, `owner_employee_id`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `baseline_id` | path | string | yes |  |
-
-## GET /project-issues
-
-List Project Issues
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `project_id` | query | string | no |  |
-| `task_id` | query | string | no |  |
-| `issue_type` | query | string | no |  |
-| `severity` | query | string | no |  |
-| `owner_employee_id` | query | string | no |  |
-| `status` | query | string | no |  |
 | `unresolved` | query | boolean | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `raised_at_from` | query | date-time | no | rows whose raised_at is at or after this |
 | `raised_at_thru` | query | date-time | no | rows whose raised_at is at or before this |
 | `resolved_at_from` | query | date-time | no | rows whose resolved_at is at or after this |
 | `resolved_at_thru` | query | date-time | no | rows whose resolved_at is at or before this |
 
-## GET /project-issues/{issue_id}
+## GET /project-issues/{issue_id} — Get Project Issue
 
-Get Project Issue
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `issue_id` | path | string | yes |  |
-
-## GET /project-milestones
-
-List Project Milestones
+## GET /project-milestones — List Project Milestones
+Shared query: `project_id`, `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `project_id` | query | string | no |  |
-| `status` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `due_date_from` | query | date | no | rows whose due_date is on or after this |
 | `due_date_thru` | query | date | no | rows whose due_date is on or before this |
 | `reached_on_from` | query | date | no | rows whose reached_on is on or after this |
 | `reached_on_thru` | query | date | no | rows whose reached_on is on or before this |
 
-## GET /project-milestones/{milestone_id}
+## GET /project-milestones/{milestone_id} — Get Project Milestone
 
-Get Project Milestone
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `milestone_id` | path | string | yes |  |
-
-## GET /project-reports
-
-List Project Reports
+## GET /project-reports — List Project Reports
+Shared query: `project_id`, `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `health`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `project_id` | query | string | no |  |
-| `health` | query | string | no |  |
-| `status` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `period_start_from` | query | date | no | rows whose period_start is on or after this |
 | `period_start_thru` | query | date | no | rows whose period_start is on or before this |
 | `period_end_from` | query | date | no | rows whose period_end is on or after this |
@@ -204,44 +100,18 @@ List Project Reports
 | `published_at_from` | query | date-time | no | rows whose published_at is at or after this |
 | `published_at_thru` | query | date-time | no | rows whose published_at is at or before this |
 
-## GET /project-reports/{report_id}
+## GET /project-reports/{report_id} — Get Project Report
 
-Get Project Report
+## GET /project-task-dependencies — List Project Task Dependencies
+Shared query: `project_id`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `task_id`
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `report_id` | path | string | yes |  |
-
-## GET /project-task-dependencies
-
-List Project Task Dependencies
+## GET /project-tasks — List Project Tasks
+Shared query: `project_id`, `status`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `parent_task_id`, `assignee_employee_id`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `project_id` | query | string | no |  |
-| `task_id` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
-
-## GET /project-tasks
-
-List Project Tasks
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `project_id` | query | string | no |  |
-| `parent_task_id` | query | string | no |  |
-| `assignee_employee_id` | query | string | no |  |
-| `status` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `planned_start_from` | query | date | no | rows whose planned_start is on or after this |
 | `planned_start_thru` | query | date | no | rows whose planned_start is on or before this |
 | `planned_end_from` | query | date | no | rows whose planned_end is on or after this |
@@ -251,109 +121,48 @@ List Project Tasks
 | `actual_end_from` | query | date | no | rows whose actual_end is on or after this |
 | `actual_end_thru` | query | date | no | rows whose actual_end is on or before this |
 
-## GET /project-tasks/{task_id}
+## GET /project-tasks/{task_id} — Get Project Task
 
-Get Project Task
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `task_id` | path | string | yes |  |
-
-## GET /projects
-
-List Projects
+## GET /projects — List Projects
+Shared query: `keyword`, `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `customer_id`, `opportunity_id`, `contract_id`, `owner_employee_id`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `keyword` | query | string | no |  |
-| `status` | query | string | no |  |
-| `customer_id` | query | string | no |  |
-| `opportunity_id` | query | string | no |  |
-| `contract_id` | query | string | no |  |
-| `owner_employee_id` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `end_date_from` | query | date | no | rows whose end_date is on or after this |
 | `end_date_thru` | query | date | no | rows whose end_date is on or before this |
 | `start_date_from` | query | date | no | rows whose start_date is on or after this |
 | `start_date_thru` | query | date | no | rows whose start_date is on or before this |
 
-## GET /projects/{project_id}
+## GET /projects/{project_id} — Get Project
 
-Get Project
+## GET /projects/{project_id}/detail — Get Project Detail
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `project_id` | path | string | yes |  |
-
-## GET /projects/{project_id}/detail
-
-Get Project Detail
+## GET /projects/{project_id}/execution — Get Project Execution
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `project_id` | path | string | yes |  |
-
-## GET /projects/{project_id}/execution
-
-Get Project Execution
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `project_id` | path | string | yes |  |
 | `as_of` | query | date | no |  |
 
-## GET /todos
-
-List Todos
+## GET /todos — List Todos
+Shared query: `status`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `employee_id`, `entity_type`, `entity_id`, `include`, `todo_type`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `employee_id` | query | string | no |  |
-| `status` | query | string | no |  |
-| `entity_type` | query | string | no |  |
-| `entity_id` | query | string | no |  |
 | `due_before` | query | date-time | no |  |
-| `include` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
 | `completed_at_from` | query | date-time | no | rows whose completed_at is at or after this |
 | `completed_at_thru` | query | date-time | no | rows whose completed_at is at or before this |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `due_at_from` | query | date-time | no | rows whose due_at is at or after this |
 | `due_at_thru` | query | date-time | no | rows whose due_at is at or before this |
-| `todo_type` | query | string | no |  |
 
-## GET /todos/{todo_id}
+## GET /todos/{todo_id} — Get Todo
 
-Get Todo
+## GET /type-options — List Type Options
+Shared query: `status`
+Optional string query: `family`
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `todo_id` | path | string | yes |  |
-
-## GET /type-options
-
-List Type Options
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `family` | query | string | no |  |
-| `status` | query | string | no |  |
-
-## PATCH /contract-terms/{term_id}
-
-Update Contract Term
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `term_id` | path | string | yes |  |
+## PATCH /contract-terms/{term_id} — Update Contract Term
 
 Body:
 
@@ -369,13 +178,7 @@ Body:
 | `term_type` | string (≤50 chars) | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## PATCH /project-issues/{issue_id}
-
-Update Project Issue
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `issue_id` | path | string | yes |  |
+## PATCH /project-issues/{issue_id} — Update Project Issue
 
 Body:
 
@@ -392,13 +195,7 @@ Body:
 | `task_id` | string | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## PATCH /project-milestones/{milestone_id}
-
-Update Project Milestone
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `milestone_id` | path | string | yes |  |
+## PATCH /project-milestones/{milestone_id} — Update Project Milestone
 
 Body:
 
@@ -411,13 +208,7 @@ Body:
 | `name` | string (≤200 chars) | optional |  |
 | `status` | `open` | `cancelled` | optional |  |
 
-## PATCH /project-reports/{report_id}
-
-Update Project Report
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `report_id` | path | string | yes |  |
+## PATCH /project-reports/{report_id} — Update Project Report
 
 Body:
 
@@ -430,13 +221,7 @@ Body:
 | `period_end` | date | optional |  |
 | `summary` | string (≤20000 chars) | optional |  |
 
-## PATCH /project-tasks/{task_id}
-
-Update Project Task
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `task_id` | path | string | yes |  |
+## PATCH /project-tasks/{task_id} — Update Project Task
 
 Body:
 
@@ -455,13 +240,7 @@ Body:
 | `status` | string (≤30 chars) | optional |  |
 | `task_code` | string (≤64 chars) | optional |  |
 
-## PATCH /projects/{project_id}
-
-Update Project
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `project_id` | path | string | yes |  |
+## PATCH /projects/{project_id} — Update Project
 
 Body:
 
@@ -479,13 +258,7 @@ Body:
 | `start_date` | date | optional |  |
 | `status` | string (≤50 chars) | optional |  |
 
-## PATCH /todos/{todo_id}
-
-Update Todo
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `todo_id` | path | string | yes |  |
+## PATCH /todos/{todo_id} — Update Todo
 
 Body:
 
@@ -497,13 +270,7 @@ Body:
 | `status` | `open` | `completed` | `cancelled` | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## PATCH /type-options/{type_option_id}
-
-Update Type Option
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `type_option_id` | path | string | yes |  |
+## PATCH /type-options/{type_option_id} — Update Type Option
 
 Body:
 
@@ -513,9 +280,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## POST /contract-terms
-
-Create Contract Term
+## POST /contract-terms — Create Contract Term
 
 Body:
 
@@ -532,9 +297,7 @@ Body:
 | `summary` | string (≤2000 chars) | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## POST /notifications
-
-Send Notification
+## POST /notifications — Send Notification
 
 Body:
 
@@ -550,9 +313,7 @@ Body:
 | `todo_id` | string | optional |  |
 | `todo_ids` | array of string | optional |  |
 
-## POST /project-baselines
-
-Create Project Baseline
+## POST /project-baselines — Create Project Baseline
 
 Body:
 
@@ -562,9 +323,7 @@ Body:
 | `project_id` | string | required |  |
 | `note` | string (≤10000 chars) | optional |  |
 
-## POST /project-issues
-
-Create Project Issue
+## POST /project-issues — Create Project Issue
 
 Body:
 
@@ -584,9 +343,7 @@ Body:
 | `status` | string (≤30 chars) | optional |  |
 | `task_id` | string | optional |  |
 
-## POST /project-milestones
-
-Create Project Milestone
+## POST /project-milestones — Create Project Milestone
 
 Body:
 
@@ -599,13 +356,7 @@ Body:
 | `description` | string (≤4000 chars) | optional |  |
 | `invoice_id` | string | optional |  |
 
-## POST /project-milestones/{milestone_id}/reach
-
-Reach Project Milestone
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `milestone_id` | path | string | yes |  |
+## POST /project-milestones/{milestone_id}/reach — Reach Project Milestone
 
 Body:
 
@@ -615,17 +366,9 @@ Body:
 | `confirmed_by` | string (≤200 chars) | optional |  |
 | `evidence_attachment_id` | string | optional |  |
 
-## POST /project-milestones/{milestone_id}/reopen
+## POST /project-milestones/{milestone_id}/reopen — Reopen Project Milestone
 
-Reopen Project Milestone
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `milestone_id` | path | string | yes |  |
-
-## POST /project-reports
-
-Create Project Report
+## POST /project-reports — Create Project Report
 
 Body:
 
@@ -640,17 +383,9 @@ Body:
 | `done` | string (≤20000 chars) | optional |  |
 | `next_steps` | string (≤20000 chars) | optional |  |
 
-## POST /project-reports/{report_id}/publish
+## POST /project-reports/{report_id}/publish — Publish Project Report
 
-Publish Project Report
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `report_id` | path | string | yes |  |
-
-## POST /project-task-dependencies
-
-Create Project Task Dependency
+## POST /project-task-dependencies — Create Project Task Dependency
 
 Body:
 
@@ -661,9 +396,7 @@ Body:
 | `dependency_type` | `FS` | `SS` | `FF` | `SF` | optional |  |
 | `lag_days` | integer (≥-3650.0, ≤3650.0) | optional |  |
 
-## POST /project-tasks
-
-Create Project Task
+## POST /project-tasks — Create Project Task
 
 Body:
 
@@ -683,9 +416,7 @@ Body:
 | `status` | string (≤30 chars) | optional |  |
 | `task_code` | string (≤64 chars) | optional |  |
 
-## POST /projects
-
-Create Project
+## POST /projects — Create Project
 
 Body:
 
@@ -703,9 +434,7 @@ Body:
 | `start_date` | date | optional |  |
 | `status` | string (≤50 chars) | optional |  |
 
-## POST /type-options
-
-Create Type Option
+## POST /type-options — Create Type Option
 
 Body:
 

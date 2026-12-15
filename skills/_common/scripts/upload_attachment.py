@@ -9,8 +9,7 @@ Usage (from this skill's directory):
 
     python3 scripts/upload_attachment.py invoice1.pdf train-ticket.jpg
 
-Connection: --base-url/--api-key flags win, then ORYH_BASE_URL/ORYH_API_KEY
-environment variables, then the values rendered into this bundle.
+Connection: the installed profile or --credentials <private-file>.
 
 Prints a JSON array on stdout, one entry per file, in input order:
 
@@ -38,51 +37,15 @@ import json
 import mimetypes
 import os
 import sys
-import urllib.error
-import urllib.request
 
-# Rendered per person at bundle download; the repo copy keeps the literal
-# placeholder, which _configured() treats as "not set".
-DEFAULT_BASE_URL = "{{ORYH_BASE_URL}}"
-DEFAULT_API_KEY = "{{ORYH_API_KEY}}"
+import oryh_credentials as credentials
+
 
 MAX_BYTES = 10 * 1024 * 1024  # server limit; checked here so the principal
 # hears "this file is 14 MB" instead of an HTTP 413
 
 
-def _configured(flag: str | None, env: str, rendered: str) -> str:
-    if flag:
-        return flag
-    if os.environ.get(env):
-        return os.environ[env]
-    return "" if rendered.startswith("{{") else rendered
-
-
-def _site_origin(base_url: str) -> str:
-    """The site origin, whichever address was handed in. Bundles now surface
-    `api_base_url` (…/api/v1) more prominently than the bare site URL, so a
-    caller passing that to --base-url is the likely mistake, not an exotic one —
-    and it would build …/api/v1/api/v1/… , a 404 blamed on the server. Trimming
-    a trailing API prefix costs nothing and cannot misfire: no site origin ends
-    in /api/v1."""
-    trimmed = base_url.rstrip("/")
-    return trimmed[: -len("/api/v1")] if trimmed.endswith("/api/v1") else trimmed
-
-
-def _post(base_url: str, api_key: str, payload: dict) -> tuple[int, dict]:
-    """(status, data). 201 = these bytes are new to the server; 200 = it
-    already held them. That is the server's own statement, not a guess."""
-    request = urllib.request.Request(
-        _site_origin(base_url) + "/api/v1/attachments",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", "X-API-Key": api_key},
-        method="POST",
-    )
-    with urllib.request.urlopen(request, timeout=120) as response:
-        return response.status, json.loads(response.read().decode("utf-8"))["data"]
-
-
-def _upload_one(path: str, content_type: str | None, base_url: str, api_key: str) -> dict:
+def _upload_one(path: str, content_type: str | None, client) -> dict:
     if not os.path.isfile(path):
         return {"file": path, "error": "file not found"}
     with open(path, "rb") as handle:
@@ -98,16 +61,11 @@ def _upload_one(path: str, content_type: str | None, base_url: str, api_key: str
         "content_base64": base64.b64encode(content).decode("ascii"),
     }
     try:
-        http_status, data = _post(base_url, api_key, payload)
-    except urllib.error.HTTPError as error:
-        body = error.read().decode("utf-8", "replace")
-        try:
-            detail = json.loads(body).get("detail", body)
-        except json.JSONDecodeError:
-            detail = body
-        return {"file": path, "error": f"HTTP {error.code}: {detail}"}
-    except (urllib.error.URLError, TimeoutError) as error:
-        return {"file": path, "error": f"connection failed: {error}"}
+        http_status, data = client.post("/attachments", payload, timeout=120)
+    except credentials.CredentialError as error:
+        return {"file": path, "error": str(error)}
+    except OSError:
+        return {"file": path, "error": "connection failed"}
     if data.get("sha256") != local_sha:
         return {"file": path, "error": "server sha256 does not match the local file; do not use this attachment id"}
     return {
@@ -124,20 +82,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("files", nargs="+", help="receipt/evidence files to upload")
     parser.add_argument("--content-type", help="override the guessed MIME type for every file")
-    parser.add_argument("--base-url", help="server base URL; the API root is accepted too (default: env ORYH_BASE_URL, then bundle)")
-    parser.add_argument("--api-key", help="user-bound API key (default: env ORYH_API_KEY, then bundle)")
+    credentials.arguments(parser)
     args = parser.parse_args()
 
-    base_url = _configured(args.base_url, "ORYH_BASE_URL", DEFAULT_BASE_URL)
-    api_key = _configured(args.api_key, "ORYH_API_KEY", DEFAULT_API_KEY)
-    if not base_url or not api_key:
-        print("no base URL / API key: pass --base-url/--api-key or set ORYH_BASE_URL/ORYH_API_KEY", file=sys.stderr)
-        return 1
+    client = credentials.from_args(args)
 
-    results = [_upload_one(path, args.content_type, base_url, api_key) for path in args.files]
+    results = [_upload_one(path, args.content_type, client) for path in args.files]
     print(json.dumps(results, ensure_ascii=False, indent=2))
     return 2 if any("error" in entry for entry in results) else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(credentials.run_cli(main))

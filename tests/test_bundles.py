@@ -14,9 +14,7 @@ import zipfile
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy.dialects import postgresql
 
-from app.api.bundles import skill_bundle_user_for_update
 from app.services.provisioning import PRODUCT_SKILLS_DIR
 
 from conftest import create, invite_member, provision_tenant as bootstrap_tenant
@@ -90,18 +88,19 @@ def test_bundle_contents_follow_capabilities(client: TestClient) -> None:
     # notifier must not land in every member's bundle
     assert "approval-notifier" not in names
 
-    # rendered credentials: real key, no leftover placeholders
+    # Only a public binding is rendered in the skill.
     rendered = skill_md(archive, "oryh-my-work")
     assert "{{ORYH_API_KEY}}" not in rendered and "{{ORYH_BASE_URL}}" not in rendered
-    key = re.search(r"calw_[A-Za-z0-9_-]+", rendered).group(0)
+    profile = json.loads(archive.read(f"{ROOT}/manifest.json"))["credential_profile"]
+    assert profile in rendered
+    assert "Downloads contain no credentials" in archive.read(f"{ROOT}/README.md").decode()
 
-    # the embedded key works and is attributed to the user
-    me = client.get("/api/v1/todos?status=open", headers={"X-API-Key": key})
-    assert me.status_code == 200
 
-    # README carries the security note
-    readme = archive.read(f"{ROOT}/README.md").decode()
-    assert "rotate" in readme or "rotates" in readme
+def assert_secret_free(archive):
+    for path in archive.namelist():
+        data = path.encode() + archive.read(path)
+        assert b"{{ORYH_API_KEY}}" not in data, path
+        assert not re.search(rb"calwr?_[A-Za-z0-9_-]{24,}", data), path
 
 
 def make_skill(client: TestClient, headers: dict, name: str, *, capability: str | None = None,
@@ -334,37 +333,25 @@ def test_assignment_rejects_subjects_that_do_not_exist(client: TestClient) -> No
         assert response.status_code == 404, response.text
 
 
-def test_bundle_rotation_kills_previous_key(client: TestClient) -> None:
+def test_admin_download_never_issues_or_revokes_keys(client: TestClient) -> None:
     ctx = provision_tenant(client)
     service = ctx["service"]
     employee_id = client.post("/api/v1/employees", json={"name": _ZH_TEXT['TEXT_3FA37BBC8A2C8B5E']}, headers=service).json()["data"]["id"]
     user_id = invite(client, service, "li@bundle-co.com", "member", employee_id)
 
-    first = bundle_zip(client, service, user_id)
-    key1 = re.search(
-        r"calw_[A-Za-z0-9_-]+", skill_md(first, "oryh-my-work")
-    ).group(0)
-    assert client.get("/api/v1/tenant", headers={"X-API-Key": key1}).status_code == 200
-
-    second = bundle_zip(client, service, user_id)
-    key2 = re.search(
-        r"calw_[A-Za-z0-9_-]+", skill_md(second, "oryh-my-work")
-    ).group(0)
-    assert key1 != key2
-    assert client.get("/api/v1/tenant", headers={"X-API-Key": key1}).status_code == 401
-    assert client.get("/api/v1/tenant", headers={"X-API-Key": key2}).status_code == 200
-
-    # audit trail records issuance and the rotation
+    member = user_key(client, service, user_id)
+    before = client.get("/api/v1/tenant/api-keys", headers=service).json()["data"]
+    for _ in range(2):
+        response = client.post(f"/api/v1/users/{user_id}/skill-bundle", headers=service)
+        assert response.status_code == 200
+        assert "X-Oryh-Refresh-Token" not in response.headers
+        assert "X-Oryh-Key-Expires-At" not in response.headers
+        assert_secret_free(zipfile.ZipFile(io.BytesIO(response.content)))
+    assert client.get("/api/v1/tenant/api-keys", headers=service).json()["data"] == before
+    assert client.get("/api/v1/auth/me", headers=member).status_code == 200
     audit = client.get("/api/v1/audit-logs?action=skill_bundle.issued", headers=service).json()
     assert audit["meta"]["total"] == 2
-    assert audit["data"][0]["detail"]["rotated_key_ids"]
-
-
-def test_bundle_rotation_locks_the_user_row_on_postgres() -> None:
-    statement = skill_bundle_user_for_update("tenant-1", "user-1")
-    sql = str(statement.compile(dialect=postgresql.dialect()))
-    assert "FOR UPDATE" in sql
-    assert "users.id" in sql and "users.tenant_id" in sql
+    assert set(audit["data"][0]["detail"]) == {"skills"}
 
 
 def test_custom_capability_gates_custom_skill(client: TestClient) -> None:
@@ -530,9 +517,7 @@ def test_self_service_manifest_and_sync(client: TestClient) -> None:
 
     archive = bundle_zip(client, service, user_id)
     assert "oryh-skill-sync" in bundle_skill_names(archive)
-    key = re.search(
-        r"calw_[A-Za-z0-9_-]+", skill_md(archive, "oryh-my-work")
-    ).group(0)
+    key = user_key(client, service, user_id)["X-API-Key"]
     installed = json.loads(archive.read(f"{ROOT}/manifest.json"))
     # the manifest cannot lie about what is on disk: every entry's installed_as
     # is exactly a directory in the install root, and vice versa
@@ -565,7 +550,7 @@ def test_self_service_manifest_and_sync(client: TestClient) -> None:
     assert glossary["version"] == 2
     assert glossary["name"] not in by_name  # newly appeared vs the installed manifest
 
-    # self-service refresh: same key in, same key rendered out, no rotation
+    # self-service refresh: download without rotating or embedding the key
     response = client.get("/api/v1/my/skill-bundle", headers={"X-API-Key": key})
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/zip"
@@ -573,7 +558,8 @@ def test_self_service_manifest_and_sync(client: TestClient) -> None:
     refreshed = zipfile.ZipFile(io.BytesIO(response.content))
     assert "team-glossary" in bundle_skill_names(refreshed)
     rendered = skill_md(refreshed, "oryh-my-work")
-    assert key in rendered
+    assert key not in rendered
+    assert_secret_free(refreshed)
     assert client.get("/api/v1/todos?status=open", headers={"X-API-Key": key}).status_code == 200
 
     # refreshed manifest.json matches the server manifest
@@ -638,7 +624,7 @@ def test_two_employers_install_side_by_side(client: TestClient) -> None:
     ).decode()
 
     # each bundle's key reaches only its own company
-    key1 = re.search(r"calw_[A-Za-z0-9_-]+", skill_md(a1, "oryh-my-work")).group(0)
+    key1 = user_key(client, first, u1)["X-API-Key"]
     me1 = client.get("/api/v1/auth/me", headers={"X-API-Key": key1}).json()["data"]
     assert me1["tenant"]["slug"] == "bundle-co"
     assert me1["install_dir"] == "oryh-skills-bundle-co"
@@ -768,6 +754,7 @@ def test_service_key_gets_the_tenant_bundle_for_the_flow_agent(client: TestClien
     assert response.headers["content-type"] == "application/zip"
 
     with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        assert_secret_free(archive)
         names = archive.namelist()
         readme = next(n for n in names if n.endswith("/README.md"))
         text = archive.read(readme).decode()
@@ -1116,9 +1103,7 @@ def test_an_agent_can_ask_why_it_lacks_a_skill_without_being_an_admin(
     user_id = invite(client, service, "qian@bundle-co.com", "member", emp)
     make_skill(client, service, "acme-gated", capability="timesheet.advance")
 
-    archive = bundle_zip(client, service, user_id)
-    key = re.search(r"calw_[A-Za-z0-9_-]+", skill_md(archive, "oryh-my-work")).group(0)
-    mine = {"X-API-Key": key}
+    mine = user_key(client, service, user_id)
 
     view = reach(client, mine, "/api/v1/my/skills/reach")
     assert view["raw"]["subject_id"] == user_id
@@ -1140,9 +1125,9 @@ def test_reach_view_leaves_out_the_connect_skill(client: TestClient) -> None:
 def user_key(client: TestClient, service: dict, user_id: str) -> dict:
     """A real user-bound key — service keys bypass permission checks, so an
     access test written against one proves nothing."""
-    archive = bundle_zip(client, service, user_id)
-    key = re.search(r"calw_[A-Za-z0-9_-]+", skill_md(archive, "oryh-my-work")).group(0)
-    return {"X-API-Key": key}
+    response = client.post("/api/v1/tenant/api-keys", headers=service, json={"user_id": user_id, "label": "test"})
+    assert response.status_code == 201
+    return {"X-API-Key": response.json()["data"]["plain_text_api_key"]}
 
 
 def test_a_member_cannot_sweep_the_whole_audit_trail(client: TestClient) -> None:
@@ -1161,7 +1146,7 @@ def test_a_member_cannot_sweep_the_whole_audit_trail(client: TestClient) -> None
     colleague = invite(client, service, "sun@bundle-co.com", "member", other_emp)
 
     mine = user_key(client, service, me)
-    user_key(client, service, colleague)  # leaves a skill_bundle.issued row carrying their key_id
+    bundle_zip(client, service, colleague)  # leaves a skill_bundle.issued row for the colleague
 
     # the sweep is refused, and the message says what may be asked instead
     swept = client.get("/api/v1/audit-logs?limit=100", headers=mine)
@@ -1305,10 +1290,7 @@ def test_reach_carries_the_description_an_agent_matches_on(client: TestClient) -
     ).json()["data"]["id"]
     user_id = invite(client, service, "hr2@bundle-co.com", "member", employee_id)
 
-    key = re.search(
-        r"calw_[A-Za-z0-9_-]+",
-        skill_md(bundle_zip(client, service, user_id), "oryh-my-work"),
-    ).group(0)
+    key = user_key(client, service, user_id)["X-API-Key"]
     reach = client.get("/api/v1/my/skills/reach", headers={"X-API-Key": key})
     assert reach.status_code == 200, reach.text
     withheld = {item["name"]: item for item in reach.json()["data"]["withheld"]}
@@ -1378,9 +1360,7 @@ def test_identity_block_separates_the_site_from_the_api(client: TestClient) -> N
         json.loads(archive.read(f"{ROOT}/manifest.json")),
         client.get(
             "/api/v1/my/skills/manifest",
-            headers={"X-API-Key": re.search(
-                r"calw_[A-Za-z0-9_-]+", skill_md(archive, "oryh-my-work")
-            ).group(0)},
+            headers={"X-API-Key": user_key(client, service, user_id)["X-API-Key"]},
         ).json()["meta"],
     ):
         site, api = identity["site_base_url"], identity["api_base_url"]

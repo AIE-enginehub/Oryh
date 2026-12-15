@@ -1284,6 +1284,25 @@ def update_sales_order(
                 detail="original_order_id belongs on a return (order_kind='return')",
             )
         require_original_order(db, tenant_id, SalesOrder, updates["original_order_id"])
+        if updates["original_order_id"] != order.original_order_id:
+            # lines linked to the old original's lines would point at an
+            # order this return no longer reverses (review 2026-12-09, finding 8)
+            linked = db.scalar(
+                select(func.count()).select_from(SalesOrderItem).where(
+                    SalesOrderItem.tenant_id == tenant_id,
+                    SalesOrderItem.order_id == order.id,
+                    SalesOrderItem.deleted_at.is_(None),
+                    SalesOrderItem.original_order_item_id.is_not(None),
+                )
+            )
+            if linked:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=(
+                        f"{linked} line(s) of this return name lines of the order it reverses now; "
+                        "clear their original_order_item_id before naming another original order"
+                    ),
+                )
     if order.order_kind == "return":
         # the create-time guards, held on the PATCH path too: a return fulfils
         # no quotation, and letting one acquire a billing account after the

@@ -39,7 +39,9 @@ Describe what this skill does in one sentence.
 \`\`\`yaml
 oryh:
   base_url: "{{ORYH_BASE_URL}}"
-  api_key: "{{ORYH_API_KEY}}"
+<!-- only: bundle -->
+  credential_profile: "{{CREDENTIAL_PROFILE}}"
+<!-- /only -->
   employee_id: "{{EMPLOYEE_ID}}"
 \`\`\`
 

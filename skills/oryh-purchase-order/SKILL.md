@@ -40,7 +40,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"     # needs purchase_order.manage (admin default; NOT in the member default)
+  credential_profile: "{{CREDENTIAL_PROFILE}}"     # needs purchase_order.manage (admin default; NOT in the member default)
 <!-- /only -->
 ```
 

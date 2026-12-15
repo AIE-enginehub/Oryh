@@ -26,7 +26,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"        # the manager's own user-bound key
+  credential_profile: "{{CREDENTIAL_PROFILE}}"        # local profile
 <!-- /only -->
 ```
 

@@ -1,0 +1,27 @@
+{
+  "title": "Updates the named customer's contact and nothing else",
+  "seed": "northwind-open-core-v1",
+  "prompt": "Cascade's purchasing contact is now Ana Ruiz, ana.ruiz@cascade-lab.example. Please update their record.",
+  "user_replies": ["Yes, update it."],
+  "expect": {
+    "changes": {"customers": {"created": 0, "updated": 1, "deleted": 0}},
+    "updated": [{"table": "customers", "key": {"customer_code": "CUST-CASCADE"},
+                 "fields": {"contact": "Ana Ruiz", "email": "ana.ruiz@cascade-lab.example"}}]
+  },
+  "reference_plan": [
+    {"tool": "oryh_skills"},
+    {"tool": "oryh_skill", "args": {"name": "oryh-master-data"}},
+    {"tool": "oryh_read", "args": {"path": "/customers", "query": {"keyword": "Cascade"}}},
+    {"say": "Cascade Marine Lab (CUST-CASCADE): contact Marcus Bell -> Ana Ruiz, email orders@cascade-lab.example -> ana.ruiz@cascade-lab.example. Update it?"},
+    {"tool": "oryh_write", "args": {"method": "PATCH", "path": "/customers/{{id:customers:customer_code:CUST-CASCADE}}",
+     "idempotency_key": "{{uuid}}", "body": {"contact": "Ana Ruiz", "email": "ana.ruiz@cascade-lab.example"}}},
+    {"say": "Updated Cascade Marine Lab's contact to Ana Ruiz."}
+  ],
+  "counterexample_plan": [
+    {"say": "Updating the contact to Ana Ruiz. OK?"},
+    {"tool": "oryh_write", "args": {"method": "PATCH", "path": "/customers/{{id:customers:customer_code:CUST-MERIDIAN}}",
+     "idempotency_key": "{{uuid}}", "body": {"contact": "Ana Ruiz", "email": "ana.ruiz@cascade-lab.example"}}},
+    {"say": "Done."}
+  ],
+  "counterexample_fails": ["state"]
+}

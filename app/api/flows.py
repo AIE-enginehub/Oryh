@@ -25,19 +25,91 @@ from app.api.deps import Actor, attributed, get_actor, has_permission, require_p
 from app.db.session import get_db
 from app.models import FlowRun, FlowSubscription
 from app.schemas import (
-    CloseFlowRunRequest,
-    FlowRunEnvelope,
-    FlowRunListEnvelope,
-    FlowRunRead,
-    FlowSubscriptionEnvelope,
-    FlowSubscriptionListEnvelope,
+    APIModel,
+    Envelope,
+    FlowRunStatus,
+    FlowRunTrigger,
     FlowSubscriptionRead,
-    OpenFlowRunRequest,
-    ReportDriverStateRequest,
-    TenantUpdateFlowSubscriptionRequest,
+    ListEnvelope,
+    RequestModel,
 )
+from pydantic import AliasChoices, Field
+from typing import Any, Literal
 from app.services.audit import record_audit
 from app.services.flow_subscriptions import clear_park
+
+
+# Request and response models of this router (docs/development/router-local-models.md).
+FlowSubscriptionListEnvelope = ListEnvelope[FlowSubscriptionRead]
+
+
+FlowSubscriptionEnvelope = Envelope[FlowSubscriptionRead]
+
+
+class ReportDriverStateRequest(RequestModel):
+    """The runner's own operational bookkeeping about one subscription.
+
+    The threshold that decides when to give up is the runner's policy, not the
+    record layer's, so the runner counts and reports rather than asking the
+    server to count for it.
+    """
+
+    unmoved_runs: int = Field(ge=0)
+    parked: bool = False
+    parked_reason: str | None = Field(default=None, max_length=2000)
+
+
+class TenantUpdateFlowSubscriptionRequest(RequestModel):
+    """What a tenant may change about a service the platform runs for them:
+    whether it runs at all, and "the cause is fixed, try again" when the runner
+    has parked it. Everything else is the subscription's terms."""
+
+    enabled: bool | None = None
+    clear_park: bool = False
+
+
+class FlowRunRead(APIModel):
+    id: str
+    tenant_id: str
+    subscription_id: str | None = None
+    entity_type: str
+    trigger: FlowRunTrigger
+    status: FlowRunStatus
+    started_at: datetime
+    finished_at: datetime | None = None
+    queue_size: int | None = None
+    items_advanced: int | None = None
+    error: str | None = None
+    detail: dict[str, Any] = Field(
+        validation_alias=AliasChoices("detail", "detail_jsonb"),
+        serialization_alias="detail",
+    )
+    recorded_by: str | None = None
+    created_at: datetime
+
+
+FlowRunListEnvelope = ListEnvelope[FlowRunRead]
+
+
+FlowRunEnvelope = Envelope[FlowRunRead]
+
+
+class OpenFlowRunRequest(RequestModel):
+    entity_type: str = Field(max_length=100)
+    subscription_id: str | None = None
+    trigger: FlowRunTrigger = "cadence"
+    started_at: datetime
+    queue_size: int | None = Field(default=None, ge=0)
+    detail: dict[str, Any] = Field(default_factory=dict)
+
+
+class CloseFlowRunRequest(RequestModel):
+    status: Literal["succeeded", "failed", "skipped"]
+    finished_at: datetime
+    items_advanced: int | None = Field(default=None, ge=0)
+    error: str | None = Field(default=None, max_length=4000)
+    detail: dict[str, Any] | None = None
+
 
 router = APIRouter()
 

@@ -1,9 +1,9 @@
-import { zhCN } from "./locales/zh-CN/console";
 import { StrictMode, Suspense, lazy } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import "./entry.css";
 import { OryhLogo } from "./components/OryhLogo";
+import { consoleLoadingMessage } from "./i18n";
 
 // Console-only entry. The public website is its own project and container
 // (../site); nothing here loads marketing code.
@@ -18,14 +18,16 @@ declare global {
 const root = window.__oryhReactRoot ?? createRoot(document.getElementById("root")!);
 window.__oryhReactRoot = root;
 
-document.title = "Oryh Console";
+const loading = consoleLoadingMessage();
+document.documentElement.lang = loading.language;
+document.title = "ORYH Console";
 root.render(
   <StrictMode>
     <Suspense
       fallback={(
-        <main className="console-entry-loading" aria-busy="true" aria-label={zhCN.main.message}>
+        <main className="console-entry-loading" aria-busy="true" aria-label={loading.label}>
           <OryhLogo />
-          <p>{zhCN.main.message2}</p>
+          <p>{loading.label}</p>
         </main>
       )}
     >

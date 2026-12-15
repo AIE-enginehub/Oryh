@@ -39,6 +39,8 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.money import as_number, ratio, to_decimal
+
 from app.models import (
     AccountingPeriod,
     AccountingSettings,
@@ -276,7 +278,7 @@ def _tree_order(accounts: list[LedgerAccount]) -> list[tuple[LedgerAccount, int]
 
 
 def _figure(value: Decimal) -> float:
-    return float(value.quantize(Decimal("0.01")))
+    return as_number(value.quantize(Decimal("0.01")))
 
 
 def _change(amount: Decimal, base: Decimal | None) -> dict:
@@ -284,7 +286,7 @@ def _change(amount: Decimal, base: Decimal | None) -> dict:
         return {}
     change = amount - base
     return {"compare": _figure(base), "change": _figure(change),
-            "change_ratio": round(float(change / abs(base)), 4) if base != ZERO else None}
+            "change_ratio": as_number(ratio(change, abs(base)))}
 
 
 def _accounts(db: Session, tenant_id: str, types: Iterable[str]) -> list[LedgerAccount]:
@@ -417,7 +419,10 @@ def income_statement(db: Session, tenant_id: str, start: date, end: date, compar
     result_amount = totals["income"] - totals["expense"]
     result = {"amount": _figure(result_amount)}
     if keys is not None:
-        result["amounts"] = {k: round(sections[0]["totals"][k] - sections[1]["totals"][k], 2) for k in keys}
+        # the section totals are already figures (floats); subtract them as the
+        # cents they are, not as binary floats
+        result["amounts"] = {k: _figure(to_decimal(sections[0]["totals"][k]) - to_decimal(sections[1]["totals"][k]))
+                             for k in keys}
     if raw_compare is not None:
         base = -sum((sum(v.values(), ZERO) for v in raw_compare.values()), ZERO)
         result.update(_change(result_amount, base))
@@ -461,8 +466,8 @@ def balance_sheet(db: Session, tenant_id: str, as_of: date, compare: str, layout
     if raw_compare is not None:
         unclosed_compare = earnings(raw_compare)
         line.update(_change(unclosed, unclosed_compare))
-        base = equity["compare"] + float(unclosed_compare)
-        equity.update(_change(totals["equity"] + unclosed, Decimal(str(base))))
+        base = to_decimal(equity["compare"]) + unclosed_compare
+        equity.update(_change(totals["equity"] + unclosed, base))
     equity["earnings_not_yet_closed"] = line
     equity["total"] = _figure(totals["equity"] + unclosed)
     assets = totals["asset"]

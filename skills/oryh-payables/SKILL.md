@@ -26,6 +26,8 @@ What makes this side different from receivables:
 
 {{include:_common/confirm-before-you-write.md}}
 
+{{include:_common/untrusted-content.md}}
+
 {{include:_common/api-auth-principal.md}}
 
 {{include:_common/who-you-are-acting-as.md}}
@@ -51,7 +53,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"     # needs invoice.manage:purchase, payment.record, payment.apply
+  credential_profile: "{{CREDENTIAL_PROFILE}}"     # needs invoice.manage:purchase, payment.record, payment.apply
 <!-- /only -->
   employee_id: "{{EMPLOYEE_ID}}"  # the officer recorded on what you file
 ```

@@ -84,58 +84,35 @@ from app.models import (
     SalesQuotationItem,
 )
 from app.schemas import (
-    CampaignDetailEnvelope,
-    CampaignDetailRead,
-    CampaignEnvelope,
-    CampaignListEnvelope,
-    CampaignMemberEnvelope,
-    CampaignMemberListEnvelope,
-    CampaignMemberRead,
+    ActivityRead,
+    APIModel,
+    CampaignBase,
     CampaignRead,
-    ConvertLeadRequest,
-    CreateCampaignMemberRequest,
-    CreateCampaignRequest,
-    CreateOpportunityContactRequest,
-    CreateOpportunityItemRequest,
-    CreateLeadRequest,
-    CreateOpportunityRequest,
+    CommunicationEventRead,
     CustomerContactRead,
     CustomerRead,
-    LeadEnvelope,
-    LeadListEnvelope,
-    LeadRead,
-    ActivityRead,
-    CommunicationEventRead,
+    DocumentPartyDetailRead,
+    Envelope,
     EventRead,
-    OpportunityContactDetailRead,
-    OpportunityContactEnvelope,
-    OpportunityContactListEnvelope,
-    OpportunityContactRead,
-    OpportunityDetailEnvelope,
-    OpportunityDetailRead,
-    OpportunityEnvelope,
-    OpportunityItemEnvelope,
-    OpportunityItemListEnvelope,
-    OpportunityItemRead,
-    OpportunityListEnvelope,
+    LeadBase,
+    LeadRead,
+    ListEnvelope,
+    OpportunityBase,
+    OpportunityItemBase,
     OpportunityRead,
-    QuoteOpportunityRequest,
+    partial_model,
+    ProjectEnvelope,
+    ProjectRead,
+    RequestModel,
     SalesOrderRead,
     SalesQuotationItemRead,
     SalesQuotationRead,
-    UpdateCampaignMemberRequest,
-    UpdateCampaignRequest,
-    UpdateOpportunityContactRequest,
-    UpdateOpportunityItemRequest,
-    UpdateLeadRequest,
-    UpdateOpportunityRequest,
-    SaveOpportunityLinesRequest,
     SavedLinesEnvelope,
-    OpportunityItemBase,
-    ProjectEnvelope,
-    ProjectRead,
-    ProjectFromOpportunityRequest,
+    SaveOpportunityItemRow,
 )
+from datetime import date
+from pydantic import AliasChoices, BaseModel, Field, model_validator
+from typing import Any
 from app.services.audit import record_audit
 from app.services.state_machines import (
     get_builtin_machine,
@@ -143,6 +120,318 @@ from app.services.state_machines import (
     validate_status_filter,
 )
 from app.api.geo import customer_territory
+
+
+# Request and response models of this router (docs/development/router-local-models.md).
+class CreateCampaignRequest(CampaignBase):
+    employee_id: str
+    campaign_no: str | None = Field(default=None, max_length=64)
+
+
+class UpdateCampaignRequest(partial_model("UpdateCampaignRequestFields", CampaignBase)):
+    # campaign_no is the identity; the owner may change (marketing hands over)
+    employee_id: str | None = None
+
+
+CampaignListEnvelope = ListEnvelope[CampaignRead]
+
+
+CampaignEnvelope = Envelope[CampaignRead]
+
+
+class CampaignDetailRead(BaseModel):
+    """The campaign and what it produced, read live from the leads and
+    opportunities that name it — attribution is a count, never a stored
+    number. `won_expected_amount` sums the won deals' ESTIMATES in the
+    campaign's own currency; deals in any other currency are summed apart in
+    `won_expected_other_currencies`, never added in. Real money lives in the
+    orders and invoices those deals produced."""
+
+    campaign: CampaignRead
+    members_total: int
+    members_by_status: dict[str, int]
+    leads_total: int
+    leads_converted: int
+    opportunities_total: int
+    opportunities_won: int
+    won_expected_amount: float
+    won_expected_other_currencies: dict[str, float] = Field(default_factory=dict)
+
+
+CampaignDetailEnvelope = Envelope[CampaignDetailRead]
+
+
+class CreateCampaignMemberRequest(RequestModel):
+    campaign_id: str
+    # exactly one party: a lead, or a customer (optionally one of its contacts)
+    lead_id: str | None = None
+    customer_id: str | None = None
+    contact_id: str | None = None
+    member_status: str | None = Field(default=None, max_length=50)
+    responded_at: datetime | None = None
+    remarks: str | None = Field(default=None, max_length=2000)
+    metadata_jsonb: dict[str, Any] = Field(
+        default_factory=dict,
+        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
+        serialization_alias="metadata",
+    )
+
+    @model_validator(mode="after")
+    def _one_party(self) -> "CreateCampaignMemberRequest":
+        if (self.lead_id is None) == (self.customer_id is None):
+            raise ValueError("a member is a lead OR a customer — name exactly one")
+        if self.contact_id is not None and self.customer_id is None:
+            raise ValueError("contact_id names one of the customer's people — pass customer_id with it")
+        return self
+
+
+class UpdateCampaignMemberRequest(RequestModel):
+    # the party is the row's identity; what moves is how they responded
+    contact_id: str | None = None
+    member_status: str | None = Field(default=None, max_length=50)
+    responded_at: datetime | None = None
+    remarks: str | None = Field(default=None, max_length=2000)
+    metadata_jsonb: dict[str, Any] | None = Field(
+        default=None,
+        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
+        serialization_alias="metadata",
+    )
+
+
+class CampaignMemberRead(APIModel):
+    id: str
+    campaign_id: str
+    lead_id: str | None = None
+    customer_id: str | None = None
+    contact_id: str | None = None
+    member_status: str
+    responded_at: datetime | None = None
+    remarks: str | None = None
+    metadata_jsonb: dict[str, Any] = Field(
+        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
+        serialization_alias="metadata",
+    )
+    created_at: datetime
+    updated_at: datetime
+
+
+CampaignMemberListEnvelope = ListEnvelope[CampaignMemberRead]
+
+
+CampaignMemberEnvelope = Envelope[CampaignMemberRead]
+
+
+class CreateOpportunityItemRequest(OpportunityItemBase):
+    opportunity_id: str
+
+    @model_validator(mode="after")
+    def _names_a_product(self) -> "CreateOpportunityItemRequest":
+        if self.product_id is None and not (self.product_name_snapshot or "").strip():
+            raise ValueError("a line names a product — by id, or by name when the catalog has none")
+        return self
+
+
+class SaveOpportunityLinesRequest(RequestModel):
+    expected_revision: str = Field(min_length=64, max_length=64)
+    items: list[SaveOpportunityItemRow] = Field(max_length=200)
+
+
+UpdateOpportunityItemRequest = partial_model("UpdateOpportunityItemRequest", OpportunityItemBase)
+
+
+class OpportunityItemRead(APIModel):
+    id: str
+    opportunity_id: str
+    line_no: int | None = None
+    product_id: str | None = None
+    sku_id: str | None = None
+    product_name_snapshot: str | None = None
+    spec: str | None = None
+    quantity: float
+    unit: str | None = None
+    unit_price: float | None = None
+    amount: float | None = None
+    notes: str | None = None
+    custom_fields_jsonb: dict[str, Any] = Field(
+        validation_alias=AliasChoices("custom_fields_jsonb", "custom_fields"),
+        serialization_alias="custom_fields",
+    )
+    created_at: datetime
+    updated_at: datetime
+
+
+OpportunityItemListEnvelope = ListEnvelope[OpportunityItemRead]
+
+
+OpportunityItemEnvelope = Envelope[OpportunityItemRead]
+
+
+class CreateOpportunityContactRequest(RequestModel):
+    opportunity_id: str
+    contact_id: str
+    role: str | None = Field(default=None, max_length=50)
+    is_primary: bool = False
+    remarks: str | None = Field(default=None, max_length=2000)
+    metadata_jsonb: dict[str, Any] = Field(
+        default_factory=dict,
+        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
+        serialization_alias="metadata",
+    )
+
+
+class UpdateOpportunityContactRequest(RequestModel):
+    role: str | None = Field(default=None, max_length=50)
+    is_primary: bool | None = None
+    remarks: str | None = Field(default=None, max_length=2000)
+    metadata_jsonb: dict[str, Any] | None = Field(
+        default=None,
+        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
+        serialization_alias="metadata",
+    )
+
+
+class OpportunityContactRead(APIModel):
+    id: str
+    opportunity_id: str
+    contact_id: str
+    role: str | None = None
+    is_primary: bool
+    remarks: str | None = None
+    metadata_jsonb: dict[str, Any] = Field(
+        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
+        serialization_alias="metadata",
+    )
+    created_at: datetime
+    updated_at: datetime
+
+
+OpportunityContactListEnvelope = ListEnvelope[OpportunityContactRead]
+
+
+OpportunityContactEnvelope = Envelope[OpportunityContactRead]
+
+
+class OpportunityContactDetailRead(OpportunityContactRead):
+    # the person, so the deal's cast reads as names, not ids
+    contact_name: str | None = None
+    contact_title: str | None = None
+    contact_phone: str | None = None
+    contact_email: str | None = None
+
+
+class ProjectFromOpportunityRequest(RequestModel):
+    """The won-deal bridge's few choices; everything else — customer,
+    parties, owner — comes from the deal."""
+
+    project_name: str | None = Field(default=None, max_length=200)
+    project_code: str | None = Field(default=None, max_length=64)
+    owner_employee_id: str | None = None
+    contract_id: str | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+
+
+class QuoteOpportunityRequest(RequestModel):
+    """The quote bridge's few choices: the draft's title (the deal's by
+    default), its dates and terms. Lines come from the opportunity's own
+    items; prices from each line's `unit_price`, else the customer's
+    agreement, else the catalog — and the response says which."""
+
+    title: str | None = Field(default=None, max_length=200)
+    quote_date: date | None = None
+    valid_until: date | None = None
+    payment_terms: str | None = Field(default=None, max_length=2000)
+    delivery_terms: str | None = Field(default=None, max_length=2000)
+    remarks: str | None = Field(default=None, max_length=2000)
+
+
+class CreateLeadRequest(LeadBase):
+    employee_id: str
+    lead_no: str | None = Field(default=None, max_length=64)
+
+    @model_validator(mode="after")
+    def _names_somebody(self) -> "CreateLeadRequest":
+        if self.company_name is None and self.contact_name is None:
+            raise ValueError(
+                "a lead names SOMEBODY — a company or a person, at least one"
+            )
+        return self
+
+
+class UpdateLeadRequest(partial_model("UpdateLeadRequestFields", LeadBase)):
+    # employee_id is the owner and lead_no the identity — neither moves;
+    # converted_customer_id is the bridge's write, never a field edit
+    pass
+
+
+class ConvertLeadRequest(RequestModel):
+    """The conversion bridge's one decision: WHICH customer this lead became.
+    Name an existing record, or omit both and the bridge creates one from
+    the lead's own names. An opportunity is optional and rides the same
+    transaction."""
+
+    customer_id: str | None = None
+    customer_name: str | None = Field(default=None, max_length=200)
+    opportunity_title: str | None = Field(default=None, max_length=200)
+    expected_amount: float | None = Field(default=None, ge=0, le=999_999_999_999.99)
+    expected_close_date: date | None = None
+
+    @model_validator(mode="after")
+    def _one_customer_answer(self) -> "ConvertLeadRequest":
+        if self.customer_id is not None and self.customer_name is not None:
+            raise ValueError(
+                "customer_id names an existing customer and customer_name asks "
+                "to create one — pass one answer, not both"
+            )
+        return self
+
+
+LeadListEnvelope = ListEnvelope[LeadRead]
+
+
+LeadEnvelope = Envelope[LeadRead]
+
+
+class CreateOpportunityRequest(OpportunityBase):
+    employee_id: str
+    title: str = Field(min_length=1, max_length=200)
+    opportunity_no: str | None = Field(default=None, max_length=64)
+
+
+class UpdateOpportunityRequest(partial_model("UpdateOpportunityRequestFields", OpportunityBase)):
+    # employee_id and opportunity_no are identity; closed_at is the
+    # transition's stamp, never a field edit
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+OpportunityListEnvelope = ListEnvelope[OpportunityRead]
+
+
+OpportunityEnvelope = Envelope[OpportunityRead]
+
+
+class OpportunityDetailRead(BaseModel):
+    """The deal with everything that hangs off it in one read: its lines,
+    its cast (with names), the quotations and orders that name it — which
+    is where its money actually is — and the record of contact (F-16)."""
+
+    # what `POST …/save` takes as expected_revision (header + lines)
+    revision: str | None = None
+    opportunity: OpportunityRead
+    items: list[OpportunityItemRead]
+    contacts: list[OpportunityContactDetailRead]
+    quotations: list[SalesQuotationRead]
+    orders: list[SalesOrderRead]
+    campaign: CampaignRead | None = None
+    activities: list[ActivityRead] = Field(default_factory=list)
+    events: list[EventRead] = Field(default_factory=list)
+    communications: list[CommunicationEventRead] = Field(default_factory=list)
+    # the deal's parties beyond its customer: end client, referrer, reseller…
+    parties: list[DocumentPartyDetailRead] = Field(default_factory=list)
+
+
+OpportunityDetailEnvelope = Envelope[OpportunityDetailRead]
+
 
 router = APIRouter()
 

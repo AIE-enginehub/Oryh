@@ -2,15 +2,14 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import Actor, ensure_may_act_on_user, get_actor, get_api_key_actor, get_user_key_actor, require_permission
 from app.core.config import settings
 from app.db.session import get_db
-from app.models import ApiKey, Tenant, User, generate_api_key, hash_api_key
-from app.services import interactive_keys
+from app.models import ApiKey, Tenant, User
 from app.services.audit import record_audit
 from app.api.roles import get_role_or_404
 from app.schemas import SkillReachEntry, SkillReachEnvelope, SkillReachRead
@@ -32,15 +31,6 @@ from app.services.bundles import (
 )
 
 router = APIRouter()
-
-
-def skill_bundle_user_for_update(tenant_id: str, user_id: str):
-    """Build the row-locking lookup used to serialize credential rotation."""
-    return (
-        select(User)
-        .where(User.id == user_id, User.tenant_id == tenant_id)
-        .with_for_update()
-    )
 
 
 @router.get("/connect-skill")
@@ -98,41 +88,30 @@ def my_skills_manifest(
         )
         if not item.received and "missing_capability" not in item.reasons
     ]
-    return {"data": data, "meta": {"total": len(data), "withheld": withheld, **bundle_identity(tenant)}}
+    identity = bundle_identity(tenant, user_id=actor.user_id)
+    return {"data": data, "meta": {"total": len(data), "withheld": withheld, **identity}}
 
 
 @router.get("/my/skill-bundle")
 def my_skill_bundle(
     actor: Annotated[Actor, Depends(get_api_key_actor)],
     db: Annotated[Session, Depends(get_db)],
-    x_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
 ):
-    """Self-service bundle refresh for a local agent: re-render the caller's
-    eligible skills using the key it presented — the caller already holds the
-    plaintext, so nothing is rotated and other devices keep working. Admin
-    issuance (POST /users/{id}/skill-bundle) remains the way to mint or
-    revoke credentials.
-
-    A tenant service key gets the tenant's bundle. That is how the workflow
-    admin agent is deployed — it acts for the company, not a person, so its
-    writes must stay attributable to `key:<id>` rather than borrowing an
-    admin who did not do the work."""
+    """Download the caller's skills without issuing or including credentials."""
     if actor.kind == "user":
         holder = db.get(User, actor.user_id)
         filename_stem = holder.email.split("@")[0]
         tenant_id = holder.tenant_id
     else:
         key = db.get(ApiKey, actor.credential_id)
-        holder = BundleFor.tenant_service(actor.tenant_id, (key.label if key else None) or "service")
+        holder = BundleFor.tenant_service(actor.tenant_id, (key.label if key else None) or "service", actor.credential_id)
         filename_stem = "service"
         tenant_id = actor.tenant_id
     # Only a bypassing principal gets the "everything" stand-in: a hosted flow
     # agent carries real grants, so its bundle is filtered by them and it never
     # receives, say, the access-admin skill it could not execute anyway.
     permissions = service_permissions() if actor.bypasses_permissions else actor.permissions
-    zip_bytes, skill_names = build_bundle_zip(
-        db, user=holder, permissions=permissions, api_key_plaintext=x_api_key
-    )
+    zip_bytes, skill_names = build_bundle_zip(db, user=holder, permissions=permissions)
     record_audit(
         db,
         tenant_id=actor.tenant_id,
@@ -152,7 +131,7 @@ def my_skill_bundle(
             "Content-Disposition": f'attachment; filename="{filename}"',
             "Cache-Control": "no-store",
             "Pragma": "no-cache",
-            "Idempotency-Replayable": "false",   # the zip carries the key it was rendered with
+            "Idempotency-Replayable": "false",
         },
     )
 
@@ -299,18 +278,10 @@ def generate_skill_bundle(
     actor: Annotated[Actor, Depends(get_actor)],
     db: Annotated[Session, Depends(get_db)],
 ):
-    """Generate the user's personal skill bundle: rotate their user-bound API
-    key (previous keys are deactivated — old bundles die immediately), render
-    every skill their role's capabilities cover, and stream a zip. Nothing
-    rendered is stored server-side."""
+    """Download the user’s skills without changing any device credentials."""
     require_permission(actor, "users.manage")
     require_permission(actor, "keys.manage")
-    # Serialize the complete read-disable-create rotation for this principal.
-    # PostgreSQL row locks also cover the first bundle issuance because the
-    # user row already exists; SQLite accepts the clause as a test-compatible
-    # no-op. A second concurrent issuance waits, then revokes the first one's
-    # newly-created key before minting its own.
-    user = db.scalar(skill_bundle_user_for_update(actor.tenant_id, user_id))
+    user = db.scalar(select(User).where(User.id == user_id, User.tenant_id == actor.tenant_id))
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     if user.status != "active":
@@ -319,37 +290,7 @@ def generate_skill_bundle(
 
     permissions = permissions_of_role(db, actor.tenant_id, user.role)
 
-    # rotation: one live personal key per user
-    old_keys = db.scalars(
-        select(ApiKey).where(
-            ApiKey.tenant_id == actor.tenant_id,
-            ApiKey.user_id == user.id,
-            ApiKey.is_active.is_(True),
-        )
-    ).all()
-    for old in old_keys:
-        old.is_active = False
-    plaintext = generate_api_key()
-    new_key = ApiKey(
-        tenant_id=actor.tenant_id,
-        key_hash=hash_api_key(plaintext),
-        label="skill-bundle",
-        user_id=user.id,
-        role=user.role,
-        is_active=True,
-    )
-    # Interactive personal key: it lands rendered in markdown on somebody's
-    # machine, so it expires and refreshes. The refresh token travels in a
-    # response header, never inside the zip — everything in the zip gets
-    # unpacked into a skills directory, which is exactly where a durable
-    # credential must not live.
-    refresh_plaintext = interactive_keys.make_interactive(new_key)
-    db.add(new_key)
-    db.flush()
-
-    zip_bytes, skill_names = build_bundle_zip(
-        db, user=user, permissions=permissions, api_key_plaintext=plaintext
-    )
+    zip_bytes, skill_names = build_bundle_zip(db, user=user, permissions=permissions)
     record_audit(
         db,
         tenant_id=actor.tenant_id,
@@ -357,11 +298,7 @@ def generate_skill_bundle(
         entity_type="user",
         entity_id=user.id,
         actor=actor.label,
-        detail={
-            "skills": skill_names,
-            "new_key_id": new_key.id,
-            "rotated_key_ids": [k.id for k in old_keys],
-        },
+        detail={"skills": skill_names},
     )
     db.commit()
 
@@ -373,7 +310,5 @@ def generate_skill_bundle(
             "Content-Disposition": f'attachment; filename="{filename}"',
             "Cache-Control": "no-store",
             "Pragma": "no-cache",
-            "X-Oryh-Refresh-Token": refresh_plaintext,
-            "X-Oryh-Key-Expires-At": new_key.expires_at.isoformat(),
         },
     )

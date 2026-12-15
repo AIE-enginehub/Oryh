@@ -16,6 +16,8 @@ customer's signature, so YOU advance the states as the facts happen.
 
 {{include:_common/confirm-before-you-write.md}}
 
+{{include:_common/untrusted-content.md}}
+
 ## The Vocabularies Are The Workspace's
 
 Every `*_type`, `outcome`, `role`, `channel`, `lost_reason` and member
@@ -49,7 +51,7 @@ per record: when a lead already has your open todo, a new next step is a
 oryh:
 <!-- only: bundle -->
   api_base_url: "{{ORYH_API_BASE_URL}}"  # every API path below hangs off THIS — already complete
-  api_key: "{{ORYH_API_KEY}}"            # the salesperson's personal key
+  credential_profile: "{{CREDENTIAL_PROFILE}}"            # local profile
 <!-- /only -->
   employee_id: "{{EMPLOYEE_ID}}"         # whose pipeline this is
 ```

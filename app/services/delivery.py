@@ -3,7 +3,7 @@
 import re
 
 # A skill reaches an agent two ways. A BUNDLE is files on the person's machine:
-# a key rendered in, HTTP calls, bundled scripts, a manifest to re-sync. MCP is
+# a local profile reference, HTTP calls, bundled scripts, a manifest to re-sync. MCP is
 # a connection: the client carries the OAuth token, every call is a tool, the
 # server serves the current text. Text true of only one carries a marker line
 # on each side — `<!-- only: bundle -->` or `<!-- only: mcp -->`, closed by

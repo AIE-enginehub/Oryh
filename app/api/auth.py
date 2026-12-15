@@ -178,6 +178,8 @@ def get_current_user(
 @router.post("/token/refresh")
 def refresh_api_key(
     payload: TokenRefreshRequest,
+    request: Request,
+    response: Response,
     db: Annotated[Session, Depends(get_db)],
 ):
     """Exchange a refresh token for a fresh interactive key pair.
@@ -185,18 +187,33 @@ def refresh_api_key(
     Unauthenticated by design — the caller's key has usually just expired; the
     refresh token IS the credential here, matched by exact hash against a
     256-bit space, which is why no throttle is needed. Rotation is in place:
-    the old key stops working the moment this returns, and any bundle rendered
-    with it goes stale until the agent re-syncs.
+    only the private credential file needs updating. A migration that submits
+    both credentials must prove that they belong to the same device.
     """
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Idempotency-Replayable"] = "false"
+    migration = request.headers.get("X-Oryh-Migrate")
+    legacy = request.headers.get("X-API-Key") if migration else None
+    if migration and not legacy:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="device credential required")
+    return refresh_interactive_key(payload, db, legacy=legacy, verify_only=migration == "verify")
+
+
+def refresh_interactive_key(
+    payload: TokenRefreshRequest, db: Session, *, legacy: str | None = None, verify_only: bool = False,
+):
+    """Shared OAuth and device rotation. Only migration requires a matching old key."""
     presented = hash_api_key(payload.refresh_token)
     api_key = db.scalar(
-        select(ApiKey).where(ApiKey.refresh_token_hash == presented, ApiKey.is_active.is_(True))
+        select(ApiKey).where(ApiKey.refresh_token_hash == presented, ApiKey.is_active.is_(True)).with_for_update()
     )
+    if legacy is not None and (api_key is None or api_key.key_hash != hash_api_key(legacy)):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="device credential mismatch")
     if api_key is None:
         api_key = db.scalar(
             select(ApiKey).where(
                 ApiKey.prior_refresh_token_hash == presented, ApiKey.is_active.is_(True)
-            )
+            ).with_for_update()
         )
         if api_key is not None and not interactive_keys.within_retry_grace(api_key):
             # A spent token outside the retry window means a second party holds
@@ -232,6 +249,8 @@ def refresh_api_key(
 
     bind_tenant_context(db, api_key.tenant_id)
     db.info["audit_actor"] = f"key:{api_key.id}"
+    if verify_only:
+        return envelope({"matched": True})
     key_plain, refresh_plain = interactive_keys.rotate(api_key)
     db.commit()
     return envelope(
@@ -422,7 +441,7 @@ def me(
     # a client that cached what this credential could see compares this on
     # its next call: a grant revoked since narrows lists without a word
     data["permissions_fingerprint"] = permissions_fingerprint(actor.permissions)
-    data.update(bundle_identity(db.get(Tenant, actor.tenant_id)))
+    data.update(bundle_identity(db.get(Tenant, actor.tenant_id), user_id=user.id))
     return envelope(data)
 
 

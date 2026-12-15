@@ -454,7 +454,7 @@ describe("tenant users workspace", () => {
     })));
   });
 
-  it("confirms credential rotation before downloading an active user's Skill bundle", async () => {
+  it("describes a credential-free download before generating an active user's Skill bundle", async () => {
     const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const user = userEvent.setup();
     renderPage();
@@ -498,7 +498,7 @@ describe("tenant users workspace", () => {
     expect(within(selfRow!).queryByRole("button", { name: zhCN.pagesUsersPage.name22 })).not.toBeInTheDocument();
   });
 
-  it("warns that rotation may have happened when bundle delivery is uncertain", async () => {
+  it("permits a safe retry when bundle delivery is uncertain", async () => {
     api.generateUserSkillBundle.mockRejectedValueOnce(new Error("connection closed"));
     const user = userEvent.setup();
     renderPage();

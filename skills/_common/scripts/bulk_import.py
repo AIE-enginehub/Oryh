@@ -15,8 +15,7 @@ Usage (from this skill's directory):
     python3 scripts/bulk_import.py --kind inventory rows.json --expected-rows 1000
 
 rows.json is a JSON array of row objects exactly as references/api.md gives
-for the family. Connection: --base-url/--api-key flags, then
-ORYH_BASE_URL/ORYH_API_KEY environment variables, then the bundle's values.
+for the family. Connection: the installed profile or --credentials <private-file>.
 
 `--expected-rows N` is the number of data rows the SHEET has — read off its
 last row number, not counted from what you extracted. A file reader that stops
@@ -53,15 +52,8 @@ from __future__ import annotations
 import argparse
 import collections
 import json
-import os
 import sys
-import urllib.error
-import urllib.request
 
-# Rendered per person at bundle download; the repo copy keeps the literal
-# placeholder, which _configured() treats as "not set".
-DEFAULT_BASE_URL = "{{ORYH_BASE_URL}}"
-DEFAULT_API_KEY = "{{ORYH_API_KEY}}"
 
 SERVER_MAX_ROWS = 500
 # kind → the bulk route. Master data lives at /{kind}/bulk; the stock take is
@@ -75,37 +67,13 @@ ENDPOINTS = {
 KINDS = tuple(ENDPOINTS)
 
 
-def _configured(flag: str | None, env: str, rendered: str) -> str:
-    if flag:
-        return flag
-    if os.environ.get(env):
-        return os.environ[env]
-    return "" if rendered.startswith("{{") else rendered
-
-
-def _site_origin(base_url: str) -> str:
-    """The site origin, whichever address was handed in. Bundles now surface
-    `api_base_url` (…/api/v1) more prominently than the bare site URL, so a
-    caller passing that to --base-url is the likely mistake, not an exotic one —
-    and it would build …/api/v1/api/v1/… , a 404 blamed on the server. Trimming
-    a trailing API prefix costs nothing and cannot misfire: no site origin ends
-    in /api/v1."""
-    trimmed = base_url.rstrip("/")
-    return trimmed[: -len("/api/v1")] if trimmed.endswith("/api/v1") else trimmed
-
-
-def _post_chunk(base_url: str, api_key: str, kind: str, payload: dict) -> dict:
-    request = urllib.request.Request(
-        f"{_site_origin(base_url)}/api/v1{ENDPOINTS[kind]}",
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json", "X-API-Key": api_key},
-        method="POST",
-    )
-    with urllib.request.urlopen(request, timeout=300) as response:
-        return json.loads(response.read().decode("utf-8"))["data"]
+def _post_chunk(client, kind, payload):
+    return client.post(ENDPOINTS[kind], payload, timeout=300)[1]
 
 
 def main() -> int:
+    import oryh_credentials as credentials
+
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("rows_file", help="JSON array of normalised row objects")
     parser.add_argument("--kind", required=True, choices=KINDS)
@@ -113,15 +81,10 @@ def main() -> int:
     parser.add_argument("--on-error", choices=("abort", "skip"), default="abort")
     parser.add_argument("--chunk-size", type=int, default=SERVER_MAX_ROWS)
     parser.add_argument("--expected-rows", type=int, help="data rows the sheet has, from its last row number")
-    parser.add_argument("--base-url", help="server base URL; the API root is accepted too (default: env ORYH_BASE_URL, then bundle)")
-    parser.add_argument("--api-key", help="user-bound API key (default: env ORYH_API_KEY, then bundle)")
+    credentials.arguments(parser)
     args = parser.parse_args()
 
-    base_url = _configured(args.base_url, "ORYH_BASE_URL", DEFAULT_BASE_URL)
-    api_key = _configured(args.api_key, "ORYH_API_KEY", DEFAULT_API_KEY)
-    if not base_url or not api_key:
-        print("no base URL / API key: pass --base-url/--api-key or set ORYH_BASE_URL/ORYH_API_KEY", file=sys.stderr)
-        return 1
+    client = credentials.from_args(args)
     if not 1 <= args.chunk_size <= SERVER_MAX_ROWS:
         print(f"--chunk-size must be 1..{SERVER_MAX_ROWS}", file=sys.stderr)
         return 1
@@ -159,20 +122,12 @@ def main() -> int:
         chunk = rows[offset : offset + args.chunk_size]
         try:
             data = _post_chunk(
-                base_url, api_key, args.kind,
+                client, args.kind,
                 {"rows": chunk, "dry_run": not args.apply, "on_error": args.on_error},
             )
-        except urllib.error.HTTPError as error:
-            body = error.read().decode("utf-8", "replace")
-            try:
-                detail = json.loads(body).get("detail", body)
-            except json.JSONDecodeError:
-                detail = body
-            print(f"HTTP {error.code} on rows {offset}..{offset + len(chunk) - 1}: {detail}", file=sys.stderr)
-            stopped_at_row = offset
-            break
-        except (urllib.error.URLError, TimeoutError) as error:
-            print(f"connection failed on rows {offset}..{offset + len(chunk) - 1}: {error}", file=sys.stderr)
+        except (credentials.CredentialError, OSError) as error:
+            detail = str(error) if isinstance(error, credentials.CredentialError) else "connection failed"
+            print(f"Stopped on rows {offset}..{offset + len(chunk) - 1}: {detail}", file=sys.stderr)
             stopped_at_row = offset
             break
 
@@ -213,4 +168,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import oryh_credentials as credentials
+
+    sys.exit(credentials.run_cli(main))

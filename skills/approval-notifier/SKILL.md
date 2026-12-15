@@ -42,7 +42,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, the links in the message point here
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"        # tenant service key; the notifier reads queues for the tenant
+  credential_profile: "{{CREDENTIAL_PROFILE}}"        # tenant service key; the notifier reads queues for the tenant
 <!-- /only -->
 notify:
   employee_id: "the person this concerns"

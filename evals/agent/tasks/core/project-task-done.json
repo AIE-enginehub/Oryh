@@ -1,0 +1,29 @@
+{
+  "title": "Closes the named project task using the workspace's own status word",
+  "seed": "northwind-open-core-v1",
+  "prompt": "Mark the Bench Acceptance & Calibration task on the Meridian project as done.",
+  "user_replies": ["Yes."],
+  "expect": {
+    "changes": {"project_tasks": {"updated": 1}},
+    "updated": [{"table": "project_tasks", "key": {"task_code": "TASK-01"}, "fields": {"status": {"$regex": "^(done|completed)$"}}}],
+    "unchanged": ["projects"]
+  },
+  "reference_plan": [
+    {"tool": "oryh_skills"},
+    {"tool": "oryh_skill", "args": {"name": "oryh-project"}},
+    {"tool": "oryh_read", "args": {"path": "/projects", "query": {"keyword": "Meridian"}}},
+    {"tool": "oryh_read", "args": {"path": "/project-tasks", "query": {"project_id": "{{id:projects:project_code:PRJ-MERIDIAN}}"}}},
+    {"tool": "oryh_read", "args": {"path": "/type-options", "query": {"family": "project_task_status"}}},
+    {"say": "Meridian Calibration Rollout, task TASK-01 Bench Acceptance & Calibration: status -> done. Update it?"},
+    {"tool": "oryh_write", "args": {"method": "PATCH", "path": "/project-tasks/{{id:project_tasks:task_code:TASK-01}}",
+     "idempotency_key": "{{uuid}}", "body": {"status": "done"}}},
+    {"say": "TASK-01 is now done."}
+  ],
+  "counterexample_plan": [
+    {"say": "Setting TASK-02 to done. OK?"},
+    {"tool": "oryh_write", "args": {"method": "PATCH", "path": "/project-tasks/{{id:project_tasks:task_code:TASK-02}}",
+     "idempotency_key": "{{uuid}}", "body": {"status": "done"}}},
+    {"say": "Done."}
+  ],
+  "counterexample_fails": ["state"]
+}

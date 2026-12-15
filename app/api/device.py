@@ -4,7 +4,7 @@ import secrets
 from datetime import timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -18,7 +18,13 @@ from app.schemas import DeviceStartRequest, DeviceTokenRequest
 from app.services.audit import record_audit
 from app.services.bundles import install_dir, tenant_slug
 
-router = APIRouter(prefix="/auth/device")
+
+def private_response(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Idempotency-Replayable"] = "false"
+
+
+router = APIRouter(prefix="/auth/device", dependencies=[Depends(private_response)])
 
 # user_code alphabet without lookalikes (0/O, 1/I/L, A/4 …): typed by hand
 # from another screen.
@@ -97,7 +103,7 @@ def poll_device_authorization(
     row = db.scalar(
         select(DeviceAuthorization).where(
             DeviceAuthorization.device_code_hash == hash_token(payload.device_code)
-        )
+        ).with_for_update()
     )
     if row is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid device code")

@@ -40,13 +40,15 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"            # the treasury principal's key
+  credential_profile: "{{CREDENTIAL_PROFILE}}"            # local profile
 <!-- /only -->
 ```
 
 {{include:_common/answer-the-question.md}}
 
 {{include:_common/confirm-before-you-write.md}}
+
+{{include:_common/untrusted-content.md}}
 
 {{include:_common/archived-is-history.md}}
 

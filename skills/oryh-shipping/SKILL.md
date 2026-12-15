@@ -37,7 +37,7 @@ oryh:
   base_url: "{{ORYH_BASE_URL}}"
 <!-- only: bundle -->
   api_base_url: "{{ORYH_API_BASE_URL}}"
-  api_key: "{{ORYH_API_KEY}}"
+  credential_profile: "{{CREDENTIAL_PROFILE}}"
 <!-- /only -->
 ```
 

@@ -54,7 +54,31 @@ from app.api.visibility import entity_visible
 from app.core.entity_types import KIND_SPLIT_MACHINE_TYPES
 from app.core.permissions import permissions_cover_any_scope
 from app.services.bundles import audience_by_skill
-from app.schemas import _hosted_runner_holds
+from app.schemas import (
+    _hosted_runner_holds,
+    ApiKeyRead,
+    APIModel,
+    AttachmentRead,
+    AuditLogRead,
+    ContractRead,
+    CreateApiKeyRequest,
+    CreateApiKeyResponse,
+    CustomerRead,
+    DocumentPartyDetailRead,
+    Envelope,
+    ListEnvelope,
+    OpportunityRead,
+    ProjectBase,
+    ProjectEnvelope,
+    ProjectRead,
+    RequestModel,
+    TenantBase,
+    TenantRead,
+    TypeOptionName,
+    UpdateApiKeyRequest,
+)
+from datetime import datetime
+from pydantic import BaseModel, Field
 from app.services.provisioning import unheld_shipped_capabilities
 from app.api.registry import KEYWORD, ORDER_BY, PAGE, SIZE, Filter, GetResource, ListResource, register
 from app.api.business_rules import flow_text_carries_requirements, published_rule_index
@@ -112,38 +136,6 @@ from app.models import (
     User,
     Vendor,
 )
-from app.schemas import (
-    ApiKeyEnvelope,
-    ApiKeyListEnvelope,
-    ApiKeyOwnerListEnvelope,
-    ApiKeyOwnerRead,
-    ApiKeyRead,
-    AttachmentRead,
-    AuditLogRead,
-    CreateApiKeyEnvelope,
-    CreateApiKeyRequest,
-    CreateApiKeyResponse,
-    CreateAttachmentRequest,
-    CreateProjectRequest,
-    CreateTenantRequest,
-    CreateTenantResponse,
-    CreateTypeOptionRequest,
-    ProjectEnvelope,
-    ProjectListEnvelope,
-    ProjectRead,
-    TenantRead,
-    TypeOptionEnvelope,
-    TypeOptionListEnvelope,
-    TypeOptionRead,
-    UpdateApiKeyRequest,
-    UpdateProjectRequest,
-    UpdateTypeOptionRequest,
-    ProjectDetailEnvelope,
-    ProjectDetailRead,
-    CustomerRead,
-    OpportunityRead,
-    ContractRead,
-)
 from app.services.audit import record_audit
 from app.core.type_options import (
     TYPE_FAMILIES,
@@ -155,6 +147,107 @@ from app.services.provisioning import (
 )
 from app.services.tenants import create_tenant_with_api_key
 from app.services.type_options import require_type_option
+
+
+# Request and response models of this router (docs/development/router-local-models.md).
+class CreateProjectRequest(ProjectBase):
+    project_name: str = Field(max_length=200)
+
+
+class UpdateProjectRequest(ProjectBase):
+    pass
+
+
+ProjectListEnvelope = ListEnvelope[ProjectRead]
+
+
+class CreateTenantRequest(TenantBase):
+    name: str = Field(max_length=200)
+    initial_api_key_label: str | None = Field(default="default", max_length=200)
+
+
+ApiKeyListEnvelope = ListEnvelope[ApiKeyRead]
+
+
+ApiKeyEnvelope = Envelope[ApiKeyRead]
+
+
+class ApiKeyOwnerRead(APIModel):
+    id: str
+    name: str | None = None
+    email: str
+    role: str
+    employee_id: str | None = None
+    status: Literal["active"]
+
+
+ApiKeyOwnerListEnvelope = ListEnvelope[ApiKeyOwnerRead]
+
+
+class CreateTenantResponse(BaseModel):
+    tenant: TenantRead
+    api_key: ApiKeyRead
+    plain_text_api_key: str
+
+
+CreateApiKeyEnvelope = Envelope[CreateApiKeyResponse]
+
+
+class TypeOptionRead(APIModel):
+    id: str
+    family: str
+    name: str
+    kind: Literal["system", "custom"]
+    title: str | None = None
+    description: str | None = None
+    status: Literal["active", "archived"]
+    created_at: datetime
+    updated_at: datetime
+
+
+class CreateTypeOptionRequest(RequestModel):
+    family: str
+    name: TypeOptionName
+    title: str | None = Field(default=None, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+
+
+class UpdateTypeOptionRequest(RequestModel):
+    # status is editable on BOTH kinds (archiving a shipped value is the
+    # tenant's call); title/description only on custom rows — system rows'
+    # wording follows the catalog and would be overwritten on deploy
+    title: str | None = Field(default=None, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+    status: Literal["active", "archived"] | None = None
+
+
+TypeOptionEnvelope = Envelope[TypeOptionRead]
+
+
+TypeOptionListEnvelope = ListEnvelope[TypeOptionRead]
+
+
+class CreateAttachmentRequest(RequestModel):
+    filename: str = Field(max_length=255)
+    content_type: str = Field(max_length=100)
+    content_base64: str
+
+
+class ProjectDetailRead(BaseModel):
+    """The project and where it came from, in one read: the customer it is
+    for, the deal it came from, the contract it runs under, who owns it, and
+    every party to it (plan 2026-10-14)."""
+
+    project: ProjectRead
+    customer: CustomerRead | None = None
+    opportunity: OpportunityRead | None = None
+    contract: ContractRead | None = None
+    owner_employee_name: str | None = None
+    parties: list[DocumentPartyDetailRead] = Field(default_factory=list)
+
+
+ProjectDetailEnvelope = Envelope[ProjectDetailRead]
+
 
 router = APIRouter()
 

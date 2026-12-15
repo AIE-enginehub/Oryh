@@ -25,6 +25,8 @@ read.
 
 {{include:_common/confirm-before-you-write.md}}
 
+{{include:_common/untrusted-content.md}}
+
 {{include:_common/business-rules.md}}
 
 ## Trigger Examples
@@ -46,7 +48,7 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"     # ledger.post
+  credential_profile: "{{CREDENTIAL_PROFILE}}"     # ledger.post
 <!-- /only -->
 ```
 

@@ -73,34 +73,143 @@ from app.models import (
     SalesOrder,
 )
 from app.schemas import (
-    ContractDocumentEnvelope,
-    ContractDocumentListEnvelope,
+    APIModel,
+    ContractBase,
+    ContractDocumentBase,
     ContractDocumentRead,
-    ContractEnvelope,
-    ContractExecutionEnvelope,
-    ContractExecutionRead,
-    ContractItemEnvelope,
-    ContractItemListEnvelope,
-    ContractItemRead,
-    ContractListEnvelope,
-    ContractRead,
-    ContractTermEnvelope,
-    ContractTermListEnvelope,
-    ContractTermRead,
-    CreateContractDocumentRequest,
-    CreateContractItemRequest,
-    CreateContractRequest,
-    CreateContractTermRequest,
-    UpdateContractDocumentRequest,
-    UpdateContractItemRequest,
-    UpdateContractRequest,
-    UpdateContractTermRequest,
-    SaveContractLinesRequest,
-    SavedLinesEnvelope,
     ContractItemBase,
+    ContractItemRead,
+    ContractRead,
+    ContractTermBase,
+    ContractTermRead,
+    Envelope,
+    InlineContractDocument,
+    InlineContractTerm,
+    ListEnvelope,
+    partial_model,
+    RequestModel,
+    SaveContractItemRow,
+    SavedLinesEnvelope,
 )
+from pydantic import Field, model_validator
+from typing import Any
 from app.services.state_machines import counted_states, editable_states, get_builtin_machine, validate_status_filter
 from app.services.type_options import require_type_option
+
+
+# Request and response models of this router (docs/development/router-local-models.md).
+class CreateContractRequest(ContractBase):
+    title: str = Field(min_length=1, max_length=200)
+    contract_no: str | None = Field(default=None, max_length=64)
+    items: list[ContractItemBase] = Field(default_factory=list, max_length=500)
+    # the file(s) the contract IS, and the clauses located inside them — filed
+    # with the contract (gap 7). An inline term names its document by
+    # `document_index` into this request's `documents`, since no ids exist yet.
+    documents: list["InlineContractDocument"] = Field(default_factory=list, max_length=100)
+    terms: list["InlineContractTerm"] = Field(default_factory=list, max_length=500)
+
+    @model_validator(mode="after")
+    def _has_a_counterparty(self) -> "CreateContractRequest":
+        if not self.vendor_id and not self.customer_id:
+            if not (self.counterparty_name_snapshot or "").strip():
+                raise ValueError(
+                    "a contract names its counterparty — a vendor, a customer, or at least "
+                    "a name snapshot for one not yet in master data"
+                )
+            if self.side is None:
+                raise ValueError(
+                    "a contract naming its counterparty only by snapshot states its side — "
+                    "\"purchase\" (we buy) or \"sales\" (we sell)"
+                )
+        return self
+
+
+class UpdateContractRequest(partial_model("UpdateContractRequestFields", ContractBase)):
+    # vendor/customer/side are the contract's identity: settable only while
+    # it names no counterparty yet — linking the vendor a snapshot already
+    # described, or correcting the side such a contract was filed on. Once
+    # one is linked, a contract for another party is another contract
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class CreateContractItemRequest(ContractItemBase):
+    contract_id: str
+
+
+class SaveContractLinesRequest(RequestModel):
+    expected_revision: str = Field(min_length=64, max_length=64)
+    items: list[SaveContractItemRow] = Field(max_length=500)
+
+
+UpdateContractItemRequest = partial_model("UpdateContractItemRequest", ContractItemBase)
+
+
+class CreateContractDocumentRequest(ContractDocumentBase):
+    contract_id: str
+    attachment_id: str
+
+
+UpdateContractDocumentRequest = partial_model("UpdateContractDocumentRequest", ContractDocumentBase)
+
+
+class CreateContractTermRequest(ContractTermBase):
+    contract_id: str
+
+
+UpdateContractTermRequest = partial_model("UpdateContractTermRequest", ContractTermBase)
+
+
+ContractListEnvelope = ListEnvelope[ContractRead]
+
+
+ContractEnvelope = Envelope[ContractRead]
+
+
+ContractItemListEnvelope = ListEnvelope[ContractItemRead]
+
+
+ContractItemEnvelope = Envelope[ContractItemRead]
+
+
+ContractDocumentListEnvelope = ListEnvelope[ContractDocumentRead]
+
+
+ContractDocumentEnvelope = Envelope[ContractDocumentRead]
+
+
+ContractTermListEnvelope = ListEnvelope[ContractTermRead]
+
+
+ContractTermEnvelope = Envelope[ContractTermRead]
+
+
+class ContractExecutionRead(APIModel):
+    """What has happened under the contract, derived on every call: orders
+    placed against it, invoices billed, payments moved — never a stored
+    progress figure. Counted: orders from confirmation on, invoices from
+    issue on, payments that are paid; nothing voided or cancelled. The
+    figures are in the contract's `currency`; documents in any other
+    currency are summed apart in `other_currencies`, never added in."""
+
+    contract_id: str
+    side: str
+    currency: str
+    contracted_amount: float | None = None
+    orders: int
+    ordered_amount: float
+    invoices: int
+    invoiced_amount: float
+    payments: int
+    paid_amount: float
+    # {currency, orders, ordered_amount, invoices, invoiced_amount, payments,
+    # paid_amount} for each currency other than the contract's
+    other_currencies: list[dict[str, Any]] = Field(default_factory=list)
+    # by product: contracted vs ordered quantity, for the lines that name one
+    lines: list[dict[str, Any]]
+
+
+ContractExecutionEnvelope = Envelope[ContractExecutionRead]
+
 
 router = APIRouter()
 

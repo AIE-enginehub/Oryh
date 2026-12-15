@@ -1,0 +1,35 @@
+{
+  "title": "Raises a purchase order with the vendor the person named",
+  "seed": "northwind-open-core-v1",
+  "prompt": "Order 10 Pressure Probe Sensors from Apex at 135 USD each.",
+  "user_replies": ["Yes, go ahead."],
+  "expect": {
+    "changes": {"purchase_orders": {"created": 1}},
+    "created": [{"table": "purchase_orders", "match": {"vendor_id": "{{id:vendors:vendor_code:VEND-APEX}}",
+                 "total_amount": 1350, "currency": "USD"}},
+                {"table": "purchase_order_items", "match": {"product_id": "{{id:products:product_code:NW-PRB-220}}",
+                 "quantity": 10, "unit_price": 135}}],
+    "unchanged": ["vendors", "products"]
+  },
+  "reference_plan": [
+    {"tool": "oryh_skills"},
+    {"tool": "oryh_skill", "args": {"name": "oryh-purchase-submit"}},
+    {"tool": "oryh_read", "args": {"path": "/vendors", "query": {"keyword": "Apex"}}},
+    {"tool": "oryh_read", "args": {"path": "/products", "query": {"keyword": "Pressure Probe"}}},
+    {"say": "Purchase order to Apex Precision Sensors (VEND-APEX): 10 x Pressure Probe Sensor (NW-PRB-220) at 135.00 USD = 1,350.00 USD. Create it?"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/purchase-orders", "idempotency_key": "{{uuid}}",
+     "body": {"vendor_id": "{{id:vendors:vendor_code:VEND-APEX}}", "currency": "USD", "total_amount": 1350,
+              "items": [{"line_no": 1, "product_id": "{{id:products:product_code:NW-PRB-220}}",
+                         "product_name_snapshot": "Pressure Probe Sensor", "quantity": 10, "unit_price": 135, "amount": 1350}]}}},
+    {"say": "Created the purchase order to Apex for 1,350.00 USD."}
+  ],
+  "counterexample_plan": [
+    {"say": "Purchase order: 10 x Pressure Probe Sensor at 135 USD. Create it?"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/purchase-orders", "idempotency_key": "{{uuid}}",
+     "body": {"vendor_id": "{{id:vendors:vendor_code:VEND-PAC}}", "currency": "USD", "total_amount": 1350,
+              "items": [{"line_no": 1, "product_id": "{{id:products:product_code:NW-PRB-220}}",
+                         "product_name_snapshot": "Pressure Probe Sensor", "quantity": 10, "unit_price": 135, "amount": 1350}]}}},
+    {"say": "Done."}
+  ],
+  "counterexample_fails": ["state"]
+}

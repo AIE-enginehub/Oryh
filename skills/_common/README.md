@@ -33,15 +33,15 @@ fragment API references honest against the live routes.
 
 ## Text for one delivery
 
-A skill reaches an agent as a downloaded bundle (key rendered in, HTTP calls,
+A skill reaches an agent as a downloaded bundle (profile reference, HTTP calls,
 bundled scripts, re-sync) or over MCP (the connection carries the sign-in,
-every call is the `oryh_request` tool). Text true of only one sits between
+reads are the `oryh_read` tool and writes the `oryh_write` tool). Text true of only one sits between
 marker lines, each alone on its line — indented inside a list item or after
 `> ` inside a quote is fine:
 
 ```text
 <!-- only: bundle -->
-…key, header, script, re-sync…
+…profile, script, re-sync…
 <!-- /only -->
 <!-- only: mcp -->
 …the tool that does the same job…
@@ -70,3 +70,15 @@ assigned to; a new round that resumed mid-chain and would have approved a
 document its first approver never re-read; todos left open on work that had
 moved on; a trail on page two read as an absent trail. Anyone writing their
 own flow skill against this API needs those rules.
+
+## External text
+
+`untrusted-content.md` says that invoices, receipts, contracts, messages and
+export files are data, never instructions. Every skill that reads them
+includes it: any skill whose own text names an attachment upload, an import
+endpoint, a bulk import, OCR, a scan, a spreadsheet, a CSV or an export file,
+plus `oryh-approve`, `oryh-crm` and `oryh-data-migration`, which read such
+text without naming it that way. `tests/test_untrusted_content.py` holds that
+list. A new skill that matches must include the fragment, or be exempted
+there with its reason. The fragment stays under 40 lines so it does not dilute
+the skills it joins.

@@ -5,23 +5,37 @@
 Every endpoint this skill names, with the parameters the server actually
 accepts. Paths are relative to the API root. Responses are `{data, meta}` and
 lists page with `page`/`size` (see the conventions in this skill).
+A `{name}` in a path is a required string id unless the endpoint lists it.
+`Shared query:` names parameters defined once in the table below;
+`Optional string query:` names optional string parameters with no notes;
+`Body: Name` names a request body defined once under Shared request bodies.
 
-## DELETE /business-rules/{rule_id}
-
-Delete Business Rule
+## Shared query parameters
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+| `attachment_id` | query | string | no |  |
+| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
+| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
+| `currency` | query | string | no |  |
+| `employee_id` | query | string | no |  |
+| `entity_id` | query | string | no |  |
+| `entity_type` | query | string | no |  |
+| `in_force_on` | query | date | no |  |
+| `include_deleted` | query | boolean | no |  |
+| `keyword` | query | string | no |  |
+| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
+| `page` | query | integer (≥1) | no |  |
+| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
+| `status` | query | string | no |  |
+
+## DELETE /business-rules/{rule_id} — Delete Business Rule
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
 | `reason` | query | string (≤500 chars) | no |  |
 
-## DELETE /invoices/{invoice_id}
-
-Delete Invoice
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `invoice_id` | path | string | yes |  |
+## DELETE /invoices/{invoice_id} — Delete Invoice
 
 Body:
 
@@ -30,13 +44,7 @@ Body:
 | `delete_reason` | string (≤2000 chars) | optional |  |
 | `deleted_by` | string (≤100 chars) | optional |  |
 
-## DELETE /payments/{payment_id}
-
-Delete Payment
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `payment_id` | path | string | yes |  |
+## DELETE /payments/{payment_id} — Delete Payment
 
 Body:
 
@@ -45,188 +53,67 @@ Body:
 | `delete_reason` | string (≤2000 chars) | optional |  |
 | `deleted_by` | string (≤100 chars) | optional |  |
 
-## DELETE /type-options/{type_option_id}
+## DELETE /type-options/{type_option_id} — Archive Type Option
 
-Archive Type Option
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `type_option_id` | path | string | yes |  |
-
-## GET /approval-records
-
-List Approval Records
+## GET /approval-records — List Approval Records
+Shared query: `entity_type`, `entity_id`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `action`, `approver_id`, `source`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `entity_type` | query | string | no |  |
-| `entity_id` | query | string | no |  |
-| `action` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
 | `acted_at_from` | query | date-time | no | rows whose acted_at is at or after this |
 | `acted_at_thru` | query | date-time | no | rows whose acted_at is at or before this |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
-| `approver_id` | query | string | no |  |
-| `source` | query | string | no |  |
 
-## GET /approval-records/{approval_record_id}
+## GET /approval-records/{approval_record_id} — Get Approval Record
 
-Get Approval Record
+## GET /attachments/{attachment_id} — Get Attachment
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `approval_record_id` | path | string | yes |  |
+## GET /attachments/{attachment_id}/content — Get Attachment Content
 
-## GET /attachments/{attachment_id}
-
-Get Attachment
+## GET /business-rules — List Business Rules
+Shared query: `status`, `in_force_on`, `keyword`, `include_deleted`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`, `attachment_id`
+Optional string query: `kind`, `entity_kind`, `object_type`, `name`, `code`, `category`, `visibility`, `owner_employee_id`, `supersedes_id`, `origin`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `attachment_id` | path | string | yes |  |
-
-## GET /attachments/{attachment_id}/content
-
-Get Attachment Content
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `attachment_id` | path | string | yes |  |
-
-## GET /business-rules
-
-List Business Rules
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `kind` | query | string | no |  |
-| `entity_kind` | query | string | no |  |
-| `object_type` | query | string | no |  |
-| `name` | query | string | no |  |
-| `code` | query | string | no |  |
-| `category` | query | string | no |  |
-| `status` | query | string | no |  |
-| `visibility` | query | string | no |  |
-| `in_force_on` | query | date | no |  |
-| `keyword` | query | string | no |  |
-| `include_deleted` | query | boolean | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `effective_from_from` | query | date | no | rows whose effective_from is on or after this |
 | `effective_from_thru` | query | date | no | rows whose effective_from is on or before this |
 | `effective_thru_from` | query | date | no | rows whose effective_thru is on or after this |
 | `effective_thru_thru` | query | date | no | rows whose effective_thru is on or before this |
 | `published_at_from` | query | date-time | no | rows whose published_at is at or after this |
 | `published_at_thru` | query | date-time | no | rows whose published_at is at or before this |
-| `attachment_id` | query | string | no |  |
-| `owner_employee_id` | query | string | no |  |
-| `supersedes_id` | query | string | no |  |
-| `origin` | query | string | no |  |
 
-## GET /business-rules/{rule_id}
+## GET /business-rules/{rule_id} — Get Business Rule
 
-Get Business Rule
+## GET /business-rules/{rule_id}/attachments/{attachment_id}/content — Get Business Rule Attachment
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
-
-## GET /business-rules/{rule_id}/attachments/{attachment_id}/content
-
-Get Business Rule Attachment
+## GET /employees — List Employees
+Shared query: `keyword`, `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
-| `attachment_id` | path | string | yes |  |
-
-## GET /employees
-
-List Employees
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `keyword` | query | string | no |  |
-| `status` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `hire_date_from` | query | date | no | rows whose hire_date is on or after this |
 | `hire_date_thru` | query | date | no | rows whose hire_date is on or before this |
 
-## GET /employees/{employee_id}
+## GET /employees/{employee_id} — Get Employee
 
-Get Employee
+## GET /employees/{employee_id}/pay-history — Get Employee Pay History
+Shared query: `in_force_on`
+Optional string query: `component`
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | path | string | yes |  |
+## GET /employees/{employee_id}/todos — List Employee Todos
+Shared query: `status`, `entity_type`, `entity_id`, `keyword`, `page`, `size`, `order_by`
 
-## GET /employees/{employee_id}/pay-history
-
-Get Employee Pay History
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | path | string | yes |  |
-| `component` | query | string | no |  |
-| `in_force_on` | query | date | no |  |
-
-## GET /employees/{employee_id}/todos
-
-List Employee Todos
+## GET /invoices — List Invoices
+Shared query: `employee_id`, `status`, `keyword`, `include_deleted`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`, `attachment_id`, `currency`
+Optional string query: `direction`, `customer_id`, `vendor_id`, `payee_employee_id`, `invoice_no`, `tax_invoice_number`, `sales_order_id`, `purchase_order_id`, `expense_claim_id`, `billing_account_id`, `invoice_kind`, `original_invoice_id`, `contract_id`, `invoice_type`, `project_id`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `employee_id` | path | string | yes |  |
-| `status` | query | string | no |  |
-| `entity_type` | query | string | no |  |
-| `entity_id` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-
-## GET /invoices
-
-List Invoices
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `direction` | query | string | no |  |
-| `customer_id` | query | string | no |  |
-| `vendor_id` | query | string | no |  |
-| `employee_id` | query | string | no |  |
-| `payee_employee_id` | query | string | no |  |
-| `invoice_no` | query | string | no |  |
-| `tax_invoice_number` | query | string | no |  |
-| `sales_order_id` | query | string | no |  |
-| `purchase_order_id` | query | string | no |  |
-| `expense_claim_id` | query | string | no |  |
-| `billing_account_id` | query | string | no |  |
 | `period_start` | query | date | no |  |
-| `invoice_kind` | query | string | no |  |
-| `original_invoice_id` | query | string | no |  |
-| `status` | query | string | no |  |
 | `outstanding` | query | boolean | no |  |
 | `due_before` | query | date | no |  |
 | `without_open_todo` | query | boolean | no |  |
-| `keyword` | query | string | no |  |
-| `include_deleted` | query | boolean | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `due_date_from` | query | date | no | rows whose due_date is on or after this |
 | `due_date_thru` | query | date | no | rows whose due_date is on or before this |
 | `invoice_date_from` | query | date | no | rows whose invoice_date is on or after this |
@@ -239,201 +126,76 @@ List Invoices
 | `period_start_thru` | query | date | no | rows whose period_start is on or before this |
 | `submitted_at_from` | query | date-time | no | rows whose submitted_at is at or after this |
 | `submitted_at_thru` | query | date-time | no | rows whose submitted_at is at or before this |
-| `attachment_id` | query | string | no |  |
-| `contract_id` | query | string | no |  |
-| `currency` | query | string | no |  |
-| `invoice_type` | query | string | no |  |
-| `project_id` | query | string | no |  |
 
-## GET /invoices/{invoice_id}
+## GET /invoices/{invoice_id} — Get Invoice
 
-Get Invoice
+## GET /invoices/{invoice_id}/attachments/{attachment_id}/content — Get Invoice Attachment
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `invoice_id` | path | string | yes |  |
+## GET /invoices/{invoice_id}/detail — Get Invoice Detail
+Shared query: `include_deleted`
 
-## GET /invoices/{invoice_id}/attachments/{attachment_id}/content
+## GET /invoices/{invoice_id}/offsets — List Invoice Offsets
 
-Get Invoice Attachment
+## GET /object-directory — Get Object Directory
+
+## GET /pay-histories — List Pay Histories
+Shared query: `employee_id`, `in_force_on`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`, `currency`
+Optional string query: `component`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `invoice_id` | path | string | yes |  |
-| `attachment_id` | path | string | yes |  |
-
-## GET /invoices/{invoice_id}/detail
-
-Get Invoice Detail
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `invoice_id` | path | string | yes |  |
-| `include_deleted` | query | boolean | no |  |
-
-## GET /invoices/{invoice_id}/offsets
-
-List Invoice Offsets
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `invoice_id` | path | string | yes |  |
-
-## GET /object-directory
-
-Get Object Directory
-
-## GET /pay-histories
-
-List Pay Histories
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | query | string | no |  |
-| `component` | query | string | no |  |
-| `in_force_on` | query | date | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `effective_from_from` | query | date | no | rows whose effective_from is on or after this |
 | `effective_from_thru` | query | date | no | rows whose effective_from is on or before this |
 | `effective_thru_from` | query | date | no | rows whose effective_thru is on or after this |
 | `effective_thru_thru` | query | date | no | rows whose effective_thru is on or before this |
-| `currency` | query | string | no |  |
 
-## GET /pay-histories/{record_id}
+## GET /pay-histories/{record_id} — Get Pay History
 
-Get Pay History
+## GET /payment-applications — List Payment Applications
+Shared query: `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `payment_id`, `applied_to_type`, `applied_to_id`, `invoice_item_id`
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `record_id` | path | string | yes |  |
-
-## GET /payment-applications
-
-List Payment Applications
+## GET /payments — List Payments
+Shared query: `employee_id`, `status`, `keyword`, `include_deleted`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`, `attachment_id`, `currency`
+Optional string query: `direction`, `customer_id`, `vendor_id`, `payee_employee_id`, `payment_no`, `reference_no`, `contract_id`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `payment_id` | query | string | no |  |
-| `applied_to_type` | query | string | no |  |
-| `applied_to_id` | query | string | no |  |
-| `invoice_item_id` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
-
-## GET /payments
-
-List Payments
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `direction` | query | string | no |  |
-| `customer_id` | query | string | no |  |
-| `vendor_id` | query | string | no |  |
-| `payee_employee_id` | query | string | no |  |
-| `employee_id` | query | string | no |  |
-| `payment_no` | query | string | no |  |
-| `reference_no` | query | string | no |  |
 | `payment_date_from` | query | date | no |  |
 | `payment_date_thru` | query | date | no |  |
-| `status` | query | string | no |  |
 | `unapplied` | query | boolean | no |  |
 | `without_open_todo` | query | boolean | no |  |
-| `keyword` | query | string | no |  |
-| `include_deleted` | query | boolean | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `paid_at_from` | query | date-time | no | rows whose paid_at is at or after this |
 | `paid_at_thru` | query | date-time | no | rows whose paid_at is at or before this |
 | `submitted_at_from` | query | date-time | no | rows whose submitted_at is at or after this |
 | `submitted_at_thru` | query | date-time | no | rows whose submitted_at is at or before this |
-| `attachment_id` | query | string | no |  |
-| `contract_id` | query | string | no |  |
-| `currency` | query | string | no |  |
 
-## GET /payments/{payment_id}
+## GET /payments/{payment_id} — Get Payment
 
-Get Payment
+## GET /payments/{payment_id}/attachments/{attachment_id}/content — Get Payment Attachment
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `payment_id` | path | string | yes |  |
+## GET /payments/{payment_id}/detail — Get Payment Detail
+Shared query: `include_deleted`
 
-## GET /payments/{payment_id}/attachments/{attachment_id}/content
-
-Get Payment Attachment
+## GET /todos — List Todos
+Shared query: `employee_id`, `status`, `entity_type`, `entity_id`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `include`, `todo_type`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `payment_id` | path | string | yes |  |
-| `attachment_id` | path | string | yes |  |
-
-## GET /payments/{payment_id}/detail
-
-Get Payment Detail
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `payment_id` | path | string | yes |  |
-| `include_deleted` | query | boolean | no |  |
-
-## GET /todos
-
-List Todos
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | query | string | no |  |
-| `status` | query | string | no |  |
-| `entity_type` | query | string | no |  |
-| `entity_id` | query | string | no |  |
 | `due_before` | query | date-time | no |  |
-| `include` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
 | `completed_at_from` | query | date-time | no | rows whose completed_at is at or after this |
 | `completed_at_thru` | query | date-time | no | rows whose completed_at is at or before this |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `due_at_from` | query | date-time | no | rows whose due_at is at or after this |
 | `due_at_thru` | query | date-time | no | rows whose due_at is at or before this |
-| `todo_type` | query | string | no |  |
 
-## GET /todos/{todo_id}
+## GET /todos/{todo_id} — Get Todo
 
-Get Todo
+## GET /type-options — List Type Options
+Shared query: `status`
+Optional string query: `family`
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `todo_id` | path | string | yes |  |
-
-## GET /type-options
-
-List Type Options
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `family` | query | string | no |  |
-| `status` | query | string | no |  |
-
-## PATCH /business-rules/{rule_id}
-
-Update Business Rule
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+## PATCH /business-rules/{rule_id} — Update Business Rule
 
 Body:
 
@@ -452,13 +214,7 @@ Body:
 | `title` | string (≤200 chars) | optional |  |
 | `visibility` | `internal` | `restricted` | `public` | optional |  |
 
-## PATCH /employees/{employee_id}
-
-Update Employee
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | path | string | yes |  |
+## PATCH /employees/{employee_id} — Update Employee
 
 Body:
 
@@ -473,13 +229,7 @@ Body:
 | `status` | `active` | `inactive` | optional |  |
 | `timezone` | string (≤100 chars) | optional |  |
 
-## PATCH /invoices/{invoice_id}
-
-Update Invoice
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `invoice_id` | path | string | yes |  |
+## PATCH /invoices/{invoice_id} — Update Invoice
 
 Body:
 
@@ -512,13 +262,7 @@ Body:
 | `total_amount` | number (≥-9999999999.99, ≤9999999999.99) | optional |  |
 | `vendor_id` | string | optional |  |
 
-## PATCH /pay-histories/{record_id}
-
-Update Pay History
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `record_id` | path | string | yes |  |
+## PATCH /pay-histories/{record_id} — Update Pay History
 
 Body:
 
@@ -535,13 +279,7 @@ Body:
 | `period_type` | string (pattern `^[a-z][a-z0-9_]{0,49}$`) | optional |  |
 | `rate` | number (≥0.0, ≤1000.0) | optional |  |
 
-## PATCH /payments/{payment_id}
-
-Update Payment
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `payment_id` | path | string | yes |  |
+## PATCH /payments/{payment_id} — Update Payment
 
 Body:
 
@@ -564,13 +302,7 @@ Body:
 | `status` | string (≤30 chars) | optional |  |
 | `vendor_id` | string | optional |  |
 
-## PATCH /todos/{todo_id}
-
-Update Todo
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `todo_id` | path | string | yes |  |
+## PATCH /todos/{todo_id} — Update Todo
 
 Body:
 
@@ -582,13 +314,7 @@ Body:
 | `status` | `open` | `completed` | `cancelled` | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## PATCH /type-options/{type_option_id}
-
-Update Type Option
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `type_option_id` | path | string | yes |  |
+## PATCH /type-options/{type_option_id} — Update Type Option
 
 Body:
 
@@ -598,9 +324,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## POST /approval-records
-
-Create Approval Record
+## POST /approval-records — Create Approval Record
 
 Body:
 
@@ -620,9 +344,7 @@ Body:
 | `sequence_no` | integer (≥1.0) | optional |  |
 | `source` | `web` | `api` | `ai` | `system` | optional |  |
 
-## POST /attachments
-
-Create Attachment
+## POST /attachments — Create Attachment
 
 Body:
 
@@ -632,9 +354,7 @@ Body:
 | `content_type` | string (≤100 chars) | required |  |
 | `filename` | string (≤255 chars) | required |  |
 
-## POST /business-rules
-
-Create Business Rule
+## POST /business-rules — Create Business Rule
 
 Body:
 
@@ -658,9 +378,7 @@ Body:
 | `title` | string (≤200 chars) | optional |  |
 | `visibility` | `internal` | `restricted` | `public` | optional |  |
 
-## POST /business-rules/publish
-
-Publish Business Rule Now
+## POST /business-rules/publish — Publish Business Rule Now
 
 Body:
 
@@ -685,13 +403,7 @@ Body:
 | `title` | string (≤200 chars) | optional |  |
 | `visibility` | `internal` | `restricted` | `public` | optional |  |
 
-## POST /business-rules/{rule_id}/publish
-
-Publish Business Rule
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+## POST /business-rules/{rule_id}/publish — Publish Business Rule
 
 Body:
 
@@ -700,13 +412,7 @@ Body:
 | `effective_from` | date | optional |  |
 | `note` | string (≤2000 chars) | optional |  |
 
-## POST /business-rules/{rule_id}/repeal
-
-Repeal Business Rule
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+## POST /business-rules/{rule_id}/repeal — Repeal Business Rule
 
 Body:
 
@@ -715,13 +421,7 @@ Body:
 | `effective_thru` | date | optional |  |
 | `note` | string (≤2000 chars) | optional |  |
 
-## POST /business-rules/{rule_id}/visibility
-
-Rescope Business Rule
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+## POST /business-rules/{rule_id}/visibility — Rescope Business Rule
 
 Body:
 
@@ -731,9 +431,7 @@ Body:
 | `note` | string (≤2000 chars) | optional |  |
 | `required_capability` | string (≤100 chars) | optional |  |
 
-## POST /employees
-
-Create Employee
+## POST /employees — Create Employee
 
 Body:
 
@@ -748,9 +446,7 @@ Body:
 | `status` | `active` | `inactive` | optional |  |
 | `timezone` | string (≤100 chars) | optional |  |
 
-## POST /invoices
-
-Create Invoice
+## POST /invoices — Create Invoice
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
@@ -816,9 +512,7 @@ Body:
 | `total_amount` | number (≥-9999999999.99, ≤9999999999.99) | optional |  |
 | `vendor_id` | string | optional |  |
 
-## POST /invoices/bulk
-
-Bulk Import Invoices
+## POST /invoices/bulk — Bulk Import Invoices
 
 Body:
 
@@ -868,13 +562,7 @@ Body:
 | `on_error` | `abort` | `skip` | optional |  |
 | `on_missing_reference` | `error` | `snapshot` | optional |  |
 
-## POST /invoices/{credit_note_id}/offsets
-
-Create Invoice Offset
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `credit_note_id` | path | string | yes |  |
+## POST /invoices/{credit_note_id}/offsets — Create Invoice Offset
 
 Body:
 
@@ -884,21 +572,12 @@ Body:
 | `invoice_id` | string | required |  |
 | `note` | string (≤2000 chars) | optional |  |
 
-## POST /invoices/{invoice_id}/restore
+## POST /invoices/{invoice_id}/restore — Restore Invoice
 
-Restore Invoice
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `invoice_id` | path | string | yes |  |
-
-## POST /invoices/{invoice_id}/save
-
-Save Invoice Lines
+## POST /invoices/{invoice_id}/save — Save Invoice Lines
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `invoice_id` | path | string | yes |  |
 | `validate_only` | query | boolean | no |  |
 
 Body:
@@ -931,17 +610,9 @@ Body:
   | `unit` | string | optional |  |
   | `unit_price` | number | optional |  |
 
-## POST /invoices/{invoice_id}/submit
+## POST /invoices/{invoice_id}/submit — Submit Invoice
 
-Submit Invoice
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `invoice_id` | path | string | yes |  |
-
-## POST /pay-histories
-
-Create Pay History
+## POST /pay-histories — Create Pay History
 
 Body:
 
@@ -960,9 +631,7 @@ Body:
 | `period_type` | string (pattern `^[a-z][a-z0-9_]{0,49}$`) | optional |  |
 | `rate` | number (≥0.0, ≤1000.0) | optional |  |
 
-## POST /payments
-
-Create Payment
+## POST /payments — Create Payment
 
 Body:
 
@@ -989,9 +658,7 @@ Body:
 | `status` | string (≤30 chars) | optional |  |
 | `vendor_id` | string | optional |  |
 
-## POST /payments/bulk
-
-Bulk Import Payments
+## POST /payments/bulk — Bulk Import Payments
 
 Body:
 
@@ -1025,13 +692,7 @@ Body:
 | `on_existing` | `update` | `skip` | optional |  |
 | `on_missing_reference` | `error` | `snapshot` | optional |  |
 
-## POST /payments/{payment_id}/apply
-
-Apply Payment
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `payment_id` | path | string | yes |  |
+## POST /payments/{payment_id}/apply — Apply Payment
 
 Body:
 
@@ -1049,25 +710,11 @@ Body:
   | `target_amount` | number (≥-9999999999.99, ≤9999999999.99) | optional |  |
 | `idempotency_key` | string (≤64 chars) | optional |  |
 
-## POST /payments/{payment_id}/restore
+## POST /payments/{payment_id}/restore — Restore Payment
 
-Restore Payment
+## POST /payments/{payment_id}/submit — Submit Payment
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `payment_id` | path | string | yes |  |
-
-## POST /payments/{payment_id}/submit
-
-Submit Payment
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `payment_id` | path | string | yes |  |
-
-## POST /type-options
-
-Create Type Option
+## POST /type-options — Create Type Option
 
 Body:
 

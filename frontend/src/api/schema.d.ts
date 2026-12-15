@@ -572,6 +572,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/api-contract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Api Contract Operation
+         * @description Return one operation's parameters and body fields, with type and
+         *     required/optional, written out in full.
+         *
+         *     Ungated, like the skill catalogue: it describes the API, not this
+         *     workspace's data. A path no operation answers to is a 404.
+         */
+        get: operations["get_api_contract_operation_api_v1_api_contract_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/approval-records": {
         parameters: {
             query?: never;
@@ -1012,8 +1036,8 @@ export interface paths {
          *     Unauthenticated by design — the caller's key has usually just expired; the
          *     refresh token IS the credential here, matched by exact hash against a
          *     256-bit space, which is why no throttle is needed. Rotation is in place:
-         *     the old key stops working the moment this returns, and any bundle rendered
-         *     with it goes stale until the agent re-syncs.
+         *     only the private credential file needs updating. A migration that submits
+         *     both credentials must prove that they belong to the same device.
          */
         post: operations["refresh_api_key_api_v1_auth_token_refresh_post"];
         delete?: never;
@@ -5117,16 +5141,7 @@ export interface paths {
         };
         /**
          * My Skill Bundle
-         * @description Self-service bundle refresh for a local agent: re-render the caller's
-         *     eligible skills using the key it presented — the caller already holds the
-         *     plaintext, so nothing is rotated and other devices keep working. Admin
-         *     issuance (POST /users/{id}/skill-bundle) remains the way to mint or
-         *     revoke credentials.
-         *
-         *     A tenant service key gets the tenant's bundle. That is how the workflow
-         *     admin agent is deployed — it acts for the company, not a person, so its
-         *     writes must stay attributable to `key:<id>` rather than borrowing an
-         *     admin who did not do the work.
+         * @description Download the caller's skills without issuing or including credentials.
          */
         get: operations["my_skill_bundle_api_v1_my_skill_bundle_get"];
         put?: never;
@@ -8453,8 +8468,11 @@ export interface paths {
         /**
          * Post Stock Transfer Inbound
          * @description Receive transferred quantities into `to_facility` in the inventory
-         *     ledger. Optional `lines` record actual `received_quantity` per line so
-         *     shortages or overages are preserved rather than flattened.
+         *     ledger. Every line's received quantity is stated: in `lines`, as the
+         *     line's stored `received_quantity`, or by `received_in_full: true` for the
+         *     rest. Nothing is assumed, so shortages and overages are the caller's
+         *     words, and the status and `received_at` are the caller's to state
+         *     (review 2026-12-09, finding 5).
          */
         post: operations["post_stock_transfer_inbound_api_v1_stock_transfers__transfer_id__post_inbound_post"];
         delete?: never;
@@ -8475,9 +8493,39 @@ export interface paths {
         /**
          * Post Stock Transfer Outbound
          * @description Deduct transferred quantities from `from_facility` in the inventory
-         *     ledger. Idempotent: refuses to post twice.
+         *     ledger. Refuses to post twice.
+         *
+         *     Records the movement and `outbound_posted_at`, nothing else: the status
+         *     and `shipped_at` are the caller's to state (review 2026-12-09, finding 5).
          */
         post: operations["post_stock_transfer_outbound_api_v1_stock_transfers__transfer_id__post_outbound_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-transfers/{transfer_id}/reverse-outbound": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reverse Stock Transfer Outbound
+         * @description Bring goods that left the source and never arrived back into it.
+         *
+         *     Writes one counter-row per outbound ledger row, at the same position and
+         *     for the same quantity — the ledger is append-only, so nothing is deleted —
+         *     and stamps `outbound_reversed_at`. Refused once inbound stock is posted:
+         *     goods that arrived come back by a transfer of their own. The status is
+         *     not touched; cancelling is the caller's next step (review 2026-12-09,
+         *     finding 3).
+         */
+        post: operations["reverse_stock_transfer_outbound_api_v1_stock_transfers__transfer_id__reverse_outbound_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8494,7 +8542,12 @@ export interface paths {
         /** List Store Daily Reports */
         get: operations["list_store_daily_reports_api_v1_store_daily_reports_get"];
         put?: never;
-        /** Upsert Store Daily Report */
+        /**
+         * Upsert Store Daily Report
+         * @description Record a store's report for a day. A day that already has one gets a
+         *     new revision when any figure differs, and is left alone when none does;
+         *     either way the earlier report stays readable with `latest_only=false`.
+         */
         post: operations["upsert_store_daily_report_api_v1_store_daily_reports_post"];
         delete?: never;
         options?: never;
@@ -8511,7 +8564,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Import Store Daily Reports */
+        /**
+         * Import Store Daily Reports
+         * @description Record many reports in one transaction, each as `POST
+         *     /store-daily-reports` would: all of them or none.
+         */
         post: operations["import_store_daily_reports_api_v1_store_daily_reports_import_post"];
         delete?: never;
         options?: never;
@@ -8526,7 +8583,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Store Daily Reports Summary */
+        /**
+         * Get Store Daily Reports Summary
+         * @description Totals over the latest report of each store and day. Amounts are
+         *     summed per currency, never across; there is no overall achievement
+         *     ratio, because which days count towards one is the reader's call.
+         */
         get: operations["get_store_daily_reports_summary_api_v1_store_daily_reports_summary_get"];
         put?: never;
         post?: never;
@@ -9242,10 +9304,7 @@ export interface paths {
         put?: never;
         /**
          * Generate Skill Bundle
-         * @description Generate the user's personal skill bundle: rotate their user-bound API
-         *     key (previous keys are deactivated — old bundles die immediately), render
-         *     every skill their role's capabilities cover, and stream a zip. Nothing
-         *     rendered is stored server-side.
+         * @description Download the user’s skills without changing any device credentials.
          */
         post: operations["generate_skill_bundle_api_v1_users__user_id__skill_bundle_post"];
         delete?: never;
@@ -9509,6 +9568,15 @@ export interface components {
              * @enum {string}
              */
             outcome: "confirmed" | "disputed";
+        };
+        /** ApiContractOperationRead */
+        ApiContractOperationRead: {
+            /** Markdown */
+            markdown: string;
+            /** Method */
+            method: string;
+            /** Path */
+            path: string;
         };
         /** ApiKeyOwnerRead */
         ApiKeyOwnerRead: {
@@ -16419,6 +16487,11 @@ export interface components {
             data: components["schemas"]["ActivityRead"];
             meta?: components["schemas"]["EnvelopeMeta"];
         };
+        /** Envelope[ApiContractOperationRead] */
+        Envelope_ApiContractOperationRead_: {
+            data: components["schemas"]["ApiContractOperationRead"];
+            meta?: components["schemas"]["EnvelopeMeta"];
+        };
         /** Envelope[ApiKeyRead] */
         Envelope_ApiKeyRead_: {
             data: components["schemas"]["ApiKeyRead"];
@@ -20385,6 +20458,11 @@ export interface components {
         PostInboundTransferRequest: {
             /** Lines */
             lines?: components["schemas"]["PostInboundTransferLineInput"][];
+            /**
+             * Received In Full
+             * @default false
+             */
+            received_in_full: boolean;
         };
         /** PostObjectEntriesRead */
         PostObjectEntriesRead: {
@@ -24065,12 +24143,19 @@ export interface components {
             from_facility_id?: string | null;
             /** Id */
             id: string;
+            /**
+             * In Transit
+             * @default false
+             */
+            in_transit: boolean;
             /** Inbound Posted At */
             inbound_posted_at?: string | null;
             /** Items */
             items?: components["schemas"]["StockTransferItemRead"][];
             /** Outbound Posted At */
             outbound_posted_at?: string | null;
+            /** Outbound Reversed At */
+            outbound_reversed_at?: string | null;
             /** Received At */
             received_at?: string | null;
             /** Remarks */
@@ -24096,20 +24181,71 @@ export interface components {
             /** Updated At */
             updated_at?: string | null;
         };
+        /**
+         * StoreDailyReportCurrencyTotals
+         * @description Sums over the latest reports in ONE currency. Amounts in different
+         *     currencies are never added together.
+         */
+        StoreDailyReportCurrencyTotals: {
+            /**
+             * Comparable Report Count
+             * @description Reports that state both a daily target above zero and sales: the days a target achievement can be read over.
+             */
+            comparable_report_count: number;
+            /** Comparable Sales Amount */
+            comparable_sales_amount: number;
+            /** Comparable Target Amount */
+            comparable_target_amount: number;
+            /** Currency */
+            currency: string;
+            /** Report Count */
+            report_count: number;
+            /**
+             * Reports With Daily Target
+             * @description Reports that state a daily_target_amount.
+             */
+            reports_with_daily_target: number;
+            /**
+             * Reports With Sales
+             * @description Reports that state reported_sales_amount.
+             */
+            reports_with_sales: number;
+            /** Total Daily Target Amount */
+            total_daily_target_amount: number;
+            /** Total Reported Sales Amount */
+            total_reported_sales_amount: number;
+        };
         /** StoreDailyReportImportResult */
         StoreDailyReportImportResult: {
             /** Applied */
             applied: boolean;
-            /** Created */
+            /**
+             * Created
+             * @description Reports for a store and day that had none.
+             */
             created: number;
             /** Dry Run */
             dry_run: boolean;
+            /**
+             * Revised
+             * @description New revisions: the figures differ from the latest report, which is kept.
+             */
+            revised: number;
             /** Total */
             total: number;
-            /** Updated */
-            updated: number;
+            /**
+             * Unchanged
+             * @description Rows restating the latest report exactly; nothing was written.
+             */
+            unchanged: number;
         };
-        /** StoreDailyReportInput */
+        /**
+         * StoreDailyReportInput
+         * @description One store's figures for one business day, as the source stated them.
+         *     A report for a store and day that already has one is a new revision and
+         *     replaces it whole: a field left out is recorded as not stated (null), and
+         *     the earlier revision keeps what it said.
+         */
         StoreDailyReportInput: {
             /**
              * Business Date
@@ -24120,11 +24256,6 @@ export interface components {
             collected_at?: string | null;
             /** Collected Date */
             collected_date?: string | null;
-            /**
-             * Create Revision
-             * @default false
-             */
-            create_revision: boolean;
             /**
              * Currency
              * @default CNY
@@ -24164,11 +24295,20 @@ export interface components {
             source?: string | null;
             /** Source Ref */
             source_ref?: string | null;
-            /** Store Code */
+            /**
+             * Store Code
+             * @description The store's code; this or store_id is required.
+             */
             store_code?: string | null;
-            /** Store Id */
+            /**
+             * Store Id
+             * @description The store's id; this or store_code is required.
+             */
             store_id?: string | null;
-            /** Store Name Snapshot */
+            /**
+             * Store Name Snapshot
+             * @description The store name as the source wrote it. Kept for the record; never used to find the store.
+             */
             store_name_snapshot?: string | null;
             /** Temp Max C */
             temp_max_c?: number | null;
@@ -24248,7 +24388,7 @@ export interface components {
             /** Source Ref */
             source_ref?: string | null;
             /** Store Id */
-            store_id?: string | null;
+            store_id: string;
             /** Store Name */
             store_name?: string | null;
             /** Store Name Snapshot */
@@ -24268,18 +24408,17 @@ export interface components {
         };
         /** StoreDailyReportSummaryRead */
         StoreDailyReportSummaryRead: {
+            /**
+             * By Currency
+             * @description One entry per currency, sorted by currency code. Compute an achievement ratio from the comparable_* figures.
+             */
+            by_currency: components["schemas"]["StoreDailyReportCurrencyTotals"][];
             /** Overall Conversion Rate */
             overall_conversion_rate?: number | null;
-            /** Overall Target Achievement */
-            overall_target_achievement?: number | null;
             /** Report Count */
             report_count: number;
-            /** Total Daily Target Amount */
-            total_daily_target_amount: number;
             /** Total Foot Traffic */
             total_foot_traffic: number;
-            /** Total Reported Sales Amount */
-            total_reported_sales_amount: number;
             /** Total Transaction Count */
             total_transaction_count: number;
             /** Weather Days */
@@ -24917,11 +25056,6 @@ export interface components {
             custom_fields?: {
                 [key: string]: unknown;
             };
-            /**
-             * Fulfilled Quantity
-             * @default 0
-             */
-            fulfilled_quantity: number;
             /** Line No */
             line_no?: number | null;
             /** Notes */
@@ -24952,8 +25086,12 @@ export interface components {
             line_no?: number | null;
             /** Notes */
             notes?: string | null;
+            /** Over Fulfilled By */
+            over_fulfilled_by: number;
             /** Product Id */
             product_id: string;
+            /** Received Quantity */
+            received_quantity: number;
             /** Request Id */
             request_id: string;
             /** Requested Quantity */
@@ -28817,6 +28955,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_api_contract_operation_api_v1_api_contract_get: {
+        parameters: {
+            query: {
+                method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+                /** @description the operation's path, template or concrete, e.g. /sales-orders/{order_id}/submit */
+                path: string;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_ApiContractOperationRead_"];
                 };
             };
             /** @description Validation Error */
@@ -55066,6 +55244,46 @@ export interface operations {
             };
         };
     };
+    reverse_stock_transfer_outbound_api_v1_stock_transfers__transfer_id__reverse_outbound_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+                /** @description A client-chosen token for this write (a UUID will do). Retrying with the same key replays the first attempt's response instead of writing again; the same key with a different request is refused (422). Scoped to the credential, kept 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                transfer_id: string;
+            };
+            cookie?: {
+                oryh_session?: string | null;
+                oryh_csrf?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_StockTransferRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_store_daily_reports_api_v1_store_daily_reports_get: {
         parameters: {
             query?: {
@@ -55202,7 +55420,6 @@ export interface operations {
                 store_id?: string | null;
                 date_from?: string | null;
                 date_thru?: string | null;
-                latest_only?: boolean;
             };
             header?: {
                 "X-API-Key"?: string | null;

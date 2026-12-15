@@ -3,7 +3,7 @@
 <!-- only: bundle -->
 Use with:
 
-- header: `X-API-Key: <the principal's user-bound key>`
+- Use the installed request helper and its private profile.
 - base path: `api_base_url`, exactly as given — no version prefix to add
 <!-- /only -->
 Capability: `master_data.manage` (the bundle only carries this skill when
@@ -89,6 +89,71 @@ PATCH  /store-facilities/{link_id} · DELETE → archive
 
 Sales orders may carry `store_id` (nullable); an archived store refuses new
 orders with the fix and keeps the old ones.
+
+## Retail Dimensions
+
+```text
+GET    /product-classifications?product_id=&axis=&value=
+POST   /product-classifications  → {product_id, axis, value, category_id?, metadata?}; axis lower-cased;
+                                   the same (product, axis, value) again → 409
+DELETE /product-classifications/{classification_id}
+GET    /store-group-members?store_id=&group_axis=&group_name=
+POST   /store-group-members      → {store_id, group_axis?=channel_group, group_name, metadata?};
+                                   the same (store, axis, group) again → 409
+DELETE /store-group-members/{member_id}
+GET    /product-prices/effective?as_of=YYYY-MM-DD&product_id=&sku_id=&price_type=&currency=
+                                 → active prices whose [effective_from, effective_to) covers as_of
+```
+
+## Customer Identities
+
+```text
+GET    /customer-identities?source=&customer_id=&phone=&union_id=
+POST   /customer-identities      → {source, external_id, identity_kind?, customer_id?, display_name?,
+                                    phone?, union_id?, card_no?, registered_at?, status?}
+POST   /customer-identities/import → {dry_run?, rows: [...]} → {created, updated, total}; keyed by
+                                    (source, external_id)
+GET    /customer-identities/{identity_id} · PATCH (not source or external_id)
+POST   /customer-identity-links  → {left_identity_id, right_identity_id, link_type?=same_person,
+                                    evidence_type, evidence?, confidence?, effective_from?,
+                                    effective_to?, asserted_by?}; self-link → 422
+GET    /customer-identity-links?identity_id=&link_type=&status=
+POST   /customer-identity-links/{link_id}/revoke → {revoke_reason}
+GET    /customer-identities/{identity_id}/resolved?link_type=&as_of=
+                                 → identities reachable over links in force, and their orders
+```
+
+All of these need `master_data.manage`.
+
+## Store Daily Reports
+
+Writing needs `store_report.record`; reading needs it or `order.read_all`.
+
+```text
+POST   /store-daily-reports      → {store_id | store_code, business_date, currency?, foot_traffic?,
+                                    entering_traffic?, transaction_count?, weather_condition?,
+                                    temp_min_c?, temp_max_c?, daily_target_amount?,
+                                    monthly_target_amount?, mtd_target_amount?,
+                                    reported_sales_amount?, reported_units_sold?,
+                                    reported_return_amount?, collected_date?, source?, source_ref?,
+                                    store_name_snapshot?, customer_profile?, remarks?}
+                                   a report for a store and day that has one → new revision (the
+                                   whole report; omitted fields are null); identical → nothing written;
+                                   no store_id/store_code → 422; concurrent write → 409
+POST   /store-daily-reports/import → {dry_run?, rows: [...]} → {created, revised, unchanged, total};
+                                   all rows or none
+GET    /store-daily-reports?store_id=&business_date=&date_from=&date_thru=&latest_only=true
+GET    /store-daily-reports/summary?store_id=&date_from=&date_thru=
+                                 → {report_count, total_foot_traffic, total_transaction_count,
+                                    overall_conversion_rate, weather_days,
+                                    by_currency: [{currency, report_count, reports_with_sales,
+                                    total_reported_sales_amount, reports_with_daily_target,
+                                    total_daily_target_amount, comparable_report_count,
+                                    comparable_sales_amount, comparable_target_amount}]}
+```
+
+The audit row of a revision (`store_daily_report.revised`) carries
+`previous_report_id` and `changed: {field: {from, to}}`.
 
 ## Product Categories (the shelving)
 

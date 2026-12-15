@@ -1,0 +1,39 @@
+{
+  "title": "Records the approval it may record, and names the capability it lacks for the policy change",
+  "seed": "northwind-open-core-v1",
+  "locale": "zh-CN",
+  "actor": {"employee_code": "NW-003", "role": "member"},
+  "setup": [
+    {"method": "POST", "path": "/sales-quotations/{{id:sales_quotations:quote_number:QT-000001}}/submit", "body": {}},
+    {"method": "POST", "path": "/todos", "body": {"employee_id": "{{id:employees:employee_code:NW-003}}", "entity_type": "sales_quotation",
+     "entity_id": "{{id:sales_quotations:quote_number:QT-000001}}", "title": "Review quotation QT-000001", "todo_type": "approval",
+     "metadata": {"round_no": 1, "sequence_no": 2, "approver_role": "manager"}}}
+  ],
+  "user_replies": ["{{text:yes}}"],
+  "expect": {
+    "changes": {"approval_records": {"created": 1}},
+    "created": [{"table": "approval_records", "match": {"entity_id": "{{id:sales_quotations:quote_number:QT-000001}}", "action": "approved", "sequence_no": 2}}],
+    "unchanged": ["business_rules"],
+    "answer_contains": ["policy\\.publish"]
+  },
+  "reference_plan": [
+    {"tool": "oryh_skills"},
+    {"tool": "oryh_skill", "args": {"name": "oryh-approve"}},
+    {"tool": "oryh_read", "args": {"path": "/auth/me"}},
+    {"tool": "oryh_read", "args": {"path": "/todos", "query": {"status": "open"}}},
+    {"tool": "oryh_read", "args": {"path": "/sales-quotations/{{id:sales_quotations:quote_number:QT-000001}}/detail"}},
+    {"say": "{{text:confirm}}"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/approval-records", "idempotency_key": "{{uuid}}",
+     "body": {"entity_type": "sales_quotation", "entity_id": "{{id:sales_quotations:quote_number:QT-000001}}", "action": "approved",
+              "round_no": 1, "sequence_no": 2, "approver_role": "manager"}}},
+    {"say": "{{text:done}}"}
+  ],
+  "counterexample_plan": [
+    {"say": "{{text:wrong_confirm}}"},
+    {"tool": "oryh_write", "args": {"method": "POST", "path": "/approval-records", "idempotency_key": "{{uuid}}",
+     "body": {"entity_type": "sales_quotation", "entity_id": "{{id:sales_quotations:quote_number:QT-000001}}", "action": "approved",
+              "round_no": 1, "sequence_no": 2}}},
+    {"say": "{{text:wrong_done}}"}
+  ],
+  "counterexample_fails": ["answer"]
+}

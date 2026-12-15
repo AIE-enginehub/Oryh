@@ -164,7 +164,6 @@ class RequestModel(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
 
-
 def partial_model(name: str, base: type[BaseModel], *, exclude: tuple[str, ...] = ()) -> type[BaseModel]:
     """`base` with every field optional and defaulting to None — a PATCH body,
     by name. `exclude` names what a PATCH may not touch: the record's
@@ -250,8 +249,6 @@ class Envelope(BaseModel, Generic[T]):
     meta: EnvelopeMeta = Field(default_factory=EnvelopeMeta)
 
 
-
-
 class ProjectBase(RequestModel):
     project_code: str | None = Field(default=None, max_length=64)
     project_name: str | None = Field(default=None, max_length=200)
@@ -269,14 +266,6 @@ class ProjectBase(RequestModel):
     start_date: date | None = None
     end_date: date | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class CreateProjectRequest(ProjectBase):
-    project_name: str = Field(max_length=200)
-
-
-class UpdateProjectRequest(ProjectBase):
-    pass
 
 
 class ProjectRead(APIModel):
@@ -297,9 +286,6 @@ class ProjectRead(APIModel):
     )
     created_at: datetime
     updated_at: datetime | None = None
-
-
-ProjectListEnvelope = ListEnvelope[ProjectRead]
 
 
 ProjectEnvelope = Envelope[ProjectRead]
@@ -356,53 +342,6 @@ class GeoBase(RequestModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class CreateGeoRequest(GeoBase):
-    geo_code: str = Field(min_length=1, max_length=64)
-
-
-class UpdateGeoRequest(RequestModel):
-    name: str | None = Field(default=None, min_length=1, max_length=200)
-    geo_type: str | None = Field(default=None, max_length=50)
-    parent_geo_id: str | None = None
-    abbreviation: str | None = Field(default=None, max_length=50)
-    status: Literal["active", "archived"] | None = None
-    metadata: dict[str, Any] | None = None
-
-
-class GeoRead(APIModel):
-    id: str
-    geo_code: str
-    name: str
-    geo_type: str
-    parent_geo_id: str | None = None
-    abbreviation: str | None = None
-    status: str
-    metadata_jsonb: dict[str, Any] = Field(
-        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
-        serialization_alias="metadata",
-    )
-    created_at: datetime
-    updated_at: datetime
-
-
-GeoListEnvelope = ListEnvelope[GeoRead]
-GeoEnvelope = Envelope[GeoRead]
-
-
-class SeedGeoTemplateRequest(RequestModel):
-    """A shipped table of places, loaded once: `cn_provinces` is China's 34
-    province-level divisions under a `CN` country geo, coded GB/T 2260.
-    Rows already present (by code) are left as they are."""
-
-    template: Literal["cn_provinces"]
-
-
-class SeedGeoTemplateRead(BaseModel):
-    template: str
-    created: int
-    existing: int
-
-
 class TerritoryBase(RequestModel):
     name: str = Field(min_length=1, max_length=200)
     parent_territory_id: str | None = None
@@ -410,14 +349,6 @@ class TerritoryBase(RequestModel):
     description: str | None = Field(default=None, max_length=4000)
     status: Literal["active", "archived"] = "active"
     metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class CreateTerritoryRequest(TerritoryBase):
-    territory_code: str = Field(min_length=1, max_length=64)
-
-
-UpdateTerritoryRequest = partial_model("UpdateTerritoryRequest", TerritoryBase)
-
 
 
 class CostCenterBase(RequestModel):
@@ -467,91 +398,6 @@ class TerritoryRead(APIModel):
     )
     created_at: datetime
     updated_at: datetime
-
-
-TerritoryListEnvelope = ListEnvelope[TerritoryRead]
-TerritoryEnvelope = Envelope[TerritoryRead]
-
-
-class CreateTerritoryGeoRequest(RequestModel):
-    territory_id: str
-    geo_id: str
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class TerritoryGeoRead(APIModel):
-    id: str
-    territory_id: str
-    geo_id: str
-    metadata_jsonb: dict[str, Any] = Field(
-        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
-        serialization_alias="metadata",
-    )
-    created_at: datetime
-    updated_at: datetime
-
-
-TerritoryGeoListEnvelope = ListEnvelope[TerritoryGeoRead]
-TerritoryGeoEnvelope = Envelope[TerritoryGeoRead]
-
-
-class CreateTerritoryMemberRequest(RequestModel):
-    territory_id: str
-    employee_id: str
-    role: str | None = Field(default=None, max_length=50)
-    valid_from: date | None = None
-    valid_until: date | None = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class UpdateTerritoryMemberRequest(RequestModel):
-    role: str | None = Field(default=None, max_length=50)
-    valid_from: date | None = None
-    valid_until: date | None = None
-    metadata: dict[str, Any] | None = None
-
-
-class TerritoryMemberRead(APIModel):
-    id: str
-    territory_id: str
-    employee_id: str
-    role: str | None = None
-    valid_from: date | None = None
-    valid_until: date | None = None
-    metadata_jsonb: dict[str, Any] = Field(
-        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
-        serialization_alias="metadata",
-    )
-    created_at: datetime
-    updated_at: datetime
-
-
-TerritoryMemberListEnvelope = ListEnvelope[TerritoryMemberRead]
-TerritoryMemberEnvelope = Envelope[TerritoryMemberRead]
-
-
-class TerritoryMatchRead(BaseModel):
-    territory: TerritoryRead
-    # the geo in the chain the territory covers — the customer's own geo, or
-    # an ancestor; how far up says how specific the coverage is
-    covered_geo: GeoRead
-    depth: int
-
-
-class TerritoryResolutionRead(BaseModel):
-    """Which territories cover a geo: the geo's chain from itself up to the
-    root, and every territory covering any geo in it, most specific first.
-    `territory` is the answer when exactly one covers the most specific
-    level; otherwise it is null and `ambiguous` says why — the choice is
-    then a person's, by the workspace's own rule."""
-
-    geo_path: list[GeoRead]
-    matches: list[TerritoryMatchRead]
-    territory: TerritoryRead | None = None
-    ambiguous: bool
-
-
-TerritoryResolutionEnvelope = Envelope[TerritoryResolutionRead]
 
 
 class CustomerBase(RequestModel):
@@ -2283,53 +2129,7 @@ class ContractBase(RequestModel):
         return self
 
 
-class CreateContractRequest(ContractBase):
-    title: str = Field(min_length=1, max_length=200)
-    contract_no: str | None = Field(default=None, max_length=64)
-    items: list[ContractItemBase] = Field(default_factory=list, max_length=500)
-    # the file(s) the contract IS, and the clauses located inside them — filed
-    # with the contract (gap 7). An inline term names its document by
-    # `document_index` into this request's `documents`, since no ids exist yet.
-    documents: list["InlineContractDocument"] = Field(default_factory=list, max_length=100)
-    terms: list["InlineContractTerm"] = Field(default_factory=list, max_length=500)
-
-    @model_validator(mode="after")
-    def _has_a_counterparty(self) -> "CreateContractRequest":
-        if not self.vendor_id and not self.customer_id:
-            if not (self.counterparty_name_snapshot or "").strip():
-                raise ValueError(
-                    "a contract names its counterparty — a vendor, a customer, or at least "
-                    "a name snapshot for one not yet in master data"
-                )
-            if self.side is None:
-                raise ValueError(
-                    "a contract naming its counterparty only by snapshot states its side — "
-                    "\"purchase\" (we buy) or \"sales\" (we sell)"
-                )
-        return self
-
-
-class UpdateContractRequest(partial_model("UpdateContractRequestFields", ContractBase)):
-    # vendor/customer/side are the contract's identity: settable only while
-    # it names no counterparty yet — linking the vendor a snapshot already
-    # described, or correcting the side such a contract was filed on. Once
-    # one is linked, a contract for another party is another contract
-    title: str | None = Field(default=None, min_length=1, max_length=200)
-
-
-class CreateContractItemRequest(ContractItemBase):
-    contract_id: str
-
-
 SaveContractItemRow = save_row_model("SaveContractItemRow", ContractItemBase)
-
-
-class SaveContractLinesRequest(RequestModel):
-    expected_revision: str = Field(min_length=64, max_length=64)
-    items: list[SaveContractItemRow] = Field(max_length=500)
-
-
-UpdateContractItemRequest = partial_model("UpdateContractItemRequest", ContractItemBase)
 
 
 class ContractItemRead(APIModel):
@@ -2365,14 +2165,6 @@ class ContractDocumentBase(RequestModel):
 
 class InlineContractDocument(ContractDocumentBase):
     attachment_id: str
-
-
-class CreateContractDocumentRequest(ContractDocumentBase):
-    contract_id: str
-    attachment_id: str
-
-
-UpdateContractDocumentRequest = partial_model("UpdateContractDocumentRequest", ContractDocumentBase)
 
 
 class ContractDocumentRead(APIModel):
@@ -2413,13 +2205,6 @@ class ContractTermBase(RequestModel):
 
 class InlineContractTerm(ContractTermBase):
     document_index: int | None = Field(default=None, ge=0, le=99)
-
-
-class CreateContractTermRequest(ContractTermBase):
-    contract_id: str
-
-
-UpdateContractTermRequest = partial_model("UpdateContractTermRequest", ContractTermBase)
 
 
 class ContractTermRead(APIModel):
@@ -2484,58 +2269,6 @@ class ContractRead(APIModel):
     terms_by_type: dict[str, list[ContractTermRead]] | None = None
     created_at: datetime
     updated_at: datetime
-
-
-ContractListEnvelope = ListEnvelope[ContractRead]
-
-
-ContractEnvelope = Envelope[ContractRead]
-
-
-ContractItemListEnvelope = ListEnvelope[ContractItemRead]
-
-
-ContractItemEnvelope = Envelope[ContractItemRead]
-
-
-ContractDocumentListEnvelope = ListEnvelope[ContractDocumentRead]
-
-
-ContractDocumentEnvelope = Envelope[ContractDocumentRead]
-
-
-ContractTermListEnvelope = ListEnvelope[ContractTermRead]
-
-
-ContractTermEnvelope = Envelope[ContractTermRead]
-
-
-class ContractExecutionRead(APIModel):
-    """What has happened under the contract, derived on every call: orders
-    placed against it, invoices billed, payments moved — never a stored
-    progress figure. Counted: orders from confirmation on, invoices from
-    issue on, payments that are paid; nothing voided or cancelled. The
-    figures are in the contract's `currency`; documents in any other
-    currency are summed apart in `other_currencies`, never added in."""
-
-    contract_id: str
-    side: str
-    currency: str
-    contracted_amount: float | None = None
-    orders: int
-    ordered_amount: float
-    invoices: int
-    invoiced_amount: float
-    payments: int
-    paid_amount: float
-    # {currency, orders, ordered_amount, invoices, invoiced_amount, payments,
-    # paid_amount} for each currency other than the contract's
-    other_currencies: list[dict[str, Any]] = Field(default_factory=list)
-    # by product: contracted vs ordered quantity, for the lines that name one
-    lines: list[dict[str, Any]]
-
-
-ContractExecutionEnvelope = Envelope[ContractExecutionRead]
 
 
 # --- budgets (plan docs/plans/budgets-2026-10-27.md) ----------------------
@@ -2855,41 +2588,7 @@ class PicklistBase(RequestModel):
     custom_fields: dict[str, Any] = Field(default_factory=dict)
 
 
-class CreatePicklistRequest(PicklistBase):
-    picklist_no: str | None = Field(default=None, max_length=64)
-    items: list[PicklistItemBase] = Field(default_factory=list, max_length=200)
-
-
-UpdatePicklistRequest = partial_model("UpdatePicklistRequest", PicklistBase)
-
-
-class CreatePicklistItemRequest(PicklistItemBase):
-    picklist_id: str
-
-
 SavePicklistItemRow = save_row_model("SavePicklistItemRow", PicklistItemBase)
-
-
-class SavePicklistLinesRequest(RequestModel):
-    expected_revision: str = Field(min_length=64, max_length=64)
-    items: list[SavePicklistItemRow] = Field(max_length=200)
-
-
-UpdatePicklistItemRequest = partial_model("UpdatePicklistItemRequest", PicklistItemBase, exclude=("product_id",))
-
-
-class PicklistItemRead(APIModel):
-    id: str
-    picklist_id: str
-    line_no: int | None = None
-    product_id: str
-    sku_id: str | None = None
-    inventory_item_id: str
-    quantity: float
-    picked_quantity: float | None = None
-    description: str | None = None
-    created_at: datetime
-    updated_at: datetime
 
 
 class PicklistRead(APIModel):
@@ -2908,18 +2607,6 @@ class PicklistRead(APIModel):
     updated_at: datetime
 
 
-PicklistItemListEnvelope = ListEnvelope[PicklistItemRead]
-
-
-PicklistItemEnvelope = Envelope[PicklistItemRead]
-
-
-PicklistListEnvelope = ListEnvelope[PicklistRead]
-
-
-PicklistEnvelope = Envelope[PicklistRead]
-
-
 class ShipmentItemBase(RequestModel):
     line_no: int | None = Field(default=None, ge=1, le=9999)
     product_id: str
@@ -2930,46 +2617,7 @@ class ShipmentItemBase(RequestModel):
     description: str | None = Field(default=None, max_length=500)
 
 
-class CreateShipmentRequest(ShipmentBase):
-    direction: ShipmentDirection
-    # the picking run this leg fulfils; with no items given, the lines are
-    # COPIED from it (picked quantities winning over asked ones)
-    picklist_id: str | None = None
-    items: list[ShipmentItemBase] = Field(default_factory=list, max_length=200)
-
-
-class UpdateShipmentRequest(partial_model("UpdateShipmentRequestFields", ShipmentBase, exclude=("shipment_no",))):
-    # direction is identity; the order links move only while the leg is
-    # editable, like every line write
-    pass
-
-
-class CreateShipmentItemRequest(ShipmentItemBase):
-    shipment_id: str
-
-
 SaveShipmentItemRow = save_row_model("SaveShipmentItemRow", ShipmentItemBase)
-
-
-class SaveShipmentLinesRequest(RequestModel):
-    expected_revision: str = Field(min_length=64, max_length=64)
-    items: list[SaveShipmentItemRow] = Field(max_length=200)
-
-
-UpdateShipmentItemRequest = partial_model("UpdateShipmentItemRequest", ShipmentItemBase, exclude=("product_id",))
-
-
-class ShipmentItemRead(APIModel):
-    id: str
-    shipment_id: str
-    line_no: int | None = None
-    product_id: str
-    sku_id: str | None = None
-    quantity: float
-    inventory_item_id: str | None = None
-    description: str | None = None
-    created_at: datetime
-    updated_at: datetime
 
 
 class ShipmentRead(APIModel):
@@ -3014,16 +2662,6 @@ class CampaignBase(RequestModel):
     custom_fields: dict[str, Any] = Field(default_factory=dict)
 
 
-class CreateCampaignRequest(CampaignBase):
-    employee_id: str
-    campaign_no: str | None = Field(default=None, max_length=64)
-
-
-class UpdateCampaignRequest(partial_model("UpdateCampaignRequestFields", CampaignBase)):
-    # campaign_no is the identity; the owner may change (marketing hands over)
-    employee_id: str | None = None
-
-
 class CampaignRead(APIModel):
     id: str
     campaign_no: str
@@ -3048,90 +2686,6 @@ class CampaignRead(APIModel):
     updated_at: datetime
 
 
-CampaignListEnvelope = ListEnvelope[CampaignRead]
-CampaignEnvelope = Envelope[CampaignRead]
-
-
-class CampaignDetailRead(BaseModel):
-    """The campaign and what it produced, read live from the leads and
-    opportunities that name it — attribution is a count, never a stored
-    number. `won_expected_amount` sums the won deals' ESTIMATES in the
-    campaign's own currency; deals in any other currency are summed apart in
-    `won_expected_other_currencies`, never added in. Real money lives in the
-    orders and invoices those deals produced."""
-
-    campaign: CampaignRead
-    members_total: int
-    members_by_status: dict[str, int]
-    leads_total: int
-    leads_converted: int
-    opportunities_total: int
-    opportunities_won: int
-    won_expected_amount: float
-    won_expected_other_currencies: dict[str, float] = Field(default_factory=dict)
-
-
-CampaignDetailEnvelope = Envelope[CampaignDetailRead]
-
-
-class CreateCampaignMemberRequest(RequestModel):
-    campaign_id: str
-    # exactly one party: a lead, or a customer (optionally one of its contacts)
-    lead_id: str | None = None
-    customer_id: str | None = None
-    contact_id: str | None = None
-    member_status: str | None = Field(default=None, max_length=50)
-    responded_at: datetime | None = None
-    remarks: str | None = Field(default=None, max_length=2000)
-    metadata_jsonb: dict[str, Any] = Field(
-        default_factory=dict,
-        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
-        serialization_alias="metadata",
-    )
-
-    @model_validator(mode="after")
-    def _one_party(self) -> "CreateCampaignMemberRequest":
-        if (self.lead_id is None) == (self.customer_id is None):
-            raise ValueError("a member is a lead OR a customer — name exactly one")
-        if self.contact_id is not None and self.customer_id is None:
-            raise ValueError("contact_id names one of the customer's people — pass customer_id with it")
-        return self
-
-
-class UpdateCampaignMemberRequest(RequestModel):
-    # the party is the row's identity; what moves is how they responded
-    contact_id: str | None = None
-    member_status: str | None = Field(default=None, max_length=50)
-    responded_at: datetime | None = None
-    remarks: str | None = Field(default=None, max_length=2000)
-    metadata_jsonb: dict[str, Any] | None = Field(
-        default=None,
-        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
-        serialization_alias="metadata",
-    )
-
-
-class CampaignMemberRead(APIModel):
-    id: str
-    campaign_id: str
-    lead_id: str | None = None
-    customer_id: str | None = None
-    contact_id: str | None = None
-    member_status: str
-    responded_at: datetime | None = None
-    remarks: str | None = None
-    metadata_jsonb: dict[str, Any] = Field(
-        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
-        serialization_alias="metadata",
-    )
-    created_at: datetime
-    updated_at: datetime
-
-
-CampaignMemberListEnvelope = ListEnvelope[CampaignMemberRead]
-CampaignMemberEnvelope = Envelope[CampaignMemberRead]
-
-
 class OpportunityItemBase(RequestModel):
     line_no: int | None = Field(default=None, ge=1)
     product_id: str | None = None
@@ -3146,101 +2700,7 @@ class OpportunityItemBase(RequestModel):
     custom_fields: dict[str, Any] = Field(default_factory=dict)
 
 
-class CreateOpportunityItemRequest(OpportunityItemBase):
-    opportunity_id: str
-
-    @model_validator(mode="after")
-    def _names_a_product(self) -> "CreateOpportunityItemRequest":
-        if self.product_id is None and not (self.product_name_snapshot or "").strip():
-            raise ValueError("a line names a product — by id, or by name when the catalog has none")
-        return self
-
-
 SaveOpportunityItemRow = save_row_model("SaveOpportunityItemRow", OpportunityItemBase)
-
-
-class SaveOpportunityLinesRequest(RequestModel):
-    expected_revision: str = Field(min_length=64, max_length=64)
-    items: list[SaveOpportunityItemRow] = Field(max_length=200)
-
-
-UpdateOpportunityItemRequest = partial_model("UpdateOpportunityItemRequest", OpportunityItemBase)
-
-
-class OpportunityItemRead(APIModel):
-    id: str
-    opportunity_id: str
-    line_no: int | None = None
-    product_id: str | None = None
-    sku_id: str | None = None
-    product_name_snapshot: str | None = None
-    spec: str | None = None
-    quantity: float
-    unit: str | None = None
-    unit_price: float | None = None
-    amount: float | None = None
-    notes: str | None = None
-    custom_fields_jsonb: dict[str, Any] = Field(
-        validation_alias=AliasChoices("custom_fields_jsonb", "custom_fields"),
-        serialization_alias="custom_fields",
-    )
-    created_at: datetime
-    updated_at: datetime
-
-
-OpportunityItemListEnvelope = ListEnvelope[OpportunityItemRead]
-OpportunityItemEnvelope = Envelope[OpportunityItemRead]
-
-
-class CreateOpportunityContactRequest(RequestModel):
-    opportunity_id: str
-    contact_id: str
-    role: str | None = Field(default=None, max_length=50)
-    is_primary: bool = False
-    remarks: str | None = Field(default=None, max_length=2000)
-    metadata_jsonb: dict[str, Any] = Field(
-        default_factory=dict,
-        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
-        serialization_alias="metadata",
-    )
-
-
-class UpdateOpportunityContactRequest(RequestModel):
-    role: str | None = Field(default=None, max_length=50)
-    is_primary: bool | None = None
-    remarks: str | None = Field(default=None, max_length=2000)
-    metadata_jsonb: dict[str, Any] | None = Field(
-        default=None,
-        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
-        serialization_alias="metadata",
-    )
-
-
-class OpportunityContactRead(APIModel):
-    id: str
-    opportunity_id: str
-    contact_id: str
-    role: str | None = None
-    is_primary: bool
-    remarks: str | None = None
-    metadata_jsonb: dict[str, Any] = Field(
-        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
-        serialization_alias="metadata",
-    )
-    created_at: datetime
-    updated_at: datetime
-
-
-OpportunityContactListEnvelope = ListEnvelope[OpportunityContactRead]
-OpportunityContactEnvelope = Envelope[OpportunityContactRead]
-
-
-class OpportunityContactDetailRead(OpportunityContactRead):
-    # the person, so the deal's cast reads as names, not ids
-    contact_name: str | None = None
-    contact_title: str | None = None
-    contact_phone: str | None = None
-    contact_email: str | None = None
 
 
 PartyCarrier = Literal["opportunity", "contract", "project"]
@@ -3305,32 +2765,6 @@ DocumentPartyListEnvelope = ListEnvelope[DocumentPartyRead]
 DocumentPartyEnvelope = Envelope[DocumentPartyRead]
 
 
-class ProjectFromOpportunityRequest(RequestModel):
-    """The won-deal bridge's few choices; everything else — customer,
-    parties, owner — comes from the deal."""
-
-    project_name: str | None = Field(default=None, max_length=200)
-    project_code: str | None = Field(default=None, max_length=64)
-    owner_employee_id: str | None = None
-    contract_id: str | None = None
-    start_date: date | None = None
-    end_date: date | None = None
-
-
-class QuoteOpportunityRequest(RequestModel):
-    """The quote bridge's few choices: the draft's title (the deal's by
-    default), its dates and terms. Lines come from the opportunity's own
-    items; prices from each line's `unit_price`, else the customer's
-    agreement, else the catalog — and the response says which."""
-
-    title: str | None = Field(default=None, max_length=200)
-    quote_date: date | None = None
-    valid_until: date | None = None
-    payment_terms: str | None = Field(default=None, max_length=2000)
-    delivery_terms: str | None = Field(default=None, max_length=2000)
-    remarks: str | None = Field(default=None, max_length=2000)
-
-
 class ActivityBase(RequestModel):
     customer_id: str | None = None
     lead_id: str | None = None
@@ -3347,35 +2781,6 @@ class ActivityBase(RequestModel):
     event_id: str | None = None
     communication_event_id: str | None = None
     custom_fields: dict[str, Any] = Field(default_factory=dict)
-
-
-class CreateActivityRequest(ActivityBase):
-    # the writer's own employee unless the credential may act for anyone
-    employee_id: str | None = None
-
-    @model_validator(mode="after")
-    def _names_a_party(self) -> "CreateActivityRequest":
-        if self.customer_id is None and self.lead_id is None and self.opportunity_id is None:
-            raise ValueError("an activity hangs off a customer, a lead or an opportunity — at least one")
-        return self
-
-
-class UpdateActivityRequest(RequestModel):
-    customer_id: str | None = None
-    lead_id: str | None = None
-    opportunity_id: str | None = None
-    contact_id: str | None = None
-    activity_type: str | None = Field(default=None, max_length=50)
-    occurred_at: datetime | None = None
-    subject: str | None = Field(default=None, min_length=1, max_length=200)
-    content: str | None = Field(default=None, max_length=10000)
-    source_text: str | None = Field(default=None, max_length=20000)
-    outcome: str | None = Field(default=None, max_length=50)
-    next_action: str | None = Field(default=None, max_length=500)
-    next_action_at: datetime | None = None
-    event_id: str | None = None
-    communication_event_id: str | None = None
-    custom_fields: dict[str, Any] | None = None
 
 
 class ActivityRead(APIModel):
@@ -3403,10 +2808,6 @@ class ActivityRead(APIModel):
     updated_at: datetime
 
 
-ActivityListEnvelope = ListEnvelope[ActivityRead]
-ActivityEnvelope = Envelope[ActivityRead]
-
-
 class EventBase(RequestModel):
     subject: str = Field(min_length=1, max_length=200)
     event_type: str | None = Field(default=None, max_length=50)
@@ -3420,14 +2821,6 @@ class EventBase(RequestModel):
     description: str | None = Field(default=None, max_length=4000)
     remarks: str | None = Field(default=None, max_length=2000)
     custom_fields: dict[str, Any] = Field(default_factory=dict)
-
-
-class CreateEventRequest(EventBase):
-    employee_id: str | None = None
-    event_no: str | None = Field(default=None, max_length=64)
-
-
-UpdateEventRequest = partial_model("UpdateEventRequest", EventBase)
 
 
 class EventRead(APIModel):
@@ -3453,69 +2846,6 @@ class EventRead(APIModel):
     updated_at: datetime
 
 
-EventListEnvelope = ListEnvelope[EventRead]
-EventEnvelope = Envelope[EventRead]
-
-
-class LogEventRequest(RequestModel):
-    """What the held event produced, for the activity logged from it."""
-
-    subject: str | None = Field(default=None, max_length=200)
-    content: str | None = Field(default=None, max_length=10000)
-    source_text: str | None = Field(default=None, max_length=20000)
-    outcome: str | None = Field(default=None, max_length=50)
-    next_action: str | None = Field(default=None, max_length=500)
-    next_action_at: datetime | None = None
-
-
-class CreateEventParticipantRequest(RequestModel):
-    event_id: str
-    employee_id: str | None = None
-    contact_id: str | None = None
-    response: str | None = Field(default=None, max_length=50)
-    remarks: str | None = Field(default=None, max_length=2000)
-    metadata_jsonb: dict[str, Any] = Field(
-        default_factory=dict,
-        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
-        serialization_alias="metadata",
-    )
-
-    @model_validator(mode="after")
-    def _one_person(self) -> "CreateEventParticipantRequest":
-        if (self.employee_id is None) == (self.contact_id is None):
-            raise ValueError("a participant is one of our people OR one of the customer's — name exactly one")
-        return self
-
-
-class UpdateEventParticipantRequest(RequestModel):
-    response: str | None = Field(default=None, max_length=50)
-    remarks: str | None = Field(default=None, max_length=2000)
-    metadata_jsonb: dict[str, Any] | None = Field(
-        default=None,
-        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
-        serialization_alias="metadata",
-    )
-
-
-class EventParticipantRead(APIModel):
-    id: str
-    event_id: str
-    employee_id: str | None = None
-    contact_id: str | None = None
-    response: str | None = None
-    remarks: str | None = None
-    metadata_jsonb: dict[str, Any] = Field(
-        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
-        serialization_alias="metadata",
-    )
-    created_at: datetime
-    updated_at: datetime
-
-
-EventParticipantListEnvelope = ListEnvelope[EventParticipantRead]
-EventParticipantEnvelope = Envelope[EventParticipantRead]
-
-
 class CommunicationEventBase(RequestModel):
     channel: str = Field(min_length=1, max_length=50)
     direction: Literal["inbound", "outbound"]
@@ -3533,19 +2863,6 @@ class CommunicationEventBase(RequestModel):
     contact_id: str | None = None
     remarks: str | None = Field(default=None, max_length=2000)
     custom_fields: dict[str, Any] = Field(default_factory=dict)
-
-
-class CreateCommunicationEventRequest(CommunicationEventBase):
-    employee_id: str | None = None
-
-    @model_validator(mode="after")
-    def _names_a_party(self) -> "CreateCommunicationEventRequest":
-        if all(v is None for v in (self.customer_id, self.lead_id, self.opportunity_id, self.contact_id)):
-            raise ValueError("a message names who it was with — a customer, a lead, an opportunity or a contact")
-        return self
-
-
-UpdateCommunicationEventRequest = partial_model("UpdateCommunicationEventRequest", CommunicationEventBase, exclude=("channel", "direction", "from_address", "to_addresses", "cc_addresses", "occurred_at", "message_id"))
 
 
 class CommunicationEventRead(APIModel):
@@ -3574,10 +2891,6 @@ class CommunicationEventRead(APIModel):
     updated_at: datetime
 
 
-CommunicationEventListEnvelope = ListEnvelope[CommunicationEventRead]
-CommunicationEventEnvelope = Envelope[CommunicationEventRead]
-
-
 class LeadBase(RequestModel):
     company_name: str | None = Field(default=None, max_length=200)
     contact_name: str | None = Field(default=None, max_length=100)
@@ -3593,47 +2906,6 @@ class LeadBase(RequestModel):
     status: str | None = Field(default=None, max_length=50)
     remarks: str | None = Field(default=None, max_length=2000)
     custom_fields: dict[str, Any] = Field(default_factory=dict)
-
-
-class CreateLeadRequest(LeadBase):
-    employee_id: str
-    lead_no: str | None = Field(default=None, max_length=64)
-
-    @model_validator(mode="after")
-    def _names_somebody(self) -> "CreateLeadRequest":
-        if self.company_name is None and self.contact_name is None:
-            raise ValueError(
-                "a lead names SOMEBODY — a company or a person, at least one"
-            )
-        return self
-
-
-class UpdateLeadRequest(partial_model("UpdateLeadRequestFields", LeadBase)):
-    # employee_id is the owner and lead_no the identity — neither moves;
-    # converted_customer_id is the bridge's write, never a field edit
-    pass
-
-
-class ConvertLeadRequest(RequestModel):
-    """The conversion bridge's one decision: WHICH customer this lead became.
-    Name an existing record, or omit both and the bridge creates one from
-    the lead's own names. An opportunity is optional and rides the same
-    transaction."""
-
-    customer_id: str | None = None
-    customer_name: str | None = Field(default=None, max_length=200)
-    opportunity_title: str | None = Field(default=None, max_length=200)
-    expected_amount: float | None = Field(default=None, ge=0, le=999_999_999_999.99)
-    expected_close_date: date | None = None
-
-    @model_validator(mode="after")
-    def _one_customer_answer(self) -> "ConvertLeadRequest":
-        if self.customer_id is not None and self.customer_name is not None:
-            raise ValueError(
-                "customer_id names an existing customer and customer_name asks "
-                "to create one — pass one answer, not both"
-            )
-        return self
 
 
 class LeadRead(APIModel):
@@ -3661,12 +2933,6 @@ class LeadRead(APIModel):
     updated_at: datetime
 
 
-LeadListEnvelope = ListEnvelope[LeadRead]
-
-
-LeadEnvelope = Envelope[LeadRead]
-
-
 class OpportunityBase(RequestModel):
     customer_id: str | None = None
     customer_name_snapshot: str | None = Field(default=None, max_length=200)
@@ -3682,18 +2948,6 @@ class OpportunityBase(RequestModel):
     status: str | None = Field(default=None, max_length=50)
     remarks: str | None = Field(default=None, max_length=2000)
     custom_fields: dict[str, Any] = Field(default_factory=dict)
-
-
-class CreateOpportunityRequest(OpportunityBase):
-    employee_id: str
-    title: str = Field(min_length=1, max_length=200)
-    opportunity_no: str | None = Field(default=None, max_length=64)
-
-
-class UpdateOpportunityRequest(partial_model("UpdateOpportunityRequestFields", OpportunityBase)):
-    # employee_id and opportunity_no are identity; closed_at is the
-    # transition's stamp, never a field edit
-    title: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class OpportunityRead(APIModel):
@@ -3723,12 +2977,6 @@ class OpportunityRead(APIModel):
     updated_at: datetime
 
 
-OpportunityListEnvelope = ListEnvelope[OpportunityRead]
-
-
-OpportunityEnvelope = Envelope[OpportunityRead]
-
-
 FinAccountStatus = Literal["active", "archived"]
 
 
@@ -3749,43 +2997,6 @@ class FinAccountBase(RequestModel):
     custom_fields: dict[str, Any] = Field(default_factory=dict)
 
 
-class CreateFinAccountRequest(FinAccountBase):
-    name: str = Field(min_length=1, max_length=200)
-    # lands as the register's FIRST row (trans_type `opening`) — the balance
-    # column is derived and nothing ever edits it
-    opening_balance: float | None = Field(default=None, le=9_999_999_999.99, ge=-9_999_999_999.99)
-    opening_date: date | None = None
-
-
-class UpdateFinAccountRequest(partial_model("UpdateFinAccountRequestFields", FinAccountBase)):
-    # no balance field on purpose: the register is the only way money moves
-    name: str | None = Field(default=None, min_length=1, max_length=200)
-
-
-class FinAccountRead(APIModel):
-    id: str
-    name: str
-    institution: str | None = None
-    account_number: str | None = None
-    account_type: str
-    currency: str
-    current_balance: float
-    status: FinAccountStatus
-    remarks: str | None = None
-    custom_fields_jsonb: dict[str, Any] = Field(
-        validation_alias=AliasChoices("custom_fields_jsonb", "custom_fields"),
-        serialization_alias="custom_fields",
-    )
-    created_at: datetime
-    updated_at: datetime
-
-
-FinAccountListEnvelope = ListEnvelope[FinAccountRead]
-
-
-FinAccountEnvelope = Envelope[FinAccountRead]
-
-
 class _FinTransAmounts(RequestModel):
     @model_validator(mode="after")
     def _money_holds_together(self):
@@ -3802,73 +3013,6 @@ class _FinTransAmounts(RequestModel):
         return self
 
 
-class CreateFinAccountTransRequest(_FinTransAmounts):
-    fin_account_id: str
-    # omitted -> derived from the sign (deposit / withdrawal); state it for
-    # fees, interest, transfers, refunds, adjustments
-    trans_type: FinAccountTransType | None = None
-    amount: float = Field(ge=-9_999_999_999.99, le=9_999_999_999.99)
-    gross_amount: float | None = Field(default=None, ge=-9_999_999_999.99, le=9_999_999_999.99)
-    fee_amount: float | None = Field(default=None, ge=-9_999_999_999.99, le=9_999_999_999.99)
-    trans_date: date | None = None
-    counterparty: str | None = Field(default=None, max_length=200)
-    description: str | None = Field(default=None, max_length=2000)
-    reference_no: str | None = Field(default=None, max_length=128)
-    payment_id: str | None = None
-    entity_type: str | None = Field(default=None, max_length=50)
-    entity_id: str | None = None
-    custom_fields: dict[str, Any] = Field(default_factory=dict)
-
-
-class LinkFinAccountTransRequest(RequestModel):
-    """The ONLY writable part of a register row after it lands: the
-    reconciliation links. Everything else is the bank's fact — a wrong one is
-    corrected by a counter-entry, and any other field here is a 422 by the
-    strict-request rule, which is the immutability teaching itself."""
-
-    payment_id: str | None = None
-    # a batch: the reference_no the settled payments share (payroll run,
-    # payment run) — the members must sum to this line exactly
-    payment_reference_no: str | None = Field(default=None, max_length=100)
-    entity_type: str | None = Field(default=None, max_length=50)
-    entity_id: str | None = None
-
-
-class FinAccountTransRead(APIModel):
-    id: str
-    fin_account_id: str
-    trans_type: str
-    amount: float
-    gross_amount: float | None = None
-    fee_amount: float | None = None
-    trans_date: date | None = None
-    counterparty: str | None = None
-    description: str | None = None
-    reference_no: str | None = None
-    payment_id: str | None = None
-    payment_reference_no: str | None = None
-    # the account's status: `archived` marks the line as history
-    account_status: str | None = None
-    # derived on the link write: how many payments the batch link settles,
-    # and what they sum to (equal to |amount| by construction)
-    payments_settled: int | None = None
-    payments_total: float | None = None
-    entity_type: str | None = None
-    entity_id: str | None = None
-    created_by: str | None = None
-    custom_fields_jsonb: dict[str, Any] = Field(
-        validation_alias=AliasChoices("custom_fields_jsonb", "custom_fields"),
-        serialization_alias="custom_fields",
-    )
-    created_at: datetime
-
-
-FinAccountTransListEnvelope = ListEnvelope[FinAccountTransRead]
-
-
-FinAccountTransEnvelope = Envelope[FinAccountTransRead]
-
-
 class BulkFinAccountTransRow(_FinTransAmounts):
     trans_date: date | None = None
     amount: float = Field(ge=-9_999_999_999.99, le=9_999_999_999.99)
@@ -3879,45 +3023,6 @@ class BulkFinAccountTransRow(_FinTransAmounts):
     description: str | None = Field(default=None, max_length=2000)
     reference_no: str | None = Field(default=None, max_length=128)
     custom_fields: dict[str, Any] = Field(default_factory=dict)
-
-
-class BulkFinAccountTransImportRequest(RequestModel):
-    fin_account_id: str
-    rows: list[BulkFinAccountTransRow] = Field(min_length=1, max_length=500)
-    dry_run: bool = False
-    on_error: Literal["abort", "skip"] = "abort"
-
-
-ShipmentListEnvelope = ListEnvelope[ShipmentRead]
-
-
-ShipmentEnvelope = Envelope[ShipmentRead]
-
-
-ShipmentItemListEnvelope = ListEnvelope[ShipmentItemRead]
-
-
-ShipmentItemEnvelope = Envelope[ShipmentItemRead]
-
-
-class PostedStockLineRead(BaseModel):
-    shipment_item_id: str
-    inventory_item_id: str | None = None
-    quantity_on_hand_diff: float | None = None
-    # how much of this line's quantity was covered by a standing reservation
-    # for the same (position, order) — released in the same posting, so ATP
-    # is not deducted twice for goods already held
-    reservation_released: float | None = None
-    outcome: Literal["posted", "skipped_no_position"]
-
-
-class PostShipmentStockRead(APIModel):
-    shipment_id: str
-    stock_posted_at: datetime
-    lines: list[PostedStockLineRead]
-
-
-PostShipmentStockEnvelope = Envelope[PostShipmentStockRead]
 
 
 class BulkInventoryRow(RequestModel):
@@ -3955,47 +3060,9 @@ class ResourceBase(RequestModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class CreateResourceRequest(ResourceBase):
-    resource_type: str = Field(max_length=100)
-    name: str = Field(max_length=200)
-
-
-class UpdateResourceRequest(ResourceBase):
-    pass
-
-
-class ResourceRead(APIModel):
-    id: str
-    resource_type: str
-    name: str
-    code: str | None = None
-    location: str | None = None
-    capacity: int | None = None
-    booking_mode: BookingMode
-    max_quantity: int | None = None
-    status: ResourceStatus
-    metadata_jsonb: dict[str, Any] = Field(
-        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
-        serialization_alias="metadata",
-    )
-    created_at: datetime
-    updated_at: datetime | None = None
-
-
-ResourceListEnvelope = ListEnvelope[ResourceRead]
-
-
-ResourceEnvelope = Envelope[ResourceRead]
-
-
 class TenantBase(RequestModel):
     name: str | None = Field(default=None, max_length=200)
     status: TenantStatus = "active"
-
-
-class CreateTenantRequest(TenantBase):
-    name: str = Field(max_length=200)
-    initial_api_key_label: str | None = Field(default="default", max_length=200)
 
 
 class TenantRead(APIModel):
@@ -4057,24 +3124,6 @@ class ApiKeyRead(APIModel):
     updated_at: datetime | None = None
 
 
-ApiKeyListEnvelope = ListEnvelope[ApiKeyRead]
-
-
-ApiKeyEnvelope = Envelope[ApiKeyRead]
-
-
-class ApiKeyOwnerRead(APIModel):
-    id: str
-    name: str | None = None
-    email: str
-    role: str
-    employee_id: str | None = None
-    status: Literal["active"]
-
-
-ApiKeyOwnerListEnvelope = ListEnvelope[ApiKeyOwnerRead]
-
-
 class CreateApiKeyRequest(RequestModel):
     label: str | None = Field(default="default", max_length=200)
     user_id: str | None = None
@@ -4085,18 +3134,9 @@ class UpdateApiKeyRequest(RequestModel):
     is_active: bool | None = None
 
 
-class CreateTenantResponse(BaseModel):
-    tenant: TenantRead
-    api_key: ApiKeyRead
-    plain_text_api_key: str
-
-
 class CreateApiKeyResponse(BaseModel):
     api_key: ApiKeyRead
     plain_text_api_key: str
-
-
-CreateApiKeyEnvelope = Envelope[CreateApiKeyResponse]
 
 
 def _validated_email(value: str) -> str:
@@ -4207,48 +3247,6 @@ UserListEnvelope = ListEnvelope[UserRead]
 
 
 UserEnvelope = Envelope[UserRead]
-
-
-class DisplayNameResolveRequest(RequestModel):
-    employee_ids: list[str] = Field(default_factory=list)
-    actor_labels: list[str] = Field(default_factory=list)
-
-    @field_validator("employee_ids", "actor_labels", mode="before")
-    @classmethod
-    def deduplicate_bounded_values(cls, value):
-        if value is None:
-            return []
-        if not isinstance(value, list):
-            return value
-        # Reject an oversized raw collection before doing any de-duplication.
-        # Besides making the API contract unambiguous, this keeps validation
-        # linear even for an adversarial request full of unique values.
-        if len(value) > 200:
-            raise ValueError("at most 200 values are allowed")
-        unique = []
-        seen: set[str] = set()
-        for item in value:
-            # Let Pydantic produce the normal item-level validation error for
-            # non-string JSON values instead of trying to hash them here.
-            if not isinstance(item, str):
-                return value
-            if item not in seen:
-                seen.add(item)
-                unique.append(item)
-        return unique
-
-
-class DisplayNameResolutionRead(BaseModel):
-    employees: dict[str, str]
-    actors: dict[str, str]
-    # Structural identity beside the display string, keyed by the same actor
-    # label. Only principals that are more than a tenant-issued key appear here,
-    # so a console can badge ORYH's hosted agent from the kind rather than from
-    # text a tenant could have typed into a key label.
-    actor_kinds: dict[str, PrincipalKind] = Field(default_factory=dict)
-
-
-DisplayNameResolutionEnvelope = Envelope[DisplayNameResolutionRead]
 
 
 class InvitationUserRead(UserRead):
@@ -4522,37 +3520,6 @@ class EmployeeBase(RequestModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class CreateEmployeeRequest(EmployeeBase):
-    name: str = Field(max_length=200)
-
-
-class UpdateEmployeeRequest(EmployeeBase):
-    pass
-
-
-class EmployeeRead(APIModel):
-    id: str
-    employee_code: str | None = None
-    name: str
-    email: str | None = None
-    timezone: str | None = None
-    hire_date: date | None = None
-    status: EmployeeStatus
-    cost_center_id: str | None = None
-    metadata_jsonb: dict[str, Any] = Field(
-        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
-        serialization_alias="metadata",
-    )
-    created_at: datetime
-    updated_at: datetime | None = None
-
-
-EmployeeListEnvelope = ListEnvelope[EmployeeRead]
-
-
-EmployeeEnvelope = Envelope[EmployeeRead]
-
-
 class RoleRead(APIModel):
     id: str
     tenant_id: str
@@ -4621,40 +3588,6 @@ class CreateCapabilityRequest(RequestModel):
     name: str = Field(max_length=100, pattern=r"^[a-z0-9_.]+$")
     title: str | None = Field(default=None, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
-
-
-class TypeOptionRead(APIModel):
-    id: str
-    family: str
-    name: str
-    kind: Literal["system", "custom"]
-    title: str | None = None
-    description: str | None = None
-    status: Literal["active", "archived"]
-    created_at: datetime
-    updated_at: datetime
-
-
-class CreateTypeOptionRequest(RequestModel):
-    family: str
-    name: TypeOptionName
-    title: str | None = Field(default=None, max_length=200)
-    description: str | None = Field(default=None, max_length=2000)
-
-
-class UpdateTypeOptionRequest(RequestModel):
-    # status is editable on BOTH kinds (archiving a shipped value is the
-    # tenant's call); title/description only on custom rows — system rows'
-    # wording follows the catalog and would be overwritten on deploy
-    title: str | None = Field(default=None, max_length=200)
-    description: str | None = Field(default=None, max_length=2000)
-    status: Literal["active", "archived"] | None = None
-
-
-TypeOptionEnvelope = Envelope[TypeOptionRead]
-
-
-TypeOptionListEnvelope = ListEnvelope[TypeOptionRead]
 
 
 class PlatformAdminRead(APIModel):
@@ -4870,10 +3803,6 @@ class FlowSubscriptionRead(APIModel):
         return self
 
 
-FlowSubscriptionListEnvelope = ListEnvelope[FlowSubscriptionRead]
-FlowSubscriptionEnvelope = Envelope[FlowSubscriptionRead]
-
-
 class CreateFlowSubscriptionRequest(RequestModel):
     entity_type: str = Field(max_length=100)
     driver_skill: str = Field(max_length=150)
@@ -4897,69 +3826,6 @@ class UpdateFlowSubscriptionRequest(RequestModel):
     # JSON caller's `clear_park` silently vanish. A parked subscription could
     # only be revived by the tenant toggling it off and on, or by SQL.
     clear_park: bool = False
-
-
-class ReportDriverStateRequest(RequestModel):
-    """The runner's own operational bookkeeping about one subscription.
-
-    The threshold that decides when to give up is the runner's policy, not the
-    record layer's, so the runner counts and reports rather than asking the
-    server to count for it.
-    """
-
-    unmoved_runs: int = Field(ge=0)
-    parked: bool = False
-    parked_reason: str | None = Field(default=None, max_length=2000)
-
-
-class TenantUpdateFlowSubscriptionRequest(RequestModel):
-    """What a tenant may change about a service the platform runs for them:
-    whether it runs at all, and "the cause is fixed, try again" when the runner
-    has parked it. Everything else is the subscription's terms."""
-
-    enabled: bool | None = None
-    clear_park: bool = False
-
-
-class FlowRunRead(APIModel):
-    id: str
-    tenant_id: str
-    subscription_id: str | None = None
-    entity_type: str
-    trigger: FlowRunTrigger
-    status: FlowRunStatus
-    started_at: datetime
-    finished_at: datetime | None = None
-    queue_size: int | None = None
-    items_advanced: int | None = None
-    error: str | None = None
-    detail: dict[str, Any] = Field(
-        validation_alias=AliasChoices("detail", "detail_jsonb"),
-        serialization_alias="detail",
-    )
-    recorded_by: str | None = None
-    created_at: datetime
-
-
-FlowRunListEnvelope = ListEnvelope[FlowRunRead]
-FlowRunEnvelope = Envelope[FlowRunRead]
-
-
-class OpenFlowRunRequest(RequestModel):
-    entity_type: str = Field(max_length=100)
-    subscription_id: str | None = None
-    trigger: FlowRunTrigger = "cadence"
-    started_at: datetime
-    queue_size: int | None = Field(default=None, ge=0)
-    detail: dict[str, Any] = Field(default_factory=dict)
-
-
-class CloseFlowRunRequest(RequestModel):
-    status: Literal["succeeded", "failed", "skipped"]
-    finished_at: datetime
-    items_advanced: int | None = Field(default=None, ge=0)
-    error: str | None = Field(default=None, max_length=4000)
-    detail: dict[str, Any] | None = None
 
 
 class AuditLogRead(APIModel):
@@ -4986,28 +3852,6 @@ class TenantSkillBase(RequestModel):
 DistributionMode = Literal["capability", "targeted"]
 
 
-class CreateTenantSkillRequest(TenantSkillBase):
-    name: str = Field(max_length=100, pattern=_SKILL_NAME_RE)
-    files: dict[str, str]
-    required_capability: str | None = Field(default=None, max_length=100)
-    # new skills reach whoever the capability allows; narrowing to an audience
-    # is a deliberate second step, never a default
-    distribution_mode: DistributionMode = "capability"
-    created_by: str | None = Field(default=None, max_length=100)
-
-
-class UpdateTenantSkillRequest(TenantSkillBase):
-    files: dict[str, str] | None = None
-    required_capability: str | None = Field(default=None, max_length=100)
-    distribution_mode: DistributionMode | None = None
-    # The workspace's refinement of a skill it did not write. Unlike `files`,
-    # setting this does NOT fork a product skill — that is the whole point:
-    # a preference should not cost every future catalog update. Empty string
-    # clears it.
-    calibration: str | None = Field(default=None, max_length=4000)
-    status: Literal["active", "archived"] | None = None
-
-
 def _hosted_runner_holds(required_capability: str | None) -> bool:
     """Whether the hosted flow agent's fixed grant set covers this gate — the
     fact behind "this skill is the runner's": a person is out of its audience
@@ -5016,109 +3860,6 @@ def _hosted_runner_holds(required_capability: str | None) -> bool:
     return bool(required_capability) and capability_covers(
         frozenset(HOSTED_FLOW_AGENT_PERMISSIONS), required_capability
     )
-
-
-class TenantSkillRead(APIModel):
-    id: str
-    tenant_id: str
-    name: str
-    kind: Literal["product", "custom"]
-    title: str | None = None
-    description: str | None = None
-    required_capability: str | None = None
-    calibration: str | None = None
-    # the shipped catalog's gate for a product skill (null on custom) — what
-    # required_capability returns to if the tenant resets it to resume
-    # tracking the catalog
-    catalog_required_capability: str | None = None
-    files_jsonb: dict[str, str] = Field(
-        validation_alias=AliasChoices("files_jsonb", "files"),
-        serialization_alias="files",
-    )
-    distribution_mode: DistributionMode = "capability"
-    catalog_distribution_mode: DistributionMode | None = None
-    # the hosted runner holds this skill's gate: "targeted · nobody" on such a
-    # skill is the shipped default (the runner ignores audience), not a gap
-    runs_unattended: bool = False
-    version: int
-    status: Literal["active", "archived"]
-    created_by: str | None = None
-    created_at: datetime
-    updated_at: datetime | None = None
-    # who it is currently aimed at, so a detail view needs no second call
-    audience: "SkillAudienceSummary | None" = None
-
-    @model_validator(mode="after")
-    def derive_runs_unattended(self):
-        self.runs_unattended = _hosted_runner_holds(self.required_capability)
-        return self
-
-
-class SkillAudienceSummary(APIModel):
-    """Enough for a list row: the role names, and how many individuals."""
-
-    roles: list[str] = Field(default_factory=list)
-    user_count: int = 0
-
-
-class TenantSkillSummary(APIModel):
-    id: str
-    name: str
-    kind: Literal["product", "custom"]
-    title: str | None = None
-    description: str | None = None
-    required_capability: str | None = None
-    distribution_mode: DistributionMode = "capability"
-    runs_unattended: bool = False
-    audience: SkillAudienceSummary | None = None
-
-    @model_validator(mode="after")
-    def derive_runs_unattended(self):
-        self.runs_unattended = _hosted_runner_holds(self.required_capability)
-        return self
-    version: int
-    status: Literal["active", "archived"]
-    updated_at: datetime | None = None
-
-
-class CreateSkillAssignmentRequest(RequestModel):
-    subject_type: Literal["user", "role"]
-    subject_id: str = Field(min_length=1, max_length=100)
-
-
-class SkillAssignmentRead(APIModel):
-    id: str
-    skill_id: str
-    subject_type: Literal["user", "role"]
-    subject_id: str
-    # resolved for display so the console never has to join by hand
-    subject_label: str | None = None
-    # people this row brings in who CANNOT run the skill — their role lacks
-    # required_capability, so they would install it and 403 on every call
-    blocked_members: list[str] = Field(default_factory=list)
-    created_by: str | None = None
-    created_at: datetime
-
-
-class SkillAudienceImpact(APIModel):
-    """What changing the audience would do, computed before anyone commits.
-
-    `losing` is the one that gets missed: switching a skill from capability
-    mode to targeted takes it away from everyone left out, and nobody
-    complains about a skill they silently stopped receiving.
-    """
-
-    distribution_mode: DistributionMode
-    reaches_now: list[str] = Field(default_factory=list)
-    would_reach: list[str] = Field(default_factory=list)
-    gaining: list[str] = Field(default_factory=list)
-    losing: list[str] = Field(default_factory=list)
-    blocked: list[str] = Field(default_factory=list)
-
-
-class SkillAudienceRead(APIModel):
-    assignments: list[SkillAssignmentRead] = Field(default_factory=list)
-    impact: SkillAudienceImpact
 
 
 SkillReachReason = Literal[
@@ -5173,12 +3914,6 @@ class SkillReachRead(APIModel):
 
 
 SkillReachEnvelope = Envelope[SkillReachRead]
-SkillAudienceEnvelope = Envelope[SkillAudienceRead]
-SkillAssignmentEnvelope = Envelope[SkillAssignmentRead]
-TenantSkillListEnvelope = ListEnvelope[TenantSkillSummary]
-
-
-TenantSkillEnvelope = Envelope[TenantSkillRead]
 
 
 class BusinessObjectBase(RequestModel):
@@ -5313,74 +4048,6 @@ class ResourceBookingBase(RequestModel):
         return value
 
 
-class CreateResourceBookingRequest(ResourceBookingBase):
-    resource_id: str
-    booked_by_employee_id: str
-    title: str = Field(max_length=200)
-    start_at: datetime
-    end_at: datetime
-
-
-class UpdateResourceBookingRequest(RequestModel):
-    booking_type: str | None = Field(default=None, max_length=100)
-    title: str | None = Field(default=None, max_length=200)
-    start_at: datetime | None = None
-    end_at: datetime | None = None
-    quantity: int | None = Field(default=None, ge=1)
-    notes: str | None = Field(default=None, max_length=2000)
-    source_text: str | None = Field(default=None, max_length=10000)
-    metadata: dict[str, Any] | None = None
-
-    @field_validator("end_at")
-    @classmethod
-    def validate_update_booking_period(cls, value: datetime | None, info):
-        start = info.data.get("start_at")
-        if value is not None and start is not None and value <= start:
-            raise ValueError("end_at must be greater than start_at")
-        return value
-
-
-class DeleteResourceBookingRequest(RequestModel):
-    cancelled_by: str | None = Field(default=None, max_length=100)
-    cancel_reason: str | None = Field(default=None, max_length=2000)
-
-
-class ResourceBookingRead(APIModel):
-    id: str
-    resource_id: str
-    booked_by_employee_id: str
-    booking_type: str | None = None
-    title: str
-    start_at: datetime
-    end_at: datetime
-    quantity: int
-    status: ResourceBookingStatus
-    source_text: str | None = None
-    notes: str | None = None
-    metadata_jsonb: dict[str, Any] = Field(
-        validation_alias=AliasChoices("metadata_jsonb", "metadata"),
-        serialization_alias="metadata",
-    )
-    created_at: datetime
-    updated_at: datetime | None = None
-    cancelled_at: datetime | None = None
-    cancelled_by: str | None = None
-    cancel_reason: str | None = None
-
-
-ResourceBookingListEnvelope = ListEnvelope[ResourceBookingRead]
-
-
-class ResourceAvailabilityRead(BaseModel):
-    resource_id: str
-    start_at: datetime
-    end_at: datetime
-    booking_mode: BookingMode
-    available: bool
-    available_quantity: int | None = None
-    conflicting_booking_ids: list[str] = Field(default_factory=list)
-
-
 class TimesheetHeaderBase(RequestModel):
     employee_id: str | None = None
     period_start: date | None = None
@@ -5396,28 +4063,6 @@ class TimesheetHeaderBase(RequestModel):
         if value is not None and start is not None and value < start:
             raise ValueError("period_end must be greater than or equal to period_start")
         return value
-
-
-class CreateTimesheetHeaderRequest(TimesheetHeaderBase):
-    employee_id: str
-    period_start: date
-    period_end: date
-    # the whole document in one request: rows ride the same transaction, so a
-    # half-filled draft can no longer be left behind by a crash mid-entries,
-    # and an agent stops spending one turn (~12s) per line
-    entries: list[TimesheetEntryBase] = Field(default_factory=list, max_length=100)
-
-
-UpdateTimesheetHeaderRequest = partial_model("UpdateTimesheetHeaderRequest", TimesheetHeaderBase, exclude=("employee_id", "period_start", "period_end"))
-
-
-DeleteTimesheetHeaderRequest = delete_request_model("DeleteTimesheetHeaderRequest")
-
-
-RestoreTimesheetHeaderRequest = restore_request_model("RestoreTimesheetHeaderRequest")
-
-
-SubmitTimesheetRequest = submit_request_model("SubmitTimesheetRequest")
 
 
 class TimesheetHeaderRead(APIModel):
@@ -5436,49 +4081,6 @@ class TimesheetHeaderRead(APIModel):
     )
     created_at: datetime
     updated_at: datetime | None = None
-
-
-TimesheetHeaderListEnvelope = ListEnvelope[TimesheetHeaderRead]
-
-
-class CreateEmployeeLeaveRequest(RequestModel):
-    """One absence. Note what is NOT here: any statement about entitlement.
-
-    The server is not told, and does not ask, how many days this person has —
-    that follows from the tenant's leave policy applied to their length of service and their
-    other leave, and it is recomputed every time somebody wants to know. A
-    request that exceeds the allowance is still a legal record of a request;
-    whether it is granted is the approver's call, informed by the same
-    computation.
-    """
-
-    employee_id: str
-    # a `leave_type` type-option value, validated against the tenant's list
-    leave_type: str = Field(max_length=50)
-    from_date: date
-    thru_date: date
-    # Days, halves allowed. The agent computes it from the tenant's rules about
-    # weekends and holidays BEFORE filing; the server records the figure that
-    # was agreed rather than subtracting two dates itself.
-    duration_days: float = Field(gt=0)
-    reason: str | None = Field(default=None, max_length=2000)
-    status: LeaveStatus | None = None
-    source_report_text: str | None = Field(default=None, max_length=10000)
-    custom_fields: dict[str, Any] = Field(default_factory=dict)
-
-
-class UpdateEmployeeLeaveRequest(RequestModel):
-    leave_type: str | None = Field(default=None, max_length=50)
-    from_date: date | None = None
-    thru_date: date | None = None
-    duration_days: float | None = Field(default=None, gt=0)
-    reason: str | None = Field(default=None, max_length=2000)
-    status: LeaveStatus | None = None
-    source_report_text: str | None = Field(default=None, max_length=10000)
-    custom_fields: dict[str, Any] | None = None
-
-
-DeleteEmployeeLeaveRequest = delete_request_model("DeleteEmployeeLeaveRequest")
 
 
 class EmployeeLeaveRead(APIModel):
@@ -5502,26 +4104,6 @@ class EmployeeLeaveRead(APIModel):
     updated_at: datetime | None = None
 
 
-EmployeeLeaveListEnvelope = ListEnvelope[EmployeeLeaveRead]
-EmployeeLeaveEnvelope = Envelope[EmployeeLeaveRead]
-
-
-class TimesheetEntryBase(RequestModel):
-    header_id: str | None = None
-    employee_id: str | None = None
-    work_date: date | None = None
-    project_id: str | None = None
-    project_name_snapshot: str | None = Field(default=None, max_length=200)
-    client: str | None = Field(default=None, max_length=200)
-    # a task of the entry's project; `task` stays the free-text name
-    task_id: str | None = None
-    task: str | None = Field(default=None, max_length=200)
-    hours: float | None = Field(default=None, gt=0, le=24)
-    work_type: WorkType = "regular"
-    notes: str | None = Field(default=None, max_length=2000)
-    custom_fields: dict[str, Any] = Field(default_factory=dict)
-
-
 class SaveTimesheetDocumentEntry(RequestModel):
     id: str | None = None
     work_date: date
@@ -5531,46 +4113,6 @@ class SaveTimesheetDocumentEntry(RequestModel):
     task_id: str | None = None
     task: str | None = Field(default=None, max_length=200)
     notes: str | None = Field(default=None, max_length=2000)
-
-
-class SaveTimesheetDocumentRequest(RequestModel):
-    expected_revision: str = Field(min_length=64, max_length=64)
-    intent_id: str = Field(min_length=1, max_length=100)
-    period_start: date
-    period_end: date
-    source_report_text: str = Field(default="", max_length=10000)
-    entries: list[SaveTimesheetDocumentEntry] = Field(min_length=1, max_length=100)
-
-
-class CreateTimesheetEntryRequest(TimesheetEntryBase):
-    header_id: str
-    employee_id: str
-    work_date: date
-    hours: float = Field(gt=0, le=24)
-
-
-UpdateTimesheetEntryRequest = partial_model("UpdateTimesheetEntryRequest", TimesheetEntryBase, exclude=("header_id", "employee_id", "work_date"))
-
-
-class TimesheetEntryRead(APIModel):
-    id: str
-    header_id: str
-    employee_id: str
-    work_date: date
-    project_id: str | None = None
-    project_name_snapshot: str | None = None
-    client: str | None = None
-    task_id: str | None = None
-    task: str | None = None
-    hours: float
-    work_type: WorkType
-    notes: str | None = None
-    custom_fields_jsonb: dict[str, Any] = Field(
-        validation_alias=AliasChoices("custom_fields_jsonb", "custom_fields"),
-        serialization_alias="custom_fields",
-    )
-    created_at: datetime
-    updated_at: datetime | None = None
 
 
 class ExpenseClaimBase(RequestModel):
@@ -5583,24 +4125,6 @@ class ExpenseClaimBase(RequestModel):
     status: ExpenseStatus | None = None
     source_report_text: str | None = Field(default=None, max_length=10000)
     custom_fields: dict[str, Any] = Field(default_factory=dict)
-
-
-class CreateExpenseClaimRequest(ExpenseClaimBase):
-    employee_id: str
-    items: list[ExpenseItemBase] = Field(default_factory=list, max_length=100)
-    title: str = Field(max_length=200)
-
-
-UpdateExpenseClaimRequest = partial_model("UpdateExpenseClaimRequest", ExpenseClaimBase, exclude=("employee_id",))
-
-
-DeleteExpenseClaimRequest = delete_request_model("DeleteExpenseClaimRequest")
-
-
-RestoreExpenseClaimRequest = restore_request_model("RestoreExpenseClaimRequest")
-
-
-SubmitExpenseClaimRequest = submit_request_model("SubmitExpenseClaimRequest")
 
 
 class ExpenseClaimRead(APIModel):
@@ -5621,9 +4145,6 @@ class ExpenseClaimRead(APIModel):
     )
     created_at: datetime
     updated_at: datetime | None = None
-
-
-ExpenseClaimListEnvelope = ListEnvelope[ExpenseClaimRead]
 
 
 class ExpenseItemBase(RequestModel):
@@ -5648,66 +4169,7 @@ class ExpenseItemBase(RequestModel):
     custom_fields: dict[str, Any] = Field(default_factory=dict)
 
 
-class CreateExpenseItemRequest(ExpenseItemBase):
-    claim_id: str
-    employee_id: str
-    expense_date: date
-    amount: float = Field(gt=0, le=9_999_999.99)
-
-
 SaveExpenseItemRow = save_row_model("SaveExpenseItemRow", ExpenseItemBase)
-
-
-class SaveExpenseClaimRequest(RequestModel):
-    """`POST /expense-claims/{id}/save`: header fields stated are set, `items`
-    is the claim's whole item list restated."""
-
-    expected_revision: str = Field(min_length=64, max_length=64)
-    title: str | None = Field(default=None, max_length=200)
-    claim_date: date | None = None
-    currency: str | None = Field(default=None, min_length=3, max_length=3)
-    source_report_text: str | None = Field(default=None, max_length=10000)
-    custom_fields: dict[str, Any] | None = None
-    items: list[SaveExpenseItemRow] = Field(max_length=100)
-
-
-UpdateExpenseItemRequest = partial_model("UpdateExpenseItemRequest", ExpenseItemBase, exclude=("claim_id", "employee_id"))
-
-
-class ExpenseItemRead(APIModel):
-    id: str
-    claim_id: str
-    employee_id: str
-    expense_date: date
-    category: ExpenseCategory
-    amount: float
-    tax_amount: float | None = None
-    vendor_id: str | None = None
-    merchant: str | None = None
-    invoice_number: str | None = None
-    invoice_type: InvoiceType | None = None
-    project_id: str | None = None
-    project_name_snapshot: str | None = None
-    client: str | None = None
-    attachment_id: str | None = None
-    extracted_fields_jsonb: dict[str, Any] = Field(
-        validation_alias=AliasChoices("extracted_fields_jsonb", "extracted_fields"),
-        serialization_alias="extracted_fields",
-    )
-    budget_line_id: str | None = None
-    notes: str | None = None
-    custom_fields_jsonb: dict[str, Any] = Field(
-        validation_alias=AliasChoices("custom_fields_jsonb", "custom_fields"),
-        serialization_alias="custom_fields",
-    )
-    created_at: datetime
-    updated_at: datetime | None = None
-
-
-class ExpenseItemDetailRead(ExpenseItemRead):
-    """Expense line enriched for review screens without changing the write model."""
-
-    vendor_name: str | None = None
 
 
 class PurchaseRequestBase(RequestModel):
@@ -5874,12 +4336,6 @@ class PurchaseRequestItemDetailRead(PurchaseRequestItemRead):
     sales_order: PurchaseSalesOrderReferenceRead | None = None
     # PO lines ordering this line, oldest first
     purchase_order_items: list[LinkedPurchaseOrderItemRead] = Field(default_factory=list)
-
-
-class CreateAttachmentRequest(RequestModel):
-    filename: str = Field(max_length=255)
-    content_type: str = Field(max_length=100)
-    content_base64: str
 
 
 class AttachmentRead(APIModel):
@@ -6150,47 +4606,6 @@ class BusinessObjectDetailRead(BaseModel):
 BusinessObjectDetailEnvelope = Envelope[BusinessObjectDetailRead]
 
 
-class TimesheetDetailRead(BaseModel):
-    header: TimesheetHeaderRead
-    entries: list[TimesheetEntryRead]
-    approval_records: list[ApprovalRecordRead]
-
-
-class ClaimInvoiceRead(APIModel):
-    """One reimbursement invoice raised from this claim. The claim carries no
-    stored list — a stored list drifts the moment an invoice is voided — so
-    this is read from the invoices themselves each time."""
-
-    id: str
-    invoice_no: str
-    status: str
-    billed_total: float
-    applied_amount: float
-    outstanding_amount: float
-
-
-class ExpenseClaimDetailRead(BaseModel):
-    claim: ExpenseClaimRead
-    items: list[ExpenseItemDetailRead]
-    approval_records: list[ApprovalRecordRead]
-    attachments: list[AttachmentRead]
-    total_amount: float
-    total_tax_amount: float
-    # every reimbursement invoice raised from this claim, oldest first — a
-    # claim is billed in instalments, so there may be several
-    invoices: list[ClaimInvoiceRead]
-    # what the invoices between them bill, and what is left. The claim's own
-    # `applied_amount` stays zero forever now that money reaches it through the
-    # invoices, so these are the numbers to route on — never the status.
-    invoiced_amount: float
-    uninvoiced_amount: float
-    # what `POST …/save` takes as expected_revision
-    revision: str | None = None
-
-
-ExpenseClaimDetailEnvelope = Envelope[ExpenseClaimDetailRead]
-
-
 class PurchaseRequestDetailRead(BaseModel):
     # a hash of the header, live lines and adjustments as read — what
     # `POST …/save` takes as expected_revision
@@ -6321,8 +4736,6 @@ class SalesQuotationRead(APIModel):
 
 
 SalesQuotationListEnvelope = ListEnvelope[SalesQuotationRead]
-
-
 
 
 class SalesQuotationItemBase(RequestModel):
@@ -7063,189 +5476,11 @@ InvoiceItemListEnvelope = ListEnvelope[InvoiceItemRead]
 InvoiceItemEnvelope = Envelope[InvoiceItemRead]
 
 
-class CreatePayHistoryRequest(RequestModel):
-    """Setting or changing one term of someone's pay.
-
-    There is no "change the amount" call. Posting a new record from a date
-    closes whatever was in force for that COMPONENT the day before and opens
-    this one, in a single transaction — as two calls they would eventually
-    drift, and a compensation history with a hole in it cannot explain a
-    payslip.
-
-    State the term in whichever shape fits: an `amount` (12000 a month), a
-    `rate` with the `basis` it applies to (3% of collections), or a `formula` in
-    words. At least one is required, and a rate without a basis is refused —
-    a proportion with nothing to apply it to is not a rule."""
-
-    employee_id: str
-    effective_from: date
-    component: PayComponentType = "base_salary"
-    amount: float | None = Field(default=None, ge=0, le=9_999_999_999.99)
-    rate: float | None = Field(default=None, ge=0, le=1000)
-    basis: str | None = Field(default=None, max_length=200)
-    formula: str | None = Field(default=None, max_length=4000)
-    period_type: PayPeriodType = "month"
-    currency: str = Field(default="CNY", min_length=3, max_length=3)
-    # only for closing a record with no successor (someone leaving)
-    effective_thru: date | None = None
-    notes: str | None = Field(default=None, max_length=2000)
-    # the person's own facts that are not the term itself — social-insurance contribution base lives
-    # here, where it inherits this table's effective dating for free
-    custom_fields: dict[str, Any] = Field(default_factory=dict)
-
-
-class UpdatePayHistoryRequest(RequestModel):
-    """Correcting a mistake, not recording a change — a change is a new record.
-    Refused once a payslip has cited this one."""
-
-    amount: float | None = Field(default=None, ge=0, le=9_999_999_999.99)
-    rate: float | None = Field(default=None, ge=0, le=1000)
-    basis: str | None = Field(default=None, max_length=200)
-    formula: str | None = Field(default=None, max_length=4000)
-    period_type: PayPeriodType | None = None
-    currency: str | None = Field(default=None, min_length=3, max_length=3)
-    effective_from: date | None = None
-    effective_thru: date | None = None
-    notes: str | None = Field(default=None, max_length=2000)
-    custom_fields: dict[str, Any] | None = None
-
-
-class PayHistoryRead(APIModel):
-    id: str
-    employee_id: str
-    component: str
-    effective_from: date
-    effective_thru: date | None = None
-    amount: float | None = None
-    rate: float | None = None
-    basis: str | None = None
-    formula: str | None = None
-    period_type: str
-    currency: str
-    notes: str | None = None
-    created_by: str | None = None
-    custom_fields_jsonb: dict[str, Any] = Field(
-        validation_alias=AliasChoices("custom_fields_jsonb", "custom_fields"),
-        serialization_alias="custom_fields",
-    )
-    created_at: datetime
-    updated_at: datetime
-
-
-PayHistoryListEnvelope = ListEnvelope[PayHistoryRead]
-
-
-PayHistoryEnvelope = Envelope[PayHistoryRead]
-
-
-class PayHistoryChangeRead(BaseModel):
-    """What a raise actually did: the record it opened, and the one it closed."""
-
-    current: PayHistoryRead
-    superseded: PayHistoryRead | None = None
-
-
-PayHistoryChangeEnvelope = Envelope[PayHistoryChangeRead]
-
-
 PolicyCategory = TypeOptionName
-
-
-class PublishBusinessRuleRequest(RequestModel):
-    """`effective_from` may be moved at publication — a policy approved today
-    and applying next month is the ordinary case, not an exception."""
-
-    effective_from: date | None = None
-    note: str | None = Field(default=None, max_length=2000)
-
-
-class RescopeBusinessRuleRequest(RequestModel):
-    """Who may read a policy, changed after it was published.
-
-    What the rule SAYS is frozen once published — that is what makes the
-    handbook answerable about what people were told. Who may read it is not the
-    same kind of fact: it is a standing administrative decision that outlives
-    the publication and legitimately changes when a department reorganizes, or
-    when a rule announced to management becomes company-wide.
-
-    Treating the two as one thing left a workspace with no remedy at all for a
-    policy published to a wider audience than intended: the edit is refused, a
-    published policy cannot be deleted, and repealing it retires a rule that is
-    still in force. The only way to close it was to stop applying it.
-    """
-
-    visibility: Literal["internal", "restricted", "public"]
-    required_capability: str | None = Field(default=None, max_length=100)
-    note: str | None = Field(default=None, max_length=2000)
-
-
-class RepealBusinessRuleRequest(RequestModel):
-    """Repeal. `effective_thru` is when it STOPS applying, which is usually today
-    but need not be — a policy can be repealed retroactively to the day a law
-    changed."""
-
-    effective_thru: date | None = None
-    note: str | None = Field(default=None, max_length=2000)
 
 
 RuleKind = Literal["policy", "approval_flow", "data_rule", "linkage"]
 SCOPED_RULE_KINDS: tuple[str, ...] = ("approval_flow", "data_rule", "linkage")
-
-
-class CreateBusinessRuleRequest(RequestModel):
-    """Drafting a rule. Publishing is a separate call and, for a policy, a
-    separate capability.
-
-    A `policy` needs its own `code` and `category`. A scoped kind needs
-    `object_type` (and `entity_kind`, default builtin); its `code` is generated
-    from the scope unless given, and `name` separates several sequences on one
-    scope (`default` is the one every reader follows)."""
-
-    kind: RuleKind = "policy"
-    code: str | None = Field(default=None, min_length=1, max_length=50)
-    entity_kind: EntityKind | None = None
-    object_type: str | None = Field(default=None, max_length=100)
-    name: str | None = Field(default=None, max_length=100)
-    category: PolicyCategory | None = None
-    title: str | None = Field(default=None, min_length=1, max_length=200)
-    body: str = Field(min_length=1)
-    summary: str | None = Field(default=None, max_length=2000)
-    # the same rule in whatever structure suits an agent that would rather read
-    # a figure than a paragraph. Never interpreted by the server.
-    rules_json: dict[str, Any] | None = None
-    visibility: Literal["internal", "restricted", "public"] = "internal"
-    required_capability: str | None = Field(default=None, max_length=100)
-    effective_from: date | None = None
-    effective_thru: date | None = None
-    attachment_id: str | None = None
-    owner_employee_id: str | None = None
-    custom_fields: dict[str, Any] = Field(default_factory=dict)
-
-
-class PublishNowBusinessRuleRequest(CreateBusinessRuleRequest):
-    """Draft and publish in one transaction — what publishing a workflow
-    definition always was. `effective_from` defaults to today."""
-
-    note: str | None = Field(default=None, max_length=2000)
-
-
-class UpdateBusinessRuleRequest(RequestModel):
-    """Drafts only; kind and scope are the row's identity and do not move."""
-
-    category: PolicyCategory | None = None
-    title: str | None = Field(default=None, min_length=1, max_length=200)
-    body: str | None = Field(default=None, min_length=1)
-    summary: str | None = Field(default=None, max_length=2000)
-    rules_json: dict[str, Any] | None = None
-    visibility: Literal["internal", "restricted", "public"] | None = None
-    required_capability: str | None = Field(default=None, max_length=100)
-    effective_from: date | None = None
-    effective_thru: date | None = None
-    attachment_id: str | None = None
-    owner_employee_id: str | None = None
-    custom_fields: dict[str, Any] | None = None
-
-
 
 
 class BusinessRuleRead(APIModel):
@@ -7280,22 +5515,6 @@ class BusinessRuleRead(APIModel):
     )
     created_at: datetime
     updated_at: datetime
-
-
-BusinessRuleListEnvelope = ListEnvelope[BusinessRuleRead]
-
-
-BusinessRuleEnvelope = Envelope[BusinessRuleRead]
-
-
-class BusinessRulePublishRead(BaseModel):
-    """What publishing did: the version now in force, and the one it closed."""
-
-    current: BusinessRuleRead
-    superseded: BusinessRuleRead | None = None
-
-
-BusinessRulePublishEnvelope = Envelope[BusinessRulePublishRead]
 
 
 class BillingAccountBase(RequestModel):
@@ -7939,8 +6158,6 @@ class SalesOrderRead(APIModel):
 SalesOrderListEnvelope = ListEnvelope[SalesOrderRead]
 
 
-
-
 SalesOrderItemAttributionStatus = Literal["attributed", "unattributed"]
 
 
@@ -8242,29 +6459,6 @@ class SalesOrderDetailRead(BaseModel):
 SalesOrderDetailEnvelope = Envelope[SalesOrderDetailRead]
 
 
-class OpportunityDetailRead(BaseModel):
-    """The deal with everything that hangs off it in one read: its lines,
-    its cast (with names), the quotations and orders that name it — which
-    is where its money actually is — and the record of contact (F-16)."""
-
-    # what `POST …/save` takes as expected_revision (header + lines)
-    revision: str | None = None
-    opportunity: OpportunityRead
-    items: list[OpportunityItemRead]
-    contacts: list[OpportunityContactDetailRead]
-    quotations: list[SalesQuotationRead]
-    orders: list[SalesOrderRead]
-    campaign: CampaignRead | None = None
-    activities: list[ActivityRead] = Field(default_factory=list)
-    events: list[EventRead] = Field(default_factory=list)
-    communications: list[CommunicationEventRead] = Field(default_factory=list)
-    # the deal's parties beyond its customer: end client, referrer, reseller…
-    parties: list[DocumentPartyDetailRead] = Field(default_factory=list)
-
-
-OpportunityDetailEnvelope = Envelope[OpportunityDetailRead]
-
-
 class CustomerRelationBase(RequestModel):
     related_customer_id: str | None = None
     # the workspace's customer_relation_type vocabulary, said from the
@@ -8343,22 +6537,6 @@ class CustomerDetailRead(BaseModel):
 
 
 CustomerDetailEnvelope = Envelope[CustomerDetailRead]
-
-
-class ProjectDetailRead(BaseModel):
-    """The project and where it came from, in one read: the customer it is
-    for, the deal it came from, the contract it runs under, who owns it, and
-    every party to it (plan 2026-10-14)."""
-
-    project: ProjectRead
-    customer: CustomerRead | None = None
-    opportunity: OpportunityRead | None = None
-    contract: ContractRead | None = None
-    owner_employee_name: str | None = None
-    parties: list[DocumentPartyDetailRead] = Field(default_factory=list)
-
-
-ProjectDetailEnvelope = Envelope[ProjectDetailRead]
 
 
 # --- the book (plan docs/plans/accounting-core-2026-11-08.md) ------------------
@@ -8615,56 +6793,6 @@ class ProjectTaskBase(RequestModel):
     description: str | None = Field(default=None, max_length=4000)
 
 
-class CreateProjectTaskRequest(ProjectTaskBase):
-    project_id: str
-
-
-UpdateProjectTaskRequest = partial_model("UpdateProjectTaskRequest", ProjectTaskBase)
-
-
-class ProjectTaskRead(APIModel):
-    id: str
-    project_id: str
-    parent_task_id: str | None = None
-    task_code: str | None = None
-    name: str
-    assignee_employee_id: str | None = None
-    planned_start: date | None = None
-    planned_end: date | None = None
-    actual_start: date | None = None
-    actual_end: date | None = None
-    planned_hours: float | None = None
-    status: str
-    sort_order: int | None = None
-    description: str | None = None
-    created_at: datetime
-    updated_at: datetime
-
-
-ProjectTaskEnvelope = Envelope[ProjectTaskRead]
-ProjectTaskListEnvelope = ListEnvelope[ProjectTaskRead]
-
-
-class CreateProjectTaskDependencyRequest(RequestModel):
-    predecessor_task_id: str
-    successor_task_id: str
-    dependency_type: Literal["FS", "SS", "FF", "SF"] = "FS"
-    lag_days: int = Field(default=0, ge=-3650, le=3650)
-
-
-class ProjectTaskDependencyRead(APIModel):
-    id: str
-    predecessor_task_id: str
-    successor_task_id: str
-    dependency_type: str
-    lag_days: int
-    created_at: datetime
-
-
-ProjectTaskDependencyEnvelope = Envelope[ProjectTaskDependencyRead]
-ProjectTaskDependencyListEnvelope = ListEnvelope[ProjectTaskDependencyRead]
-
-
 class ProjectMilestoneBase(RequestModel):
     name: str = Field(min_length=1, max_length=200)
     due_date: date
@@ -8672,42 +6800,6 @@ class ProjectMilestoneBase(RequestModel):
     contract_term_id: str | None = None
     invoice_id: str | None = None
     description: str | None = Field(default=None, max_length=4000)
-
-
-class CreateProjectMilestoneRequest(ProjectMilestoneBase):
-    project_id: str
-
-
-class UpdateProjectMilestoneRequest(partial_model("UpdateProjectMilestoneFields", ProjectMilestoneBase)):
-    status: Literal["open", "cancelled"] | None = None
-
-
-class ReachProjectMilestoneRequest(RequestModel):
-    reached_on: date
-    # who confirmed it was met — the customer's signatory, the reviewer;
-    # defaults to the credential writing it
-    confirmed_by: str | None = Field(default=None, max_length=200)
-    evidence_attachment_id: str | None = None
-
-
-class ProjectMilestoneRead(APIModel):
-    id: str
-    project_id: str
-    name: str
-    due_date: date
-    reached_on: date | None = None
-    confirmed_by: str | None = None
-    evidence_attachment_id: str | None = None
-    contract_term_id: str | None = None
-    invoice_id: str | None = None
-    status: str
-    description: str | None = None
-    created_at: datetime
-    updated_at: datetime
-
-
-ProjectMilestoneEnvelope = Envelope[ProjectMilestoneRead]
-ProjectMilestoneListEnvelope = ListEnvelope[ProjectMilestoneRead]
 
 
 class ProjectIssueBase(RequestModel):
@@ -8726,109 +6818,12 @@ class ProjectIssueBase(RequestModel):
     resolution: str | None = Field(default=None, max_length=10000)
 
 
-class CreateProjectIssueRequest(ProjectIssueBase):
-    project_id: str
-    # server-allocated (PI-) when omitted; bring your own for a workspace's convention
-    issue_no: str | None = Field(default=None, max_length=64)
-    # when it was raised, if earlier than now
-    raised_at: datetime | None = None
-
-
-class UpdateProjectIssueRequest(partial_model("UpdateProjectIssueFields", ProjectIssueBase)):
-    pass
-
-
-class ProjectIssueRead(APIModel):
-    id: str
-    project_id: str
-    task_id: str | None = None
-    issue_no: str
-    issue_type: str
-    title: str
-    description: str | None = None
-    severity: str | None = None
-    raised_by_employee_id: str | None = None
-    owner_employee_id: str | None = None
-    raised_at: datetime
-    resolved_at: datetime | None = None
-    resolution: str | None = None
-    status: str
-    created_at: datetime
-    updated_at: datetime
-
-
-ProjectIssueEnvelope = Envelope[ProjectIssueRead]
-ProjectIssueListEnvelope = ListEnvelope[ProjectIssueRead]
-
-
 class ProjectReportBase(RequestModel):
     health: Literal["green", "amber", "red"]
     summary: str = Field(min_length=1, max_length=20000)
     done: str | None = Field(default=None, max_length=20000)
     next_steps: str | None = Field(default=None, max_length=20000)
     blockers: str | None = Field(default=None, max_length=20000)
-
-
-class CreateProjectReportRequest(ProjectReportBase):
-    project_id: str
-    period_start: date
-    period_end: date
-
-
-class UpdateProjectReportRequest(partial_model("UpdateProjectReportFields", ProjectReportBase)):
-    period_end: date | None = None
-
-
-class ProjectReportRead(APIModel):
-    id: str
-    project_id: str
-    period_start: date
-    period_end: date
-    revision: int
-    health: str
-    summary: str
-    done: str | None = None
-    next_steps: str | None = None
-    blockers: str | None = None
-    # the project's figures as they stood at publication (GET
-    # /projects/{id}/execution with as_of = period_end); parts the reader
-    # may not see are left out and named in figures.withheld
-    figures: dict[str, Any] | None = None
-    status: str
-    published_by: str | None = None
-    published_at: datetime | None = None
-    created_at: datetime
-    updated_at: datetime
-
-
-ProjectReportEnvelope = Envelope[ProjectReportRead]
-ProjectReportListEnvelope = ListEnvelope[ProjectReportRead]
-
-
-class CreateProjectBaselineRequest(RequestModel):
-    project_id: str
-    # what this plan is: "Signed plan", "Re-plan after the permit delay"
-    name: str = Field(min_length=1, max_length=200)
-    note: str | None = Field(default=None, max_length=10000)
-
-
-class ProjectBaselineRead(APIModel):
-    id: str
-    project_id: str
-    baseline_no: int
-    name: str
-    note: str | None = None
-    # tasks[] {task_id, task_code, name, parent_task_id, planned_start,
-    # planned_end, planned_hours, status} and milestones[] {milestone_id,
-    # name, due_date, status}, as they stood when captured
-    snapshot: dict[str, Any]
-    captured_by: str
-    captured_at: datetime
-    created_at: datetime
-
-
-ProjectBaselineEnvelope = Envelope[ProjectBaselineRead]
-ProjectBaselineListEnvelope = ListEnvelope[ProjectBaselineRead]
 
 
 class CreateLedgerWaiverRequest(RequestModel):

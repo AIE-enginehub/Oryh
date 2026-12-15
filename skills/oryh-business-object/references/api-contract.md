@@ -5,376 +5,160 @@
 Every endpoint this skill names, with the parameters the server actually
 accepts. Paths are relative to the API root. Responses are `{data, meta}` and
 lists page with `page`/`size` (see the conventions in this skill).
+A `{name}` in a path is a required string id unless the endpoint lists it.
+`Shared query:` names parameters defined once in the table below;
+`Optional string query:` names optional string parameters with no notes;
+`Body: Name` names a request body defined once under Shared request bodies.
 
-## DELETE /business-object-links/{link_id}
-
-Delete Business Object Link
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `link_id` | path | string | yes |  |
-
-## DELETE /business-objects/{business_object_id}
-
-Delete Business Object
+## Shared query parameters
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `business_object_id` | path | string | yes |  |
-
-Body:
-
-| field | type | | notes |
-|---|---|---|---|
-| `delete_reason` | string (≤2000 chars) | optional |  |
-| `deleted_by` | string (≤100 chars) | optional |  |
-
-## DELETE /business-rules/{rule_id}
-
-Delete Business Rule
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
-| `reason` | query | string (≤500 chars) | no |  |
-
-## DELETE /customers/{customer_id}
-
-Delete Customer
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `customer_id` | path | string | yes |  |
-
-## DELETE /object-type-definitions/{definition_id}
-
-Archive Object Type Definition
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `definition_id` | path | string | yes |  |
-
-## DELETE /products/{product_id}
-
-Delete Product
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `product_id` | path | string | yes |  |
-
-## DELETE /timesheet-headers/{header_id}
-
-Delete Timesheet Header
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `header_id` | path | string | yes |  |
-
-Body:
-
-| field | type | | notes |
-|---|---|---|---|
-| `delete_reason` | string (≤2000 chars) | optional |  |
-| `deleted_by` | string (≤100 chars) | optional |  |
-
-## GET /approval-records
-
-List Approval Records
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `entity_type` | query | string | no |  |
-| `entity_id` | query | string | no |  |
-| `action` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `acted_at_from` | query | date-time | no | rows whose acted_at is at or after this |
-| `acted_at_thru` | query | date-time | no | rows whose acted_at is at or before this |
 | `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
 | `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
-| `approver_id` | query | string | no |  |
-| `source` | query | string | no |  |
-
-## GET /approval-records/{approval_record_id}
-
-Get Approval Record
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `approval_record_id` | path | string | yes |  |
-
-## GET /audit-logs
-
-List Audit Logs
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `action` | query | string | no |  |
-| `entity_type` | query | string | no |  |
 | `entity_id` | query | string | no |  |
-| `actor` | query | string | no |  |
+| `entity_type` | query | string | no |  |
+| `include_deleted` | query | boolean | no |  |
+| `keyword` | query | string | no |  |
+| `object_type` | query | string | no |  |
+| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
+| `page` | query | integer (≥1) | no |  |
+| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
+| `status` | query | string | no |  |
+
+## DELETE /business-object-links/{link_id} — Delete Business Object Link
+
+## DELETE /business-objects/{business_object_id} — Delete Business Object
+
+Body:
+
+| field | type | | notes |
+|---|---|---|---|
+| `delete_reason` | string (≤2000 chars) | optional |  |
+| `deleted_by` | string (≤100 chars) | optional |  |
+
+## DELETE /business-rules/{rule_id} — Delete Business Rule
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `reason` | query | string (≤500 chars) | no |  |
+
+## DELETE /customers/{customer_id} — Delete Customer
+
+## DELETE /object-type-definitions/{definition_id} — Archive Object Type Definition
+
+## DELETE /products/{product_id} — Delete Product
+
+## DELETE /timesheet-headers/{header_id} — Delete Timesheet Header
+
+Body:
+
+| field | type | | notes |
+|---|---|---|---|
+| `delete_reason` | string (≤2000 chars) | optional |  |
+| `deleted_by` | string (≤100 chars) | optional |  |
+
+## GET /approval-records — List Approval Records
+Shared query: `entity_type`, `entity_id`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `action`, `approver_id`, `source`
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
+| `acted_at_from` | query | date-time | no | rows whose acted_at is at or after this |
+| `acted_at_thru` | query | date-time | no | rows whose acted_at is at or before this |
+
+## GET /approval-records/{approval_record_id} — Get Approval Record
+
+## GET /audit-logs — List Audit Logs
+Shared query: `entity_type`, `entity_id`
+Optional string query: `action`, `actor`
+
+| parameter | in | type | required | notes |
+|---|---|---|---|---|
 | `before` | query | integer | no |  |
 | `limit` | query | integer | no |  |
 
-## GET /builtin-object-types
+## GET /builtin-object-types — Get Builtin Object Types
 
-Get Builtin Object Types
+## GET /business-object-links — List Business Object Links
+Shared query: `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `source_object_id`, `target_object_id`, `link_type`
 
-## GET /business-object-links
+## GET /business-object-links/{link_id} — Get Business Object Link
 
-List Business Object Links
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `source_object_id` | query | string | no |  |
-| `target_object_id` | query | string | no |  |
-| `link_type` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
-
-## GET /business-object-links/{link_id}
-
-Get Business Object Link
+## GET /business-objects — List Business Objects
+Shared query: `object_type`, `status`, `include_deleted`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `payload_match`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `link_id` | path | string | yes |  |
-
-## GET /business-objects
-
-List Business Objects
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `object_type` | query | string | no |  |
-| `status` | query | string | no |  |
-| `include_deleted` | query | boolean | no |  |
-| `payload_match` | query | string | no |  |
 | `without_open_todo` | query | boolean | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 
-## GET /business-objects/{business_object_id}
+## GET /business-objects/{business_object_id} — Get Business Object
+Shared query: `include_deleted`
 
-Get Business Object
+## GET /business-objects/{business_object_id}/detail — Get Business Object Detail
+Shared query: `include_deleted`
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `business_object_id` | path | string | yes |  |
-| `include_deleted` | query | boolean | no |  |
-
-## GET /business-objects/{business_object_id}/detail
-
-Get Business Object Detail
+## GET /business-rules — List Business Rules
+Shared query: `object_type`, `status`, `keyword`, `include_deleted`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `kind`, `entity_kind`, `name`, `code`, `category`, `visibility`, `attachment_id`, `owner_employee_id`, `supersedes_id`, `origin`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `business_object_id` | path | string | yes |  |
-| `include_deleted` | query | boolean | no |  |
-
-## GET /business-rules
-
-List Business Rules
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `kind` | query | string | no |  |
-| `entity_kind` | query | string | no |  |
-| `object_type` | query | string | no |  |
-| `name` | query | string | no |  |
-| `code` | query | string | no |  |
-| `category` | query | string | no |  |
-| `status` | query | string | no |  |
-| `visibility` | query | string | no |  |
 | `in_force_on` | query | date | no |  |
-| `keyword` | query | string | no |  |
-| `include_deleted` | query | boolean | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `effective_from_from` | query | date | no | rows whose effective_from is on or after this |
 | `effective_from_thru` | query | date | no | rows whose effective_from is on or before this |
 | `effective_thru_from` | query | date | no | rows whose effective_thru is on or after this |
 | `effective_thru_thru` | query | date | no | rows whose effective_thru is on or before this |
 | `published_at_from` | query | date-time | no | rows whose published_at is at or after this |
 | `published_at_thru` | query | date-time | no | rows whose published_at is at or before this |
-| `attachment_id` | query | string | no |  |
-| `owner_employee_id` | query | string | no |  |
-| `supersedes_id` | query | string | no |  |
-| `origin` | query | string | no |  |
 
-## GET /business-rules/{rule_id}
+## GET /business-rules/{rule_id} — Get Business Rule
 
-Get Business Rule
+## GET /business-rules/{rule_id}/attachments/{attachment_id}/content — Get Business Rule Attachment
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+## GET /customers — List Customers
+Shared query: `keyword`, `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `tax_id`, `phone`, `customer_kind`, `customer_type`, `geo_id`, `territory_id`, `owner_employee_id`
 
-## GET /business-rules/{rule_id}/attachments/{attachment_id}/content
+## GET /customers/{customer_id} — Get Customer
 
-Get Business Rule Attachment
+## GET /customers/{customer_id}/detail — Get Customer Detail
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
-| `attachment_id` | path | string | yes |  |
+## GET /customers/{customer_id}/relations — List Customer Relations Of
 
-## GET /customers
-
-List Customers
+## GET /employees — List Employees
+Shared query: `keyword`, `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `keyword` | query | string | no |  |
-| `tax_id` | query | string | no |  |
-| `phone` | query | string | no |  |
-| `customer_kind` | query | string | no |  |
-| `customer_type` | query | string | no |  |
-| `geo_id` | query | string | no |  |
-| `territory_id` | query | string | no |  |
-| `owner_employee_id` | query | string | no |  |
-| `status` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
-
-## GET /customers/{customer_id}
-
-Get Customer
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `customer_id` | path | string | yes |  |
-
-## GET /customers/{customer_id}/detail
-
-Get Customer Detail
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `customer_id` | path | string | yes |  |
-
-## GET /customers/{customer_id}/relations
-
-List Customer Relations Of
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `customer_id` | path | string | yes |  |
-
-## GET /employees
-
-List Employees
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `keyword` | query | string | no |  |
-| `status` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `hire_date_from` | query | date | no | rows whose hire_date is on or after this |
 | `hire_date_thru` | query | date | no | rows whose hire_date is on or before this |
 
-## GET /employees/{employee_id}
+## GET /employees/{employee_id} — Get Employee
 
-Get Employee
+## GET /object-type-definitions — List Object Type Definitions
+Shared query: `object_type`, `status`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `entity_kind`
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | path | string | yes |  |
+## GET /object-type-definitions/{definition_id} — Get Object Type Definition
 
-## GET /object-type-definitions
+## GET /products — List Products
+Shared query: `keyword`, `status`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `category_id`, `product_type`, `currency`
 
-List Object Type Definitions
+## GET /products/{product_id} — Get Product
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `object_type` | query | string | no |  |
-| `entity_kind` | query | string | no |  |
-| `status` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
+## GET /products/{product_id}/attachments/{attachment_id}/content — Get Product Attachment
 
-## GET /object-type-definitions/{definition_id}
-
-Get Object Type Definition
+## GET /timesheet-headers — List Timesheet Headers
+Shared query: `status`, `include_deleted`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `employee_id`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `definition_id` | path | string | yes |  |
-
-## GET /products
-
-List Products
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `keyword` | query | string | no |  |
-| `category_id` | query | string | no |  |
-| `product_type` | query | string | no |  |
-| `status` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
-| `currency` | query | string | no |  |
-
-## GET /products/{product_id}
-
-Get Product
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `product_id` | path | string | yes |  |
-
-## GET /products/{product_id}/attachments/{attachment_id}/content
-
-Get Product Attachment
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `product_id` | path | string | yes |  |
-| `attachment_id` | path | string | yes |  |
-
-## GET /timesheet-headers
-
-List Timesheet Headers
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | query | string | no |  |
-| `status` | query | string | no |  |
-| `include_deleted` | query | boolean | no |  |
 | `without_open_todo` | query | boolean | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `period_end_from` | query | date | no | rows whose period_end is on or after this |
 | `period_end_thru` | query | date | no | rows whose period_end is on or before this |
 | `period_start_from` | query | date | no | rows whose period_start is on or after this |
@@ -382,72 +166,31 @@ List Timesheet Headers
 | `submitted_at_from` | query | date-time | no | rows whose submitted_at is at or after this |
 | `submitted_at_thru` | query | date-time | no | rows whose submitted_at is at or before this |
 
-## GET /timesheet-headers/{header_id}
+## GET /timesheet-headers/{header_id} — Get Timesheet Header
+Shared query: `include_deleted`
 
-Get Timesheet Header
+## GET /timesheet-headers/{header_id}/detail — Get Timesheet Detail
+Shared query: `include_deleted`
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `header_id` | path | string | yes |  |
-| `include_deleted` | query | boolean | no |  |
-
-## GET /timesheet-headers/{header_id}/detail
-
-Get Timesheet Detail
+## GET /todos — List Todos
+Shared query: `status`, `entity_type`, `entity_id`, `keyword`, `page`, `size`, `order_by`, `created_at_from`, `created_at_thru`
+Optional string query: `employee_id`, `include`, `todo_type`
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `header_id` | path | string | yes |  |
-| `include_deleted` | query | boolean | no |  |
-
-## GET /todos
-
-List Todos
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `employee_id` | query | string | no |  |
-| `status` | query | string | no |  |
-| `entity_type` | query | string | no |  |
-| `entity_id` | query | string | no |  |
 | `due_before` | query | date-time | no |  |
-| `include` | query | string | no |  |
-| `keyword` | query | string | no |  |
-| `page` | query | integer (≥1) | no |  |
-| `size` | query | integer (≥1) | no | paging — see the conventions in this skill |
-| `order_by` | query | string | no | Sort order: a column name, `-` prefix for descending, comma-separated for several (e.g. -created_at,order_no). Any column of the row may be named; an unknown name answers 422 listing the sortable columns. Omit for the collection's own order (newest first for documents). |
 | `completed_at_from` | query | date-time | no | rows whose completed_at is at or after this |
 | `completed_at_thru` | query | date-time | no | rows whose completed_at is at or before this |
-| `created_at_from` | query | date-time | no | rows whose created_at is at or after this |
-| `created_at_thru` | query | date-time | no | rows whose created_at is at or before this |
 | `due_at_from` | query | date-time | no | rows whose due_at is at or after this |
 | `due_at_thru` | query | date-time | no | rows whose due_at is at or before this |
-| `todo_type` | query | string | no |  |
 
-## GET /todos/{todo_id}
+## GET /todos/{todo_id} — Get Todo
 
-Get Todo
+## GET /type-options — List Type Options
+Shared query: `status`
+Optional string query: `family`
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `todo_id` | path | string | yes |  |
-
-## GET /type-options
-
-List Type Options
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `family` | query | string | no |  |
-| `status` | query | string | no |  |
-
-## PATCH /business-objects/{business_object_id}
-
-Update Business Object
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `business_object_id` | path | string | yes |  |
+## PATCH /business-objects/{business_object_id} — Update Business Object
 
 Body:
 
@@ -461,13 +204,7 @@ Body:
 | `summary` | string (≤2000 chars) | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## PATCH /business-rules/{rule_id}
-
-Update Business Rule
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+## PATCH /business-rules/{rule_id} — Update Business Rule
 
 Body:
 
@@ -486,13 +223,7 @@ Body:
 | `title` | string (≤200 chars) | optional |  |
 | `visibility` | `internal` | `restricted` | `public` | optional |  |
 
-## PATCH /customers/{customer_id}
-
-Update Customer
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `customer_id` | path | string | yes |  |
+## PATCH /customers/{customer_id} — Update Customer
 
 Body:
 
@@ -514,13 +245,7 @@ Body:
 | `tax_id` | string (≤64 chars) | optional |  |
 | `territory_id` | string | optional |  |
 
-## PATCH /object-type-definitions/{definition_id}
-
-Update Object Type Definition
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `definition_id` | path | string | yes |  |
+## PATCH /object-type-definitions/{definition_id} — Update Object Type Definition
 
 Body:
 
@@ -532,13 +257,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## PATCH /products/{product_id}
-
-Update Product
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `product_id` | path | string | yes |  |
+## PATCH /products/{product_id} — Update Product
 
 Body:
 
@@ -558,13 +277,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `unit` | string (≤50 chars) | optional |  |
 
-## PATCH /timesheet-headers/{header_id}
-
-Update Timesheet Header
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `header_id` | path | string | yes |  |
+## PATCH /timesheet-headers/{header_id} — Update Timesheet Header
 
 Body:
 
@@ -574,13 +287,7 @@ Body:
 | `source_report_text` | string (≤10000 chars) | optional |  |
 | `status` | string | optional |  |
 
-## PATCH /todos/{todo_id}
-
-Update Todo
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `todo_id` | path | string | yes |  |
+## PATCH /todos/{todo_id} — Update Todo
 
 Body:
 
@@ -592,9 +299,7 @@ Body:
 | `status` | `open` | `completed` | `cancelled` | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## POST /approval-records
-
-Create Approval Record
+## POST /approval-records — Create Approval Record
 
 Body:
 
@@ -614,9 +319,7 @@ Body:
 | `sequence_no` | integer (≥1.0) | optional |  |
 | `source` | `web` | `api` | `ai` | `system` | optional |  |
 
-## POST /business-object-links
-
-Create Business Object Link
+## POST /business-object-links — Create Business Object Link
 
 Body:
 
@@ -627,9 +330,7 @@ Body:
 | `target_object_id` | string | required |  |
 | `metadata` | object | optional |  |
 
-## POST /business-objects
-
-Create Business Object
+## POST /business-objects — Create Business Object
 
 Body:
 
@@ -643,29 +344,11 @@ Body:
 | `status` | string | optional |  |
 | `summary` | string (≤2000 chars) | optional |  |
 
-## POST /business-objects/{object_id}/post-entries
+## POST /business-objects/{object_id}/post-entries — Post Business Object Entries
 
-Post Business Object Entries
+## POST /business-objects/{object_id}/post-stock — Post Business Object Stock
 
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `object_id` | path | string | yes |  |
-
-## POST /business-objects/{object_id}/post-stock
-
-Post Business Object Stock
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `object_id` | path | string | yes |  |
-
-## POST /business-objects/{business_object_id}/restore
-
-Restore Business Object
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `business_object_id` | path | string | yes |  |
+## POST /business-objects/{business_object_id}/restore — Restore Business Object
 
 Body:
 
@@ -673,9 +356,7 @@ Body:
 |---|---|---|---|
 | `restored_by` | string (≤100 chars) | optional |  |
 
-## POST /business-rules
-
-Create Business Rule
+## POST /business-rules — Create Business Rule
 
 Body:
 
@@ -699,9 +380,7 @@ Body:
 | `title` | string (≤200 chars) | optional |  |
 | `visibility` | `internal` | `restricted` | `public` | optional |  |
 
-## POST /business-rules/publish
-
-Publish Business Rule Now
+## POST /business-rules/publish — Publish Business Rule Now
 
 Body:
 
@@ -726,13 +405,7 @@ Body:
 | `title` | string (≤200 chars) | optional |  |
 | `visibility` | `internal` | `restricted` | `public` | optional |  |
 
-## POST /business-rules/{rule_id}/publish
-
-Publish Business Rule
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+## POST /business-rules/{rule_id}/publish — Publish Business Rule
 
 Body:
 
@@ -741,13 +414,7 @@ Body:
 | `effective_from` | date | optional |  |
 | `note` | string (≤2000 chars) | optional |  |
 
-## POST /business-rules/{rule_id}/repeal
-
-Repeal Business Rule
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+## POST /business-rules/{rule_id}/repeal — Repeal Business Rule
 
 Body:
 
@@ -756,13 +423,7 @@ Body:
 | `effective_thru` | date | optional |  |
 | `note` | string (≤2000 chars) | optional |  |
 
-## POST /business-rules/{rule_id}/visibility
-
-Rescope Business Rule
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `rule_id` | path | string | yes |  |
+## POST /business-rules/{rule_id}/visibility — Rescope Business Rule
 
 Body:
 
@@ -772,9 +433,7 @@ Body:
 | `note` | string (≤2000 chars) | optional |  |
 | `required_capability` | string (≤100 chars) | optional |  |
 
-## POST /customers
-
-Create Customer
+## POST /customers — Create Customer
 
 Body:
 
@@ -796,9 +455,7 @@ Body:
 | `tax_id` | string (≤64 chars) | optional |  |
 | `territory_id` | string | optional |  |
 
-## POST /customers/bulk
-
-Bulk Upsert Customers
+## POST /customers/bulk — Bulk Upsert Customers
 
 Body:
 
@@ -824,9 +481,7 @@ Body:
 | `dry_run` | boolean | optional |  |
 | `on_error` | `abort` | `skip` | optional |  |
 
-## POST /object-type-definitions
-
-Create Object Type Definition
+## POST /object-type-definitions — Create Object Type Definition
 
 Body:
 
@@ -840,9 +495,7 @@ Body:
 | `state_machine` | object | optional |  |
 | `title` | string (≤200 chars) | optional |  |
 
-## POST /products
-
-Create Product
+## POST /products — Create Product
 
 Body:
 
@@ -862,9 +515,7 @@ Body:
 | `status` | `active` | `archived` | optional |  |
 | `unit` | string (≤50 chars) | optional |  |
 
-## POST /products/bulk
-
-Bulk Upsert Products
+## POST /products/bulk — Bulk Upsert Products
 
 Body:
 
@@ -907,13 +558,7 @@ Body:
 | `dry_run` | boolean | optional |  |
 | `on_error` | `abort` | `skip` | optional |  |
 
-## POST /products/{product_id}/skus/batch
-
-Batch Create Product Skus
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `product_id` | path | string | yes |  |
+## POST /products/{product_id}/skus/batch — Batch Create Product Skus
 
 Body:
 
@@ -923,9 +568,7 @@ Body:
 | `values` | array of string | required |  |
 | `list_price` | number (≥0.0, ≤9999999.99) | string (pattern `^(?!^[-+.]*$)[+-]?0*\d*\.?\d{0,2}0*$`) | optional |  |
 
-## POST /timesheet-headers
-
-Create Timesheet Header
+## POST /timesheet-headers — Create Timesheet Header
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
@@ -956,13 +599,7 @@ Body:
 | `source_report_text` | string (≤10000 chars) | optional |  |
 | `status` | string | optional |  |
 
-## POST /timesheet-headers/{header_id}/restore
-
-Restore Timesheet Header
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `header_id` | path | string | yes |  |
+## POST /timesheet-headers/{header_id}/restore — Restore Timesheet Header
 
 Body:
 
@@ -970,13 +607,10 @@ Body:
 |---|---|---|---|
 | `restored_by` | string (≤100 chars) | optional |  |
 
-## POST /timesheet-headers/{header_id}/save
-
-Save Timesheet Document
+## POST /timesheet-headers/{header_id}/save — Save Timesheet Document
 
 | parameter | in | type | required | notes |
 |---|---|---|---|---|
-| `header_id` | path | string | yes |  |
 | `validate_only` | query | boolean | no |  |
 
 Body:
@@ -999,13 +633,7 @@ Body:
 | `period_start` | date | required |  |
 | `source_report_text` | string (≤10000 chars) | optional |  |
 
-## POST /timesheet-headers/{header_id}/submit
-
-Submit Timesheet Header
-
-| parameter | in | type | required | notes |
-|---|---|---|---|---|
-| `header_id` | path | string | yes |  |
+## POST /timesheet-headers/{header_id}/submit — Submit Timesheet Header
 
 Body:
 
@@ -1014,9 +642,7 @@ Body:
 | `source` | `web` | `api` | `ai` | `system` | optional |  |
 | `submitted_by` | string | optional |  |
 
-## POST /todos
-
-Create Todo
+## POST /todos — Create Todo
 
 Body:
 
@@ -1033,9 +659,7 @@ Body:
 | `status` | `open` | `completed` | `cancelled` | optional |  |
 | `todo_type` | string (≤50 chars) | optional |  |
 
-## POST /todos/bulk
-
-Bulk Create Todos
+## POST /todos/bulk — Bulk Create Todos
 
 Body:
 

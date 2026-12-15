@@ -184,13 +184,8 @@ class ApiKey(IdMixin, TimestampMixin, Base):
         String(30), default=PRINCIPAL_TENANT_SERVICE, server_default=PRINCIPAL_TENANT_SERVICE
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    # Interactive personal keys — the ones rendered into skill bundles on
-    # personal machines — expire and carry a refresh token. NULL means never
-    # expires: every tenant service key, every hosted flow-agent key, and every
-    # key minted before this column existed. An unattended workload's durable
-    # secret cannot be eliminated, only housed properly (K8s Secret); a
-    # laptop's markdown can at least stop holding a credential that outlives
-    # the laptop. See docs/mcp-adoption-plan-2026-08.md §3 phase 1.
+    # Interactive personal keys expire and carry a refresh token.
+    # Service keys, hosted flow keys and legacy non-expiring keys use NULL.
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     refresh_token_hash: Mapped[str | None] = mapped_column(
         String(64), unique=True, nullable=True, index=True
@@ -1268,8 +1263,10 @@ class StoreGroupMember(TenantRecord, MetadataJsonbMixin, Base):
 class StoreDailyReport(TenantRecord, MetadataJsonbMixin, Base):
     """Store daily operating report: business date vs collection date, foot
     traffic, weather, daily/monthly targets, manually reported sales, and
-    customer profile demographics. Supports lightweight revisions (`revision_no`,
-    `is_latest`) and unmatched store snapshots (`store_name_snapshot`)."""
+    customer profile demographics. Every report names a store by id
+    (`store_name_snapshot` is the name as the source wrote it, never a key).
+    A correction is a new revision (`revision_no`, `is_latest`): the earlier
+    figures stay as they were reported (review 2026-12-09, findings 6 and 7)."""
 
     __tablename__ = "store_daily_reports"
     __table_args__ = (
@@ -1277,20 +1274,18 @@ class StoreDailyReport(TenantRecord, MetadataJsonbMixin, Base):
             "store_daily_reports_latest_store_date_uk",
             "tenant_id", "store_id", "business_date",
             unique=True,
-            postgresql_where=text("is_latest AND store_id IS NOT NULL"),
-            sqlite_where=text("is_latest = 1 AND store_id IS NOT NULL"),
+            postgresql_where=text("is_latest"),
+            sqlite_where=text("is_latest = 1"),
         ),
         Index(
             "store_daily_reports_store_date_rev_uk",
             "tenant_id", "store_id", "business_date", "revision_no",
             unique=True,
-            postgresql_where=text("store_id IS NOT NULL"),
-            sqlite_where=text("store_id IS NOT NULL"),
         ),
         Index("store_daily_reports_tenant_date_idx", "tenant_id", "business_date"),
     )
 
-    store_id: Mapped[str | None] = mapped_column(ForeignKey("stores.id"), nullable=True, index=True)
+    store_id: Mapped[str] = mapped_column(ForeignKey("stores.id"), index=True)
     store_name_snapshot: Mapped[str | None] = mapped_column(String(200), nullable=True)
     business_date: Mapped[date] = mapped_column(Date, index=True)
     revision_no: Mapped[int] = mapped_column(Integer, default=1)
@@ -1327,7 +1322,7 @@ class StoreDailyReport(TenantRecord, MetadataJsonbMixin, Base):
     source: Mapped[str | None] = mapped_column(String(50), nullable=True)
     remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    store: Mapped[Store | None] = relationship()
+    store: Mapped[Store] = relationship()
     employee: Mapped[Employee | None] = relationship()
 
 
@@ -1625,6 +1620,18 @@ class InventoryItemDetail(IdMixin, TenantMixin, CreatedAtMixin, CustomFieldsJson
             unique=True,
             postgresql_where=text("entity_type = 'shipment_item'"),
             sqlite_where=text("entity_type = 'shipment_item'"),
+        ),
+        # one row per transfer line, position and direction: a line moves
+        # stock once out of its source, at most once back into it (a reversed
+        # outbound) and once into its destination, never twice at any of them
+        # (review 2026-12-09, findings 1 and 3). The source and destination are
+        # different positions because a transfer's facilities must differ.
+        Index(
+            "inventory_item_details_transfer_effect_uq",
+            "tenant_id", "entity_id", "inventory_item_id", text("(quantity_on_hand_diff > 0)"),
+            unique=True,
+            postgresql_where=text("entity_type = 'stock_transfer_item'"),
+            sqlite_where=text("entity_type = 'stock_transfer_item'"),
         ),
     )
 
@@ -2170,7 +2177,6 @@ class TransferRequestItem(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin,
     product_id: Mapped[str] = mapped_column(ForeignKey("products.id"), index=True)
     sku_id: Mapped[str | None] = mapped_column(ForeignKey("product_skus.id"), nullable=True, index=True)
     requested_quantity: Mapped[float] = mapped_column(Numeric(14, 4))
-    fulfilled_quantity: Mapped[float] = mapped_column(Numeric(14, 4), default=0)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     request: Mapped[TransferRequest] = relationship(back_populates="items")
@@ -2181,8 +2187,9 @@ class TransferRequestItem(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin,
 class StockTransfer(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base):
     """An actual physical transfer of stock from one facility to another.
     Optionally fulfils a TransferRequest; supports two-stage idempotent stock
-    posting (`outbound_posted_at` on dispatch, `inbound_posted_at` on receipt)
-    so in-transit stock is explicitly observable, while historical imports can
+    posting (`outbound_posted_at` on dispatch, `inbound_posted_at` on receipt,
+    `outbound_reversed_at` when goods in transit went back to the source) so
+    in-transit stock is explicitly observable, while historical imports can
     record completed dates and statuses without mutating live stock."""
 
     __tablename__ = "stock_transfers"
@@ -2208,6 +2215,7 @@ class StockTransfer(TenantRecord, SoftDeleteMixin, CustomFieldsJsonbMixin, Base)
     tracking_no: Mapped[str | None] = mapped_column(String(100), nullable=True)
     status: Mapped[str] = mapped_column(String(30), default="draft")
     outbound_posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    outbound_reversed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     inbound_posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
 

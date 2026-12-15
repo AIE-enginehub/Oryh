@@ -137,12 +137,15 @@ def canonical_link_base(*, purpose: str) -> str:
 
 def send_verification_email(*, to: str, token: str) -> None:
     link = f"{canonical_link_base(purpose='verification')}/web/verify-email?token={token}"
+    next_step = (
+        "A platform administrator will review your request before the company workspace is created."
+        if settings.registration_requires_approval else "Verification will activate your company workspace."
+    )
     outbox.send(
         to=to,
-        subject="Verify your oryh registration",
+        subject="Verify your ORYH registration",
         body=(
-            "Confirm your company email by opening the link below. After verification, "
-            "a platform administrator will review your request before the company workspace is created.\n\n"
+            f"Open the link below to verify your email address. {next_step}\n\n"
             f"{link}\n\n"
             "If you did not request this, ignore this email."
         ),

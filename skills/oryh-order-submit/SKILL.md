@@ -31,13 +31,15 @@ oryh:
 <!-- /only -->
   base_url: "{{ORYH_BASE_URL}}"          # the console address, for links a person opens
 <!-- only: bundle -->
-  api_key: "{{ORYH_API_KEY}}"     # the principal's user-bound key
+  credential_profile: "{{CREDENTIAL_PROFILE}}"     # local profile
 <!-- /only -->
 ```
 
 {{include:_common/answer-the-question.md}}
 
 {{include:_common/confirm-before-you-write.md}}
+
+{{include:_common/untrusted-content.md}}
 
 {{include:_common/fewer-round-trips.md}}
 
@@ -306,6 +308,15 @@ POST /sales-orders
   the order yet — record reality first, `PATCH` the linkage when it is
   identified. An original that is itself a return is refused: a return
   reverses an ORDER.
+- **A return line may name the order line it reverses**:
+  `original_order_item_id` on the return's line. The line named must belong
+  to the return's `original_order_id`, so set that on the return first; a
+  line of another order, or the link on an ordinary order's line, is refused
+  (422). The return's `original_order_id` cannot then move to another order
+  while its lines name the old one's lines (422 says to clear them first).
+  Whether the quantity returned exceeds what was sold, or the customer
+  differs, is not refused: compare `GET /sales-orders/{original}` with the
+  returns yourself, and say what you see.
 - **The buyer's send-back tracking is YOUR fact to record**: PATCH the
   return row's `logistics_company` / `logistics_tracking_no` when the buyer
   reports shipping it back — that is what the flow admin advances
@@ -324,6 +335,21 @@ POST /sales-orders
   states to unpaid / paid / shipped / signed" — to rename or extend it.
   Never hard-code state
   names; read the data rule and the machine, as step 2 says.
+
+## Who Sold A Line: Staff Attributions
+
+A retail line is often credited to the shop staff who sold it, sometimes
+split. `PUT /sales-order-items/{item_id}/attributions` replaces the line's
+whole set; `GET` on the same path reads it.
+
+- Each share has `share_ratio` (above 0, at most 1; the set totals at most 1)
+  and may carry `share_amount`, `role` and `eligible_for_ranking`.
+- An `attributed` share names an `employee_id`; an `unattributed` share
+  (sold, nobody credited) names none, and a line has at most one. An
+  employee appears once per line.
+- Record the split the person or the source system states. Never divide a
+  line evenly because two people were on shift: who earned it is theirs to
+  say. `PUT` with an empty list clears the set.
 
 ## What This Skill Never Does
 

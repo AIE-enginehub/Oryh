@@ -65,23 +65,130 @@ from app.api.deps import Actor, attributed, get_actor, has_permission
 from app.db.session import get_db
 from app.models import Attachment, BusinessObject, BusinessRule, Employee, ObjectTypeDefinition
 from app.schemas import (
-    SCOPED_RULE_KINDS,
-    BusinessRuleEnvelope,
-    BusinessRuleListEnvelope,
-    BusinessRulePublishEnvelope,
-    BusinessRulePublishRead,
     BusinessRuleRead,
-    CreateBusinessRuleRequest,
-    PublishBusinessRuleRequest,
-    PublishNowBusinessRuleRequest,
-    RepealBusinessRuleRequest,
-    RescopeBusinessRuleRequest,
-    UpdateBusinessRuleRequest,
+    EntityKind,
+    Envelope,
+    ListEnvelope,
+    PolicyCategory,
+    RequestModel,
+    RuleKind,
+    SCOPED_RULE_KINDS,
 )
+from pydantic import BaseModel, Field
+from typing import Any, Literal
 from app.services.audit import record_audit
 from app.services.flow_subscriptions import unpark_on_new_definition
 from app.services.state_machines import BUILTIN_MACHINES
 from app.services.type_options import require_type_option
+
+
+# Request and response models of this router (docs/development/router-local-models.md).
+class PublishBusinessRuleRequest(RequestModel):
+    """`effective_from` may be moved at publication — a policy approved today
+    and applying next month is the ordinary case, not an exception."""
+
+    effective_from: date | None = None
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class RescopeBusinessRuleRequest(RequestModel):
+    """Who may read a policy, changed after it was published.
+
+    What the rule SAYS is frozen once published — that is what makes the
+    handbook answerable about what people were told. Who may read it is not the
+    same kind of fact: it is a standing administrative decision that outlives
+    the publication and legitimately changes when a department reorganizes, or
+    when a rule announced to management becomes company-wide.
+
+    Treating the two as one thing left a workspace with no remedy at all for a
+    policy published to a wider audience than intended: the edit is refused, a
+    published policy cannot be deleted, and repealing it retires a rule that is
+    still in force. The only way to close it was to stop applying it.
+    """
+
+    visibility: Literal["internal", "restricted", "public"]
+    required_capability: str | None = Field(default=None, max_length=100)
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class RepealBusinessRuleRequest(RequestModel):
+    """Repeal. `effective_thru` is when it STOPS applying, which is usually today
+    but need not be — a policy can be repealed retroactively to the day a law
+    changed."""
+
+    effective_thru: date | None = None
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class CreateBusinessRuleRequest(RequestModel):
+    """Drafting a rule. Publishing is a separate call and, for a policy, a
+    separate capability.
+
+    A `policy` needs its own `code` and `category`. A scoped kind needs
+    `object_type` (and `entity_kind`, default builtin); its `code` is generated
+    from the scope unless given, and `name` separates several sequences on one
+    scope (`default` is the one every reader follows)."""
+
+    kind: RuleKind = "policy"
+    code: str | None = Field(default=None, min_length=1, max_length=50)
+    entity_kind: EntityKind | None = None
+    object_type: str | None = Field(default=None, max_length=100)
+    name: str | None = Field(default=None, max_length=100)
+    category: PolicyCategory | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    body: str = Field(min_length=1)
+    summary: str | None = Field(default=None, max_length=2000)
+    # the same rule in whatever structure suits an agent that would rather read
+    # a figure than a paragraph. Never interpreted by the server.
+    rules_json: dict[str, Any] | None = None
+    visibility: Literal["internal", "restricted", "public"] = "internal"
+    required_capability: str | None = Field(default=None, max_length=100)
+    effective_from: date | None = None
+    effective_thru: date | None = None
+    attachment_id: str | None = None
+    owner_employee_id: str | None = None
+    custom_fields: dict[str, Any] = Field(default_factory=dict)
+
+
+class PublishNowBusinessRuleRequest(CreateBusinessRuleRequest):
+    """Draft and publish in one transaction — what publishing a workflow
+    definition always was. `effective_from` defaults to today."""
+
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class UpdateBusinessRuleRequest(RequestModel):
+    """Drafts only; kind and scope are the row's identity and do not move."""
+
+    category: PolicyCategory | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    body: str | None = Field(default=None, min_length=1)
+    summary: str | None = Field(default=None, max_length=2000)
+    rules_json: dict[str, Any] | None = None
+    visibility: Literal["internal", "restricted", "public"] | None = None
+    required_capability: str | None = Field(default=None, max_length=100)
+    effective_from: date | None = None
+    effective_thru: date | None = None
+    attachment_id: str | None = None
+    owner_employee_id: str | None = None
+    custom_fields: dict[str, Any] | None = None
+
+
+BusinessRuleListEnvelope = ListEnvelope[BusinessRuleRead]
+
+
+BusinessRuleEnvelope = Envelope[BusinessRuleRead]
+
+
+class BusinessRulePublishRead(BaseModel):
+    """What publishing did: the version now in force, and the one it closed."""
+
+    current: BusinessRuleRead
+    superseded: BusinessRuleRead | None = None
+
+
+BusinessRulePublishEnvelope = Envelope[BusinessRulePublishRead]
+
 
 router = APIRouter(prefix="/business-rules")
 

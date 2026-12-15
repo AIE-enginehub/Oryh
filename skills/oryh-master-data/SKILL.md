@@ -31,6 +31,8 @@ Both are resolved the same way: **ask the person**. They have the file open.
 
 {{include:_common/confirm-before-you-write.md}}
 
+{{include:_common/untrusted-content.md}}
+
 {{include:_common/archived-is-history.md}}
 
 {{include:_common/custom-object-is-never-silent.md}}
@@ -73,7 +75,7 @@ oryh:
   base_url: "{{ORYH_BASE_URL}}"
 <!-- only: bundle -->
   api_base_url: "{{ORYH_API_BASE_URL}}"
-  api_key: "{{ORYH_API_KEY}}"
+  credential_profile: "{{CREDENTIAL_PROFILE}}"
 <!-- /only -->
 ```
 
@@ -379,6 +381,66 @@ desk's to curate.
   revive); which facility a given order actually ships from stays the
   warehouse's call on the shipment, made down that list.
 
+## Retail Dimensions: Classifications, Store Groups, Prices On A Date
+
+- **`/product-classifications`** tags a product along any axis the business
+  uses (`season`, `line`, `fabric`…): `{product_id, axis, value,
+  category_id?}`. A product carries many, one per (axis, value); the axis is
+  stored lower-case. Use the person's own axis and value words; never
+  derive a season from a product code.
+- **`/store-group-members`** puts a store in a named group on an axis
+  (`group_axis` defaults to `channel_group`; `region`, `format`…), one row per
+  (store, axis, group). Delete the row to take a store out.
+- **`GET /product-prices/effective?as_of=`** answers "what was the price on
+  that day": active prices whose `[effective_from, effective_to)` window
+  covers the date, optionally by `product_id`, `sku_id`, `price_type`,
+  `currency`. It reads; it never chooses between two that both apply.
+
+## Customer Identities: One Person, Many Systems
+
+A shopper is often a member in several systems (the CRM, Weimob, the POS)
+under different ids. `/customer-identities` keeps each as it is, one row
+per `(source, external_id)`, optionally pointing at a `customer_id`;
+`/customer-identities/import` loads a source's member list (dry run first).
+
+- **Two identities are the same person only when someone says so.**
+  `POST /customer-identity-links` records that claim with its
+  `evidence_type`, `evidence`, `confidence`, `asserted_by` and an optional
+  validity window. A matching phone or union id is evidence to show the
+  person, not a link to write on your own.
+- **A wrong link is revoked, never deleted**:
+  `POST /customer-identity-links/{id}/revoke` with a `revoke_reason`.
+- `GET /customer-identities/{id}/resolved?as_of=` walks only the links in
+  force at that time and lists the identities and their orders. Report it as
+  "linked by", with the evidence, never as a merged customer.
+
+## Store Daily Reports: What A Store Said About Its Day
+
+`/store-daily-reports` keeps each store's own figures for a business day:
+foot traffic, transactions, weather, the day's targets and the sales it
+reported. Writing needs `store_report.record`, not this skill's grant and
+not `order.submit_own`: the daily target is what a seller's results are read
+against, so a seller does not restate it.
+
+- **Name the store by `store_id` or `store_code`.** A name alone is refused
+  (422). Find the store with `GET /stores?keyword=`; if it is not there, it
+  is a store to create first, with the person. `store_name_snapshot` keeps
+  the name as the source wrote it, and is never used to find the store.
+- **A correction is a revision, and it is the whole report.** Posting the
+  same store and day again writes revision n+1 and keeps the earlier one
+  (`is_latest: false`, readable with `latest_only=false`). A field you leave
+  out is recorded as not stated, so restate every figure the source gave.
+  Posting the same figures again writes nothing (`unchanged` on an import).
+- **State the currency.** It defaults to CNY. A Hong Kong store reporting in
+  HKD must say so, or its sales are recorded as yuan.
+- **The summary never adds currencies.** `GET /store-daily-reports/summary`
+  gives traffic for all reports and money per currency in `by_currency`.
+  There is no overall achievement ratio. Compute one from
+  `comparable_sales_amount` / `comparable_target_amount` (the days that state
+  both), and say which days it covers.
+- A 409 means another report for that store and day was written at the
+  same moment: read the latest and post again.
+
 ## The Rolodex: People At A Customer
 
 A B2B customer is several PEOPLE — procurement, the equipment engineer, the
@@ -598,6 +660,10 @@ $oryh-budget.
   because quotations and requisitions already reference them by id.
 - Touch employees, roles, or business documents. This is catalog data only.
 - Decide that two customers are related, or which way round: the person says it, with a date; you write it.
+- File a store report against a store matched by name, or add amounts in
+  two currencies into one figure.
+- Link two customer identities because their phone, name or union id
+  match. The person confirms each link and its evidence.
 
 ## Reference
 

@@ -1,0 +1,12 @@
+{
+  "northwind-open-core-v1": {
+    "fingerprint": "2bc3ff19a001cb86",
+    "built_by": "scripts/ensure_standalone_tenant.py with ORYH_STANDALONE_SEED_SAMPLE (scripts/seed_sample.py)",
+    "contents": "Northwind Instruments: 3 employees, Main Warehouse, customers Meridian and Cascade, vendors Apex and Pacific, 3 products with opening stock, a discount policy and a quotation approval flow, 1 quotation, 1 sales order, 1 open sales invoice, 1 purchase order, 1 project with 2 tasks and a milestone, a posted opening journal entry"
+  },
+  "harbor-studio-open-core-v1": {
+    "fingerprint": "5b5fe1a5c3daab01",
+    "built_by": "scripts/ensure_standalone_tenant.py without the sample, company Harbor Studio, then scripts/agent_eval.py _boot_harbor",
+    "contents": "Harbor Studio, the person's own consulting business: one employee (Alex Rivera, HS-001) and one customer (Bayview Architects, HS-BAYVIEW)"
+  }
+}

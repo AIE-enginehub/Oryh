@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from app.api.common import commit_or_conflict, envelope, get_scoped_or_404
 from app.api.deps import Actor, attributed, get_actor, require_permission
 from app.api.visibility import visible_clause
+from app.core.money import as_number
 from app.db.session import get_db
 from app.models import Customer, CustomerIdentity, CustomerIdentityLink, SalesOrder, new_id
 from app.schemas import APIModel, Envelope, ListEnvelope, RequestModel
@@ -182,7 +183,7 @@ def _render_link(row: CustomerIdentityLink) -> dict:
         link_type=row.link_type,
         status=row.status,
         evidence_type=row.evidence_type,
-        confidence=float(row.confidence) if row.confidence is not None else None,
+        confidence=as_number(row.confidence),
         evidence=row.evidence_jsonb or {},
         effective_from=row.effective_from,
         effective_to=row.effective_to,
@@ -607,7 +608,7 @@ def resolve_customer_identity_graph(
                     order_no=o.order_no,
                     order_kind=o.order_kind,
                     customer_identity_id=o.customer_identity_id,
-                    total_amount=float(o.total_amount) if o.total_amount is not None else None,
+                    total_amount=as_number(o.total_amount),
                     status=o.status,
                 )
                 for o in orders

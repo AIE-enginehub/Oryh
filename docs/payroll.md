@@ -1,37 +1,15 @@
-# Payroll: the payslip is an invoice, and the server computes nothing
+# Payroll records and payslip calculations {#payroll-the-payslip-is-an-invoice-and-the-server-computes-nothing}
 
-Paying your own people is the third settlement path in this codebase, and it is
-the one that reuses the most. It adds one new table and one new value on an
-existing column; everything else — settlement, ageing, approval, the integrity invariants —
-is the machinery already there.
+A payslip uses an invoice with `direction=payroll`. The agent prepares the calculation from dated terms and approved sources. ORYH validates the lines, derives totals and tracks settlement.
 
-## The server computes nothing
+## Retrieve the applicable standards {#the-server-computes-nothing}
 
-Say this before anything else, because the first person to use it will assume
-otherwise: **oryh calculates no part of a payslip.** Not the social-insurance
-contribution, not the housing fund, not cumulative-withholding income tax, not the
-special additional deductions, not the year-end bonus method.
+1. Read the employee's pay terms for the period. Identify the relevant jurisdiction and any changes during the period.
+2. Retrieve the workspace's current company rules and dated external standards, for example `GET /business-rules?kind=policy&category=external_standard&in_force_on=2026-07-15`.
+3. Verify the source, publisher, code, version and effective range. If a standard is missing, stale or disputed, pause and ask HR to verify and publish the applicable source. Never infer a rate from model memory.
+4. Record the basis, rate, arithmetic and version in the line's `notes` where applicable. A payslip line must cite `pay_history_id` or explain the calculation in `notes`. Omit zero deductions and explain them in the remarks when useful.
 
-Those rates are national and municipal policy. They change on their own
-schedule, they differ by city, and they are public knowledge that any competent
-agent already has. A records layer that quietly applied a rate would be
-inventing policy while looking like arithmetic — and its output would be wrong
-in exactly the cases nobody checks, because the number would arrive with the
-authority of a computed field.
-
-This is the same position taken on cross-currency conversion and on points
-redemption rates: **oryh stores facts and state; agents drive the flow.** The
-agent works out the figures from what it knows and from the workspace's own
-workflow definition, and records the result.
-
-The consequence is that the payslip line is the ONLY surviving record of the
-arithmetic — nothing in this database could reconstruct why the pension
-deduction was 960.00 rather than 860.00. So every payslip line is required to
-show its working: it either cites the pay record its number came from
-(`pay_history_id`) or states the calculation in `notes`
-(`contribution base 12000.00 × 8% = 960.00`). A line that does neither is a 422. This is
-a legality guard, not a style rule — a figure nobody can check is the one thing
-a payslip may not contain.
+The server does not select statutory rates. A valid payload alone cannot establish that the applicable policy was used. See [business rule versions](business-rules.md).
 
 ## `pay_histories`: every term of one person's pay
 
@@ -53,23 +31,9 @@ workflow definition is. At least one shape must be stated; a `rate` without a
 `basis` is refused, because a proportion with nothing to apply it to is half a
 rule.
 
-### Why these terms live here rather than in a business object
+### Personal terms and company rules {#why-these-terms-live-here-rather-than-in-a-business-object}
 
-A commission rate could have been a tenant-defined business object — that is
-what business objects are for, and it would have cost nothing to build.
-
-The reason not to is that **business-object reads are not gated**. Any
-credential in the workspace can list them. Somebody's commission rate is as
-confidential as their salary, and `pay_histories` already sits behind
-`payroll.read`. Putting the rate anywhere else would have quietly published it.
-
-What belongs here is a fact about THIS PERSON. Company-wide rules (a bonus
-scheme, a commission policy) are policy and belong in a workflow definition.
-National policy belongs in neither — see above. The one borderline case is the
-social-insurance and housing-fund contribution base: that IS a fact about the
-person and it changes on its own schedule, so
-it goes in this table's `custom_fields`, where it inherits the effective dating
-for free.
+Keep an individual's commission rate or salary in `pay_histories`. The employee can read their own terms. Reading another employee's terms requires `payroll.read`. Custom objects have their own visibility rules and lack these payroll-specific protections. Keep shared compensation policies and dated external standards in `business_rules`.
 
 ### A pay revision is not editing a number
 
@@ -91,16 +55,9 @@ issued document says without touching that document.
 A payslip is an `Invoice` with `direction = 'payroll'`, one `InvoiceItem` per
 earning or deduction, **earnings positive, deductions negative**.
 
-### Why `direction` gained a third value
+### Payroll as an invoice direction {#why-direction-gained-a-third-value}
 
-`direction` was named for a two-valued field, and this looks like squeezing a
-third value into it. It is the opposite. OFBiz has one `invoiceTypeId` ∈
-{SALES, PURCHASE, PAYROL}; renaming it `direction` was the narrowing, made when
-only two values existed. Adding `payroll` is a return to the original shape.
-
-The name stays. Renaming it would touch two live databases, every guard that
-branches on it, every skill document and the whole frontend type surface — a
-large migration bought for a wording preference.
+An employee is the payroll counterparty. The document reuses the invoice approval and settlement model while applying additional line, period and visibility checks.
 
 ### What the payslip refuses
 
@@ -145,25 +102,7 @@ everything else. That is the same move billing accounts make when validating
 
 ## What the payslip does not carry
 
-Only the employee's half. Every shipped deduction type is `_ee`, so the
-employer's own social-insurance and housing-fund contributions appear nowhere on
-it, and total employment cost cannot be read off a payslip.
-
-That is not an omission to fix. A payslip states what one person was paid and
-what was withheld from them; the employer's contribution is a company expense
-that happens to be computed from the same base. It arrives as an ordinary
-**purchase** invoice against the collecting authority — the tax authority for
-income tax and social insurance, the housing fund centre for the fund — settled
-by an outbound payment through the
-same ledger as any other payable. Two payables, two payments, no new object.
-
-The identity worth checking at month end:
-
-```
-cash out = net pay total + remitted to the tax authority + remitted to the fund centre
-         = gross pay total + the employer's own contributions
-         = total employment cost
-```
+The payslip covers employee earnings and deductions. Employer contributions belong in the company's own expense records, with their source and payment evidence. A payslip alone cannot establish total employment cost.
 
 ## Paying it out
 
@@ -173,72 +112,21 @@ Each payout is applied to that person's payslip through the ordinary settlement
 endpoint, so `outstanding_amount`, the reversal-by-counter-entry rule and the
 over-application guard all work unchanged.
 
-## Confidentiality: the first gated read
+## Payroll visibility and authority {#confidentiality-the-first-gated-read}
 
-Shared business data is tenant-scoped; a personal document is read by its
-person, by whoever it was routed to, and by the family's `read_all` holders
-(docs/capabilities-skills-api.md). Pay is stricter still: payroll was the
-first thing here that belonging to the workspace does not entitle you to see.
-
-`payroll.read` gates six paths, and the gate is only worth what its least
-covered path is:
-
-| path | without the capability |
+| Task | Grant |
 |---|---|
-| `GET /invoices` | payroll rows filtered out, except the caller's own |
-| `GET /invoices/{id}` and `/detail` | **404**, not 403 — 403 would confirm the payslip exists |
-| `GET /payments`, `GET /payments/{id}` | two clauses: a payout **already applied** to someone else's payslip is hidden from everyone below `payroll.read`, and a payout merely **naming another employee** is hidden from anyone who is not a money handler (`payment.record` / `payment.apply`) |
-| `GET /payment-applications` | rows pointing at someone else's payslip are filtered, including when named directly |
-| `GET /object-directory` | the payroll count is filtered — "how many payslips did this company issue" is worth hiding on its own |
-| `GET /pay-histories`, `GET /employees/{id}/pay-history` | own records only |
+| Read one's own payslip | Linked employee using `oryh-payslip` |
+| Read another person's pay or review a batch | `payroll.read` |
+| Set personal pay terms | `payroll.manage` |
+| Create payroll invoices | `invoice.manage:payroll` |
+| Create and submit payment | `payment.record` |
+| Advance payment status | `payment.advance` |
+| Apply a payment to its payslip | `payment.apply` |
 
-An employee always sees their own payslip. Somebody who cannot check what they
-were paid has no recourse.
+Payroll visibility also affects invoice lists, payment applications and counts. A money handler may see an unsettled payment naming an employee. Once applied to another person's payslip, additional payroll visibility is required. Approval of a payment and inspection of the salary breakdown are separate responsibilities.
 
-The second payment clause exists because the first one had a window in it, found
-in the live test environment rather than here. Settlement is what makes a
-payout *provably* payroll — but the payout exists long before it is settled:
-created, submitted, approved, paid, and only then applied. For that whole
-stretch it sat in plain view of every colleague, carrying the payee's name and
-their net pay, and became confidential only after the money had already moved.
-Gating on the link was gating on the wrong thing; money that names another
-employee is that person's business from the moment it is recorded.
-
-Money handlers are exempt from that second clause, and the exemption is the job:
-a cashier processing expense reimbursements and salary disbursement has to see
-what they are paying. What
-they still do not see is a payout already applied to a payslip — at that point
-its amount IS somebody's net pay, and the first clause holds for them too.
-
-"Money handler" is `payment.record`, `payment.apply` **or** `payment.advance`.
-The third was added after a workspace routed salary disbursement through payment approval
-and discovered the step was unreachable: approving a payout you cannot see is
-not a weaker version of the job, it is none of it, and the approver's queue came
-back empty for human and flow agent alike. The widening is real — whoever may
-approve payouts can read an unsettled one's amount — and it is bounded twice:
-it reaches the payout only, never the payslip with its line-by-line breakdown,
-and it ends the moment the payout is applied.
-
-An approval path therefore needs `payment.advance` and nothing from payroll. A
-reviewer who must additionally tie the batch back to the payslips needs
-`payroll.read` — but never `payroll.manage`, or they can rewrite the salary they
-were asked to check.
-
-**A tenant service key reads everything**, because `Actor.bypasses_permissions`
-is what that credential means — the company issued it to itself. The
-consequence is real and worth stating rather than discovering: any standing
-agent on the tenant key can read every salary. A workspace that cares should run
-payroll agents on user-bound keys holding `payroll.read`.
-
-**The hosted flow agent reads payroll.** A payslip is a `direction=payroll`
-invoice in the same `submitted` queue as every other invoice, and the hosted
-agent drives every invoice, so its fixed grant set carries `payroll.read`.
-The approver it assigns must hold `payroll.read` too, to open what they are
-asked to approve.
-
-`payroll.manage` is separate from `invoice.manage:payroll` because deciding what
-somebody earns and producing the monthly document are different jobs, and a
-workspace that separates them should be able to.
+A workspace's tenant service key can read sensitive records. Keep it private, use a user-bound credential for ordinary work and check the exact grants of automated actors. See [capabilities and skills](capabilities-skills-api.md).
 
 ## What the integrity audit asserts
 

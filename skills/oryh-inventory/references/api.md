@@ -3,7 +3,7 @@
 <!-- only: bundle -->
 Use with:
 
-- header: `X-API-Key: <the principal's user-bound key>`
+- Use the installed request helper and its private profile.
 - base path: `api_base_url`, exactly as given — no version prefix to add
 <!-- /only -->
 Capability: `inventory.manage` (the bundle only carries this skill when the
@@ -130,6 +130,24 @@ The parcel, its walk and `POST /shipments/{id}/post-stock` are
 $oryh-shipping's (`shipment.manage`, included in `inventory.manage`); this
 skill only READS them: `GET /shipments?sales_order_id=&status=`,
 `GET /shipments/{shipment_id}`.
+
+## Stock Transfers
+
+```
+POST /transfer-requests          {"from_facility","to_facility","status","items":[{"product_id","sku_id","requested_quantity"}]}
+GET  /transfer-requests/{id}     # items[]: requested_quantity, fulfilled_quantity, received_quantity, over_fulfilled_by (all derived)
+POST /stock-transfers            {"transfer_request_id","from_facility","to_facility","items":[{"product_id","sku_id","quantity","transfer_request_item_id"}]}
+POST /stock-transfers/{id}/post-outbound
+POST /stock-transfers/{id}/post-inbound     {"lines":[{"transfer_item_id","received_quantity"}]}  |  {"received_in_full": true}
+POST /stock-transfers/{id}/reverse-outbound # goods back at the source; then PATCH {"status":"cancelled"} if wanted
+PATCH /stock-transfers/{id}      {"status","shipped_at","received_at","carrier","tracking_no","remarks"}
+GET  /stock-transfers?in_transit_only=true&status=&from_facility=&to_facility=
+```
+
+A transfer reads `outbound_posted_at`, `outbound_reversed_at`,
+`inbound_posted_at` and `in_transit` (posted out, not reversed, not
+received). Postings never change `status`, `shipped_at` or `received_at`.
+A line linked to a request line must name the same product and SKU (422).
 
 ## Stock-Take Import
 

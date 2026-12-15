@@ -36,7 +36,7 @@ settle; an invoice filed the wrong way round is voided and refiled.
 | `PaymentApplication.invoiceId` / `invoiceItemSeqId` / `toPaymentId` | `invoice_id` / `invoice_item_id` / `to_payment_id`, plus `expense_claim_id` | kept as OFBiz has them: one nullable FK per kind, exactly one set (see below) |
 | `InvoiceStatus` / `PaymentStatus` | `audit_logs` | same-transaction audit already records every status move |
 | `BillingAccount` | `billing_accounts` (+ `billing_account_entries`) | a standing account with a limit, widened past money — see [billing-accounts.md](billing-accounts.md). An unapplied payment is still a *sum in transit*; an account is a *standing balance*, and the two coexist |
-| `AcctgTrans` / `AcctgTransEntry` | — | general ledger and period close are a separate question |
+| `AcctgTrans` / `AcctgTransEntry` | journal entries and lines | explicit posting, with separate period controls |
 
 ## The ledger's target: explicit foreign keys, not a generic pair
 
@@ -147,8 +147,7 @@ draws the same line:
   states what the payment settles on the document (`target_amount`, in its
   currency) and the rate, and they multiply out to the cent; each side is
   bounded in its own currency. Without them it is refused with that reason,
-  never silently converted
-  (plans/foreign-currency-2026-11-27.md);
+  without implicit conversion.
 - the target is live and in the same tenant;
 - a retry carrying the same `idempotency_key` applies once;
 - a tax invoice number is booked once per tenant, **across vendor bills and
@@ -156,7 +155,7 @@ draws the same line:
 - a payment cannot be soft-deleted, nor its amount reduced, below what is
   already applied.
 
-**The agent decides (reading the tenant's workflow definition):**
+**The agent follows the applicable [business rules](business-rules.md) to decide**
 
 - when to issue an invoice and what goes on it;
 - which customer a bank line belongs to;
@@ -185,23 +184,16 @@ the record layer; the agent reads the tenant's definition and judges.
 
 ## Capabilities
 
-| capability | holder |
+| Capability | Purpose |
 |---|---|
-| `invoice.manage` (scopable `:sales` / `:purchase`) | the AR and AP clerks — the scope is what lets them be different people |
-| `invoice.advance` | whoever finalizes an invoicing request; also the hosted flow agent |
-| `payment.record` | the cashier — files and submits payments |
-| `payment.advance` | approves and marks paid; also the hosted flow agent |
-| `payment.apply` | the accountant — settlement |
+| `invoice.read`, `payment.read` | Inspect records within the caller's scope, subject to payroll restrictions. |
+| `invoice.manage` | Create and maintain invoices within the authorized direction, such as `:sales`, `:purchase` or `:payroll`. |
+| `invoice.advance` | Advance an invoicing request. |
+| `payment.record` | File and submit payments. |
+| `payment.advance` | Advance the payment through approval and paid states. |
+| `payment.apply` | Match payments to settlement targets. |
 
-`payment.record` and `payment.apply` are separate on purpose: recording money
-and matching it are incompatible duties in Chinese practice, and the split makes that
-separation expressible rather than merely intended. None of the five is in the
-`member` default — they are finance functions, granted through a role.
-
-`invoice.manage` reuses the existing scope grammar (`verb:scope`), which until
-now carried object types. Nothing in `permissions_cover` needed to change: a
-scope is an opaque string to the permission layer, and the routes pass the
-document's own direction.
+Separate the recording, review and settlement roles according to your organization's controls. Check the [capability map](capabilities-skills-api.md) before granting access.
 
 ## Opening balances
 
@@ -243,27 +235,25 @@ The queue itself is derived: `?unlinked=true` lists rows with no link that are
 not self-explaining by type (`fee`, `interest`, `opening`, `adjustment`,
 transfers between our own accounts).
 
-## Deliberately still out of scope
+## General ledger and period close {#deliberately-still-out-of-scope}
 
-- **General ledger and period close.** Journal entries, a chart of accounts and
-  a closing lock are the next question, not this one. Nothing here fabricates
-  accounting entries.
-- **Foreign exchange** beyond a stated rate. A payment settles an invoice or
-  a claim in another currency only at the rate the writer states; billing
-  accounts and payment-to-payment netting stay in one currency, and the
-  server never converts on its own.
-- **Aging buckets** — built 2026-11-30 as a read, `GET /aging`, beside the
-  ledger rather than in it: open documents and unapplied money per party and
-  currency by days past due, worked out from dated facts so any past day
-  reads as it stood
-  (statements-and-aging-2026-11-30.md).
-  Nothing is stored; whom to chase stays the agent's. (Credit limits do now exist — they live
-  on the billing account, not on the customer, and orders/invoices charged to
-  an account occupy its credit from order time; the charging model, the
-  transfer-and-settle pattern and the release paths are in
-  [billing-accounts.md](billing-accounts.md).)
-- **Credit notes as their own entity** — built 2026-11-09 as an invoice of
-  another kind (`invoice_kind`, `original_invoice_id`), refunded or set
-  against an open invoice: docs/plans/accounting-core-2026-11-08.md §3.7–3.9.
-  A refund of a receipt with no invoice behind it is still an outbound
-  payment netted against the receipt (OFBiz's `toPaymentId`).
+A payment application changes the open amount. Journal posting is a separate action. For a USD 1,000 invoice with USD 600 applied and no other adjustments, the remaining USD 400 can be verified independently of whether the accountant posted the payment.
+
+| Task | API under `/api/v1` |
+|---|---|
+| Find prior postings and uncovered sources | `GET /journal-entries` and `GET /ledger-coverage` |
+| Create a journal and post a reviewed draft | `POST /journal-entries` and `POST /journal-entries/{id}/post` |
+| Check balances and statements | `GET /trial-balance`, `GET /income-statement`, `GET /balance-sheet` |
+| Close a reviewed month | `POST /accounting-periods/close` |
+
+Use `oryh-ledger` for journal work and `oryh-financial-statements` for reporting. Check `ledger.read`, `ledger.post` and `period.close` separately. The agent applies the accounting policy. The server checks balance and prevents posting into a closed period.
+
+## Customer statements
+
+A statement captures balances at generation time. `GET /customer-statements/{id}/drift` checks for subsequent changes. The `/send` operation records the fact of sending. Arrange actual delivery separately. Keep the customer's reply with `/answer` and preserve prior statements when regenerating with `/supersede`. Check `invoice.read:sales` and `payment.read` for reads, and `invoice.manage:sales` for writes.
+
+## Aging, credit notes and currency
+
+- `GET /aging` computes open amounts and unapplied money by party, currency and age as of a date. Review credit limits separately under [billing accounts](billing-accounts.md).
+- A credit note uses `invoice_kind` and `original_invoice_id`. Verify its application or refund against the source invoice.
+- For cross-currency settlement of an invoice or expense claim, provide the rate and target amount explicitly. Account settlement and payment netting require matching currencies.

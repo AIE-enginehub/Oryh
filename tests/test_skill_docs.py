@@ -73,7 +73,7 @@ def _documented_requests() -> list[tuple[Path, str, str, str]]:
     found = []
     for md in _corpus():
         for method, path, query in REQUEST_LINE.findall(md.read_text(encoding="utf-8")):
-            if not path.startswith("/api"):
+            if not path.startswith("/api/"):
                 path = "/api/v1" + path
             found.append((md, method, _normalize(path), query or ""))
     return found
@@ -187,7 +187,7 @@ def test_documented_json_examples_match_request_schema() -> None:
         for method, raw_path, body in EXAMPLE_BLOCK.findall(md.read_text(encoding="utf-8")):
             where = f"{md.relative_to(PRODUCT_SKILLS_DIR.parent)}: {method} {raw_path}"
             path = raw_path.split("?")[0]
-            if not path.startswith("/api"):
+            if not path.startswith("/api/"):
                 path = "/api/v1" + path
             op = OPERATIONS.get(_normalize(path), {}).get(method)
             if op is None:
@@ -409,7 +409,7 @@ def test_documented_response_fields_exist() -> None:
     complaints = []
     for md in _corpus():
         for method, raw_path, fields in RESPONSE_SHAPE.findall(md.read_text(encoding="utf-8")):
-            path = raw_path if raw_path.startswith("/api") else "/api/v1" + raw_path
+            path = raw_path if raw_path.startswith("/api/") else "/api/v1" + raw_path
             op = OPERATIONS.get(_normalize(path), {}).get(method)
             if op is None:
                 continue  # test_documented_endpoints_exist already flags it
@@ -1152,7 +1152,7 @@ def test_every_skill_that_writes_business_data_confirms_first() -> None:
     }
     missing = []
     for path in sorted(PRODUCT_SKILLS_DIR.iterdir()):
-        if not path.is_dir() or path.name == "_common" or path.name in outside:
+        if not (path / "SKILL.md").is_file() or path.name == "_common" or path.name in outside:
             continue
         head = (path / "SKILL.md").read_text(encoding="utf-8")
         if "distribution_mode: targeted" in head.split("---", 2)[1]:

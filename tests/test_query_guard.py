@@ -53,7 +53,7 @@ def test_mcp_request_surfaces_the_refusal_as_a_tool_error() -> None:
             body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
             return client.post("/mcp", json=body, headers=bearer).json()["result"]
 
-        refused = call("oryh_request", {"method": "GET", "path": "/products", "query": {"product_code": "P-1"}})
+        refused = call("oryh_read", {"path": "/products", "query": {"product_code": "P-1"}})
         assert refused["isError"] and "product_code" in refused["content"][0]["text"]
         listed = call("oryh_list", {"collection": "products", "filters": {"keyword": "P-1", "size": 5}})
         assert not listed.get("isError"), listed

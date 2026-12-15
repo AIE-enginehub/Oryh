@@ -179,9 +179,11 @@ is the report the person actually needs.
 ## Chunking
 
 Each bulk endpoint takes at most 500 documents per call. Split the file into
-chunks of 500 in order and send each as one `oryh_request` to the family's
-`/bulk` route — `"dry_run": true` for every chunk first, then again for real
-once every dry run is clean. Add each chunk's offset to the row indexes it
+chunks of 500 in order and send each as one `oryh_write` (`POST`) to the
+family's `/bulk` route — `"dry_run": true` for every chunk first, then again
+for real once every dry run is clean. Every call gets its own new
+`idempotency_key`: a dry run and the real call are two acts, and reusing a key
+with a different body is refused. Add each chunk's offset to the row indexes it
 reports, so every index is global to the file; stop at the first chunk that
 fails under `on_error: abort`. End with ONE list of problem documents grouped
 by cause — which is the report the person actually needs.
