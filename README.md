@@ -12,7 +12,7 @@ ORYH checks permissions and records each action for review in the console.
 [![AIE-enginehub/Oryh MCP server](https://glama.ai/mcp/servers/AIE-enginehub/Oryh/badges/score.svg)](https://glama.ai/mcp/servers/AIE-enginehub/Oryh)
 [![ORYH MCP connector](https://glama.ai/mcp/connectors/ai.oryh/oryh/badges/score.svg)](https://glama.ai/mcp/connectors/ai.oryh/oryh)
 
-[Try locally](#try-oryh-locally) · [Hosted workspace](#hosted-workspace) · [First transaction](#your-first-transaction) · [Documentation](https://docs.oryh.ai/) · [Chinese documentation](https://docs.oryh.ai/zh/) · [Watch the demo](https://youtu.be/xmoYj1fPGxQ)
+[Try locally](#try-oryh-locally) · [Hosted workspace](#hosted-workspace) · [First transaction](#your-first-transaction) · [Documentation](https://docs.oryh.ai/) · [Chinese documentation](https://docs.oryh.ai/zh/) · [Watch the demo](https://youtu.be/l4FrfPuXtvk)
 
 ## How a rule changes a shipment
 
@@ -37,7 +37,7 @@ shipped, you can
 [check the records](https://docs.oryh.ai/concepts/audit/) and see that 4 kits
 are still due.
 
-[![Watch the ORYH demo: Change the Rules. Run the Order. Verify the Shipment.](docs/assets/demo-cover.jpg)](https://youtu.be/xmoYj1fPGxQ)
+[![Watch the ORYH demo: Change the Rules. Run the Order. Verify the Shipment.](docs/assets/demo-cover.jpg)](https://youtu.be/l4FrfPuXtvk)
 
 [Try the read-only simulation](https://docs.oryh.ai/scenarios/sales/) to compare
 both rules, including what happens if West has only 3 kits. East and West
