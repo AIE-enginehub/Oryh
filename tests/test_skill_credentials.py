@@ -20,7 +20,23 @@ import pytest
 
 from app.core.config import settings
 from app.models import generate_api_key, generate_refresh_token
-from conftest import provision_tenant
+from conftest import make_stack, provision_tenant
+
+
+@pytest.fixture
+def client(tmp_path):
+    # The HTTP bridge forwards simultaneous /auth/me calls after rotation.
+    # StaticPool would let both sessions read from the same SQLite connection.
+    with make_stack(sqlite_path=tmp_path / "site.db") as (client, _):
+        yield client
+
+
+def test_overlapping_http_sessions_have_independent_connections(client):
+    # Catch a regression to StaticPool even if the two CLI processes happen
+    # to run their SELECTs one after the other on this machine.
+    with client.session_factory() as first, client.session_factory() as second:
+        connection = first.connection().connection.driver_connection
+        assert connection is not second.connection().connection.driver_connection
 
 
 @pytest.fixture
@@ -200,9 +216,10 @@ def test_concurrent_refresh_rotates_once_and_retries_only_expiry(site):
     record = json.loads(path.read_text())
     record["expires_at"] = "2001-01-01T00:00:00Z"
     path.write_text(json.dumps(record))
+    site["calls"].clear()
     with ThreadPoolExecutor(2) as pool:
         list(pool.map(lambda _: run(site, request, "GET", "/auth/me"), range(2)))
-    assert site["calls"].count("/auth/token/refresh") == 1
+    assert site["calls"] == ["/auth/token/refresh", "/auth/me", "/auth/me"]
     updated = json.loads(path.read_text())
     assert all(record[k] != updated[k] for k in ("api_key", "refresh_token", "expires_at"))
     assert path.stat().st_mode & 0o777 == 0o600

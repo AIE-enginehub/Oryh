@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -14,7 +17,20 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --extra dev
-      - run: uv run --extra dev pytest -q
+      - run: uv run --extra dev pytest -q --ignore=tests/postgres
+
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: bash scripts/run_postgres_tests.sh -rs
+
+  docker-install:
+    uses: ./.github/workflows/docker-trial.yml
 
   console:
     runs-on: ubuntu-latest

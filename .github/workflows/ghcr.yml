@@ -112,6 +112,12 @@ jobs:
           command -v skopeo || (sudo apt-get update -qq && sudo apt-get install -y skopeo)
           python3 .github/scripts/publish_images.py ghcr "$TAG"
 
+  # A fresh runner pulls anonymously, independently of the Docker Hub mirror.
+  docker-install:
+    if: github.event_name == 'release'
+    needs: ghcr
+    uses: ./.github/workflows/docker-trial.yml
+
   dockerhub:
     needs: [release, ghcr]
     if: >-

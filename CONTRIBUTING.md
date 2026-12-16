@@ -48,6 +48,39 @@ style guide:
   workflow definition or a skill, not in a server-side rule. A pull request
   that teaches the API a company's policy will get this paragraph back.
 
+## Reproducing CI locally
+
+Pushes to `main` and pull requests run the Python suite, PostgreSQL tests,
+console tests and build, and a fresh Docker install. Run the backend jobs
+with Python 3.13, uv and Docker.
+
+```bash
+uv run --extra dev pytest -q --ignore=tests/postgres
+bash scripts/run_postgres_tests.sh -rs
+```
+
+The PostgreSQL job creates a disposable PostgreSQL 16 container, migrates
+an empty schema and tests separate connections, row locks and access policies.
+The hosted platform admin test skips in the standalone edition.
+
+For the install checks, use Node 22 and Docker Compose v2 or later. Leave
+port 8080 free. Install the browser once, then choose either install mode.
+
+```bash
+npm --prefix frontend ci
+frontend/node_modules/.bin/playwright install chromium
+bash scripts/test_docker_trial.sh source
+bash scripts/test_docker_trial.sh published
+```
+
+`source` builds the checkout. `published` clones the README tag and pulls
+its images from GHCR. When a new tag does not exist yet, CI runs the source
+check and the release workflow runs the published check after GHCR is ready.
+Each run creates its own Compose project and removes its volumes on exit.
+Chromium signs in, changes the generated password, signs in again, verifies
+the sample invoice and approves a personal device. The device lists MCP
+tools and reads a sample customer. Keep the API logs private.
+
 ## Publishing container images
 
 Publish a stable GitHub release on the tested commit using a calendar tag

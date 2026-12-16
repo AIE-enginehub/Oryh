@@ -1,0 +1,44 @@
+name: Docker trial
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm --prefix frontend ci
+      - run: frontend/node_modules/.bin/playwright install --with-deps chromium
+      - name: Install from the current checkout
+        if: github.event_name != 'release'
+        run: bash scripts/test_docker_trial.sh source
+      - name: Install the README version from public images
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          tag=$(sed -n 's/^ORYH_API_TAG=//p' trial.env)
+          if [[ -n "$RELEASE_TAG" ]]; then
+            [[ "$tag" == "$RELEASE_TAG" ]] || { echo "trial.env does not match the release"; exit 1; }
+          else
+            # A version bump lands before its tag and images exist. Only a
+            # confirmed missing tag can defer this check to the release job.
+            git ls-remote --exit-code --tags https://github.com/AIE-enginehub/Oryh.git "refs/tags/$tag" || {
+              status=$?
+              [[ "$status" == 2 ]] || exit "$status"
+              echo "::notice::No $tag yet. Public pulls will run after GHCR publication."
+              exit 0
+            }
+          fi
+          bash scripts/test_docker_trial.sh published

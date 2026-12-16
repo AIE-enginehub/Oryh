@@ -21,6 +21,7 @@ os.environ["ORYH_DATABASE_URL"] = "sqlite+pysqlite:///:memory:"
 from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -39,13 +40,17 @@ from app.services.emails import outbox
 Seed = Iterable[object] | Callable[[Session], None]
 
 
-def _fresh_db(seed: Seed | None) -> tuple[Engine, sessionmaker]:
-    engine = create_engine(
-        "sqlite+pysqlite:///:memory:",
-        future=True,
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+def _fresh_db(seed: Seed | None, *, sqlite_path: Path | None = None) -> tuple[Engine, sessionmaker]:
+    if sqlite_path is None:
+        engine = create_engine(
+            "sqlite+pysqlite:///:memory:",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+    else:
+        # A file lets overlapping requests check out independent connections
+        # while seeing the same schema and committed data.
+        engine = create_engine(f"sqlite+pysqlite:///{sqlite_path}")
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
     Base.metadata.create_all(bind=engine)
     if seed is not None:
@@ -59,9 +64,11 @@ def _fresh_db(seed: Seed | None) -> tuple[Engine, sessionmaker]:
 
 
 @contextmanager
-def make_stack(seed: Seed | None = None) -> Generator[tuple[TestClient, Engine], None, None]:
+def make_stack(
+    seed: Seed | None = None, *, sqlite_path: Path | None = None
+) -> Generator[tuple[TestClient, Engine], None, None]:
     """The app client plus its engine, on a fresh seeded schema."""
-    engine, factory = _fresh_db(seed)
+    engine, factory = _fresh_db(seed, sqlite_path=sqlite_path)
 
     def override_get_db() -> Generator[Session, None, None]:
         db = factory()
@@ -82,6 +89,7 @@ def make_stack(seed: Seed | None = None) -> Generator[tuple[TestClient, Engine],
         app.dependency_overrides.clear()
         outbox.clear()
         Base.metadata.drop_all(bind=engine)
+        engine.dispose()
 
 
 @contextmanager
