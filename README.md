@@ -14,12 +14,13 @@ ORYH checks permissions and records each action for review in the console.
 
 [Try locally](#try-oryh-locally) · [Hosted workspace](#hosted-workspace) · [First transaction](#your-first-transaction) · [Documentation](https://docs.oryh.ai/) · [Chinese documentation](https://docs.oryh.ai/zh/) · [Watch the demo](https://youtu.be/l4FrfPuXtvk)
 
-**[Run your first workflow with Claude Code →](https://docs.oryh.ai/start/first-workflow/)**
+**[Change one sentence with one agent →](https://docs.oryh.ai/start/first-workflow/)**
 ([Simplified Chinese](https://docs.oryh.ai/zh/start/first-workflow/))
 
-Install a separate lab and submit a USD 100 quotation. Use your own agent
-or Flow Runner to route it. Change one sentence in the rule, submit a
-second quote and see who gets the task. [Preview without a model key](https://docs.oryh.ai/concepts/flow-runner/#offline-replay).
+[Start the Docker trial](#try-oryh-locally) and connect one agent. Submit two
+USD 100 quotes in the sample company. Change only the reviewer in a written
+rule and see the second task go to a different person.
+[See the steps](#change-one-sentence) · [Preview without a model key](https://docs.oryh.ai/concepts/flow-runner/#offline-replay).
 
 ## How a rule changes a shipment
 
@@ -85,14 +86,14 @@ before the first start.
 Run these commands in a fresh terminal on macOS, Linux or WSL.
 
 ```bash
-git clone --depth 1 --branch v2026.12.15.1 https://github.com/AIE-enginehub/Oryh.git oryh-trial &&
+git clone --depth 1 --branch v2026.12.16 https://github.com/AIE-enginehub/Oryh.git oryh-trial &&
 cd oryh-trial && (
 cat > .env <<'EOF'
 ORYH_CONSOLE_PORT=127.0.0.1:8080
 ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
 ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
-ORYH_API_TAG=v2026.12.15.1
-ORYH_CONSOLE_TAG=v2026.12.15.1
+ORYH_API_TAG=v2026.12.16
+ORYH_CONSOLE_TAG=v2026.12.16
 EOF
 docker compose up -d --pull always --no-build --wait
 )
@@ -112,8 +113,9 @@ account to connect your agent.
 
 In a fresh sample workspace, the dashboard shows **3 business records**.
 Select **View sample invoice** to check the **USD 7,400** outstanding for
-Cascade Marine Lab. Return to the dashboard to **Connect an agent** or
-expand **Try a quotation** for a read-only exercise.
+Cascade Marine Lab. Return to the dashboard to **Connect an agent**, then
+[change one sentence](#change-one-sentence) in the same workspace. For a
+read-only exercise, expand **Try a quotation**.
 
 Use `docker compose stop` to pause the trial and `docker compose start` to
 resume it. In a new terminal, return to `oryh-trial`. Compose reads the
@@ -123,7 +125,7 @@ also covers [building from source](https://docs.oryh.ai/manual/install/#build-fr
 The settings above match [trial.env](trial.env). Keep any existing `.env`
 and local changes intact. To check the running release, open
 [the API description](http://127.0.0.1:8080/openapi.json) and look for
-`2026.12.15.1` in `info.version`.
+`2026.12.16` in `info.version`.
 
 ## Connect your agent
 
@@ -152,9 +154,9 @@ session and ask your agent to connect.
 
 Open the link in your browser. Check that the device name and short code
 match what the agent showed you before approving. Then
-[check the connection](#check-the-connection).
+[check the connection](#check-the-connection) and [try the two quotes](#change-one-sentence).
 
-In `v2026.12.15.1`, the bootstrap and personal skill bundles contain no device
+In `v2026.12.16`, the bootstrap and personal skill bundles contain no device
 key. The connection helper stores credentials in a separate private profile.
 Use `oryh-skill-sync` to refresh skills without changing device access.
 Upgrading from `v2026.12.12`? [Migrate your old bundle](docs/device-flow.md#migration-and-revocation)
@@ -199,6 +201,33 @@ local skills and hosted MCP.
 If the workspace is wrong, stop and check the server and account. An empty
 workspace may have no invoices.
 
+### Change one sentence
+
+Use a **fresh local Northwind Instruments** workspace and one connected agent.
+The dashboard gives you the next prompt. Select **Copy prompt**, paste it
+into the same chat, check the plan before confirming, then click **Refresh**
+on the dashboard. Repeat for each step.
+
+1. Submit `NW-ROUTE-1`. After submitting as the seller, the same agent
+   acts as workflow operator. It reads the **trial** rule, looks up the
+   employee and asks you to confirm the assignment. Check **Avery Reviewer · open**.
+2. Change only **Avery Reviewer (NW-004)** to **Blair Backup (NW-005)**.
+   Check the one-line diff before publishing v2. The first task stays with Avery.
+3. Submit `NW-ROUTE-2` with the same customer, item and price. Expand
+   **Rule cited by task** below each quote to compare the saved evidence.
+
+| Quotation | Amount | Rule | Task recipient | Quotation status |
+|---|---|---|---|---|
+| NW-ROUTE-1 | USD 100 | trial v1 | Avery Reviewer | submitted |
+| NW-ROUTE-2 | USD 100 | trial v2 | Blair Backup | submitted |
+
+**The agent chooses the reviewer.** ORYH stores the rule versions, submissions
+and tasks. Submitting a quote alone creates no task. Both reviews stay open
+for humans. No second login or Flow Runner is needed. The trial leaves the
+default discount rules alone. Existing databases are never reseeded.
+[Walkthrough and troubleshooting](https://docs.oryh.ai/start/first-workflow/) ·
+[Optional multi-user approval lab](https://docs.oryh.ai/start/approval-lab/).
+
 ### Your first transaction
 
 In a fresh **Northwind Instruments** trial, find the sales invoice titled
@@ -226,12 +255,12 @@ Under the sample `SALES-DISC-01` policy and quotation approval flow (both v1),
 8% gives **USD 2,300** with Daniel Cho reviewing. At 9%, **USD 2,275**
 requires operations and finance review. No approval is started by this preview.
 
-Ready to submit? [Run the approval lab](https://docs.oryh.ai/start/first-workflow/) in a separate workspace.
-Keep the Northwind draft and discount rules intact.
+For real submissions in the sample workspace, use the [two trial quotes](#change-one-sentence).
+Keep this draft for the discount comparison.
 
 ## What you get
 
-The [v2026.12.15.1 release](https://github.com/AIE-enginehub/Oryh/releases/tag/v2026.12.15.1)
+The [v2026.12.16 release](https://github.com/AIE-enginehub/Oryh/releases/tag/v2026.12.16)
 includes [39 skills organized by role](https://docs.oryh.ai/manual/daily-use/).
 Each scenario below includes a prompt and a way to check the result.
 
@@ -285,15 +314,15 @@ transfers, store reports and device credentials before restarting.
 <details>
 <summary>Pin the prebuilt images in .env</summary>
 
-For a checkout of `v2026.12.15.1`, save these settings beside `docker-compose.yml`.
+For a checkout of `v2026.12.16`, save these settings beside `docker-compose.yml`.
 Use a fresh shell so earlier exports do not override the file.
 
 ```dotenv
 ORYH_CONSOLE_PORT=127.0.0.1:8080
 ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
 ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
-ORYH_API_TAG=v2026.12.15.1
-ORYH_CONSOLE_TAG=v2026.12.15.1
+ORYH_API_TAG=v2026.12.16
+ORYH_CONSOLE_TAG=v2026.12.16
 ```
 
 Run `docker compose up -d --pull always --no-build --wait` for the four

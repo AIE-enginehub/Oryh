@@ -39,7 +39,7 @@ from app.services.provisioning import provision_tenant_defaults
 from app.services.tenants import derive_tenant_slug
 
 
-def ensure_standalone_tenant(db: Session) -> dict | None:
+def ensure_standalone_tenant(db: Session, *, include_routing_trial: bool = True) -> dict | None:
     """Create the single workspace if none exists. Returns the created facts
     (with plaintext credentials) exactly once, None on every later call."""
     if db.scalar(select(Tenant).limit(1)) is not None:
@@ -79,7 +79,9 @@ def ensure_standalone_tenant(db: Session) -> dict | None:
     db.add_all([admin, bootstrap_key])
     provision_tenant_defaults(db, tenant.id)
     if seed_sample:
-        populate_sample_workspace(db, tenant.id)
+        populate_sample_workspace(
+            db, tenant.id, routing_trial=include_routing_trial and tenant.name == SAMPLE_COMPANY_NAME
+        )
     if generated_password:
         db.flush()
         record_audit(db, tenant_id=tenant.id, entity_type="user", entity_id=admin.id,

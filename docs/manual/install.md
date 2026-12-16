@@ -16,14 +16,14 @@ only on this computer. To start with your own company, [disable sample
 data](#the-first-workspace) before the first `docker compose up`.
 
 ```bash
-git clone --depth 1 --branch v2026.12.15.1 https://github.com/AIE-enginehub/Oryh.git oryh-trial &&
+git clone --depth 1 --branch v2026.12.16 https://github.com/AIE-enginehub/Oryh.git oryh-trial &&
 cd oryh-trial && (
 cat > .env <<'EOF'
 ORYH_CONSOLE_PORT=127.0.0.1:8080
 ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
 ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
-ORYH_API_TAG=v2026.12.15.1
-ORYH_CONSOLE_TAG=v2026.12.15.1
+ORYH_API_TAG=v2026.12.16
+ORYH_CONSOLE_TAG=v2026.12.16
 EOF
 docker compose up -d --pull always --no-build --wait
 )
@@ -71,7 +71,7 @@ docker compose logs api | grep -A6 "standalone workspace created"
 ## Explore the demo workspace
 
 Check `info.version` in <http://127.0.0.1:8080/openapi.json>. For the prebuilt
-trial it should be `2026.12.15.1`. If PostgreSQL reports `No space left on device`,
+trial it should be `2026.12.16`. If PostgreSQL reports `No space left on device`,
 check the Docker disk image as well as free space on the host.
 
 A fresh Northwind Instruments workspace shows **3 business records**.
@@ -81,9 +81,13 @@ and [connect an agent](connect-agent.md). Expand **Try a quotation** for
 a read-only preview. After saving a draft, refresh the quotation list or
 wait up to 15 seconds with the list visible.
 
-This sample needs no Flow Runner. To submit and approve quotes, use the
-[separate workflow lab](https://docs.oryh.ai/start/first-workflow/). Choose your own agent or Flow Runner there.
-Do not replace Northwind's discount rule.
+For a hands-on approval exercise, [change one sentence with one agent](https://docs.oryh.ai/start/first-workflow/).
+Follow **Copy prompt** on the dashboard three times, refreshing after each step.
+Two USD 100 quotations go to Avery (v1) and Blair (v2). Both stay pending.
+The named trial rule leaves the default discount policy intact. No separate
+workspace, second login or Flow Runner is needed. Existing databases keep
+their data and do not receive new sample records. To try this on an older
+installation, stop it and use a new directory and a unique Compose project.
 
 Use `docker compose stop` to pause the trial and `docker compose start` to
 resume it. For the source checkout, rerun `docker compose up -d --build --wait`

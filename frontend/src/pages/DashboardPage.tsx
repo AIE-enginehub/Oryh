@@ -12,6 +12,7 @@ import {
   Users,
 } from "@phosphor-icons/react";
 
+import { RoutingTrial } from "./RoutingTrial";
 import { ApiError, getDashboard } from "../api/client";
 import { listTodos } from "../api/activity";
 import type { ConsoleContext } from "../App";
@@ -131,14 +132,15 @@ export function DashboardPage() {
         <span>{t("initialPassword")}</span>
         <Link className="workspace-text-link" to="/account/password">{t("changePassword")}</Link>
       </div>}
-      {canReadObjects && dashboard.data?.sample_invoice_id && (
+      {canReadObjects && (dashboard.data?.sample_invoice_id || dashboard.data?.routing_trial) && (
         <section className="workspace-card workspace-trial" aria-labelledby="trial-title">
-          <h2 id="trial-title">{t("firstTrial")}</h2>
-          <p>{t("sampleRead")}</p>
+          <h2 id="trial-title">{t(dashboard.data.routing_trial ? "routeTitle" : "firstTrial")}</h2>
+          <p>{t(dashboard.data.routing_trial ? "routeIntro" : "sampleRead")}</p>
           <div className="trial-actions">
-            <Link className="button primary" to={`/objects/invoice/${encodeURIComponent(dashboard.data.sample_invoice_id)}?kind=builtin&object_type=invoice`}>{t("sampleInvoice")}</Link>
+            {dashboard.data.sample_invoice_id && <Link className={dashboard.data.routing_trial ? "button" : "button primary"} to={`/objects/invoice/${encodeURIComponent(dashboard.data.sample_invoice_id)}?kind=builtin&object_type=invoice`}>{t("sampleInvoice")}</Link>}
             <a className="button" href={`/web/connect?lang=${language === "en" ? "en" : "zh"}`}>{t("sampleConnect")}</a>
           </div>
+          {dashboard.data.routing_trial && <RoutingTrial trial={dashboard.data.routing_trial} />}
           <details>
             <summary>{t("sampleQuote")}</summary>
             <p>{t("sampleReadOnly")}</p>

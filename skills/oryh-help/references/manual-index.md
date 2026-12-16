@@ -15,8 +15,9 @@ hosted agent sign-in.
    database contains the fictional company **Northwind Instruments**.
 2. Connect a local agent and ask for the customer and
    balance on an open invoice. Check the record in the console.
-3. [Preview and save a quotation draft](https://docs.oryh.ai/start/first-transaction/) in the trial. Verify the record before sending anything.
-4. Read the business rules that guide an agent's
+3. [Change one sentence](https://docs.oryh.ai/start/first-workflow/) and compare the two USD 100 review tasks with one agent.
+4. [Preview and save a quotation draft](https://docs.oryh.ai/start/first-transaction/) in the trial. Verify the record before sending anything.
+5. Read the business rules that guide an agent's
    decisions. The console shows who has access, which skills they receive
    and what actually happened.
 

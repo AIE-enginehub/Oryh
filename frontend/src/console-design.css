@@ -354,6 +354,19 @@
   background: var(--canvas);
   user-select: all;
 }
+.routing-trial { margin-top: 18px; display: grid; gap: 14px; overflow-wrap: anywhere; }
+.routing-rule { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.routing-rule strong { color: var(--accent-deep); }
+.routing-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  gap: 12px;
+}
+.routing-result { padding: 14px 16px; border-radius: 10px; background: var(--canvas); color: var(--muted); }
+.routing-result strong { display: block; margin-top: 4px; font-size: 16px; color: var(--ink); }
+.routing-trial details { margin: 0; }
+.routing-result details { margin-top: 6px; }
+.routing-trial blockquote { margin-top: 8px; }
 .password-panel { max-width: 560px; }
 .password-panel .field { display: grid; gap: 6px; margin-bottom: 16px; }
 .password-panel input {

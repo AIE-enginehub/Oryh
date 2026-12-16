@@ -155,6 +155,7 @@ async def _populate_via_api(
     tenant_id: str,
     *,
     resume: bool = True,
+    routing_trial: bool = False,
 ) -> dict[str, Any]:
     recovering = resume
 
@@ -534,6 +535,24 @@ async def _populate_via_api(
             },
         )
 
+        if routing_trial:
+            # Employee records can receive tasks. No logins, invitations or
+            # authority to approve on behalf of either recipient are needed.
+            for code, name, email in (
+                ("NW-004", "Avery Reviewer", "avery@northwind.example"),
+                ("NW-005", "Blair Backup", "blair@northwind.example"),
+            ):
+                await write("/employees", {
+                    "employee_code": code, "name": name, "email": email, "timezone": "UTC",
+                    "metadata": {"title": "Sample reviewer"},
+                })
+            await write("/business-rules/publish", {
+                "kind": "approval_flow", "entity_kind": "builtin",
+                "object_type": "sales_quotation", "name": "trial",
+                "title": "Northwind routing trial",
+                "body": "For NW-ROUTE-1 and NW-ROUTE-2 only, assign one review task to Avery Reviewer (NW-004).",
+            })
+
         if recovering:
             # A complete installation from before the completion event existed.
             return {"already_seeded": True}
@@ -590,7 +609,7 @@ def _ensure_admin_employee(db: Session, tenant_id: str) -> str:
     return str(employee.id)
 
 
-def populate_sample_workspace(db: Session, tenant_id: str) -> dict[str, Any]:
+def populate_sample_workspace(db: Session, tenant_id: str, *, routing_trial: bool = False) -> dict[str, Any]:
     """Load the sample records into the caller's transaction."""
     admin_employee_id = _ensure_admin_employee(db, tenant_id)
     plain_key = generate_api_key()
@@ -617,7 +636,9 @@ def populate_sample_workspace(db: Session, tenant_id: str) -> dict[str, Any]:
     previous_override = app.dependency_overrides.get(get_db)
     app.dependency_overrides[get_db] = request_db
     try:
-        result = asyncio.run(_populate_via_api(plain_key, admin_employee_id, db, tenant_id, resume=False))
+        result = asyncio.run(_populate_via_api(
+            plain_key, admin_employee_id, db, tenant_id, resume=False, routing_trial=routing_trial
+        ))
     finally:
         if previous_override is None:
             app.dependency_overrides.pop(get_db, None)

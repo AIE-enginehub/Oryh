@@ -38,14 +38,17 @@ def visible_record_count(db: Session, actor: Actor) -> int:
     return db.scalar(select(sum(parts))) or 0
 
 
-def sample_invoice_id(db: Session, actor: Actor) -> str | None:
-    """Only offer the tutorial in a seeded workspace with a visible example."""
-    loaded = select(AuditLog.id).where(
+def sample_loaded(db: Session, actor: Actor) -> bool:
+    """The routing trial is independent of changes to the sample invoice."""
+    return db.scalar(select(AuditLog.id).where(
         AuditLog.tenant_id == actor.tenant_id, AuditLog.action == "sample.northwind_loaded",
         AuditLog.actor == "seed_sample",
-    ).exists()
+    ).limit(1)) is not None
+
+
+def sample_invoice_id(db: Session, actor: Actor) -> str | None:
     return db.scalar(scoped(db, select(Invoice.id).where(
-        loaded, Invoice.tenant_id == actor.tenant_id, Invoice.deleted_at.is_(None),
+        Invoice.tenant_id == actor.tenant_id, Invoice.deleted_at.is_(None),
         Invoice.direction == "sales", Invoice.title == "Cascade Q4 Calibration Supply",
         Invoice.counterparty_name_snapshot == "Cascade Marine Lab",
     ).order_by(Invoice.created_at).limit(1)))

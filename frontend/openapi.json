@@ -8083,6 +8083,16 @@
           "counts": {
             "$ref": "#/components/schemas/ConsoleDashboardCounts"
           },
+          "routing_trial": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoutingTrial"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sample_invoice_id": {
             "anyOf": [
               {
@@ -43167,6 +43177,31 @@
         "title": "RoleRead",
         "type": "object"
       },
+      "RoutingTrial": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "current": {
+            "$ref": "#/components/schemas/TrialRule"
+          },
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/TrialQuote"
+            },
+            "title": "Quotes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "current",
+          "quotes"
+        ],
+        "title": "RoutingTrial",
+        "type": "object"
+      },
       "SalesChannelRead": {
         "properties": {
           "channel_code": {
@@ -53971,6 +54006,115 @@
           "created_at"
         ],
         "title": "TransferRequestRead",
+        "type": "object"
+      },
+      "TrialQuote": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/TrialTask"
+            },
+            "title": "Tasks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "currency",
+          "status",
+          "tasks"
+        ],
+        "title": "TrialQuote",
+        "type": "object"
+      },
+      "TrialRule": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "body"
+        ],
+        "title": "TrialRule",
+        "type": "object"
+      },
+      "TrialTask": {
+        "properties": {
+          "employee_id": {
+            "title": "Employee Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "recipient": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrialRule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "employee_id"
+        ],
+        "title": "TrialTask",
         "type": "object"
       },
       "TypeOptionRead": {
@@ -65485,7 +65629,7 @@
   },
   "info": {
     "title": "Oryh API",
-    "version": "2026.12.15.1"
+    "version": "2026.12.16"
   },
   "openapi": "3.1.0",
   "paths": {

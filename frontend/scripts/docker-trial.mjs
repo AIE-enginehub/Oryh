@@ -76,6 +76,80 @@ async function connect(page) {
   step("read sample customers through MCP");
   const result = await rpc(3, "tools/call", { name: "oryh_list", arguments: { collection: "customers" } });
   check(result.structuredContent.data.some(row => row.name === "Cascade Marine Lab"));
+  await routeQuotes(page, data.api_key);
+}
+
+// Act as one connected agent. Only this test interprets the fixture sentence.
+// The service must leave each quotation unassigned until we create the task.
+async function routeQuotes(page, key) {
+  const api = async (path, body, expected) =>
+    (await request("/api/v1/" + path, body, expected, key)).data;
+  // Use the default Compose business day, including when the CI host is in UTC.
+  const businessDay = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(new Date());
+  const scope = { kind: "approval_flow", entity_kind: "builtin", object_type: "sales_quotation", name: "trial" };
+  const activeRule = async () => {
+    const rules = await api("business-rules?" + new URLSearchParams({ ...scope, in_force_on: businessDay() }));
+    check(rules.length === 1 && rules[0].code === "approval_flow:builtin:sales_quotation:trial");
+    return rules[0];
+  };
+  const refresh = () => page.getByRole("button", { name: "Refresh", exact: true }).click();
+  const panel = page.locator(".routing-trial");
+  const cards = panel.locator(".routing-result");
+  step("one device and the initial Northwind routing rule");
+  const me = await api("auth/me");
+  check(me.employee_id);
+  await page.goto(origin + "/console/dashboard");
+  await panel.getByText("1 / 3", { exact: false }).waitFor();
+  const first = await activeRule();
+  check(first.version === 1 && first.body.includes("Avery Reviewer (NW-004)"));
+  const route = async version => {
+    const rule = await activeRule();
+    const number = "NW-ROUTE-" + version;
+    check(rule.version === version && rule.body.includes(number));
+    const name = rule.body.match(/to (.+) \(NW-\d+\)\.$/)?.[1];
+    check(name);
+    const employees = await api("employees?keyword=" + encodeURIComponent(name));
+    check(employees.length === 1 && employees[0].name === name);
+    const quote = await api("sales-quotations", {
+      employee_id: me.employee_id, quote_number: number, title: "Routing trial",
+      customer_name_snapshot: "Trial Customer", currency: "USD", quote_date: businessDay(),
+      items: [{ product_name_snapshot: "Trial kit", quantity: 1, unit_price: 100 }],
+    }, 201);
+    const path = "sales-quotations/" + quote.id;
+    await api(path + "/submit", {});
+    await refresh();
+    const card = cards.nth(version - 1);
+    await card.getByText("No review task yet").waitFor();
+    const task = await api("todos", {
+      employee_id: employees[0].id, entity_type: "sales_quotation", entity_id: quote.id,
+      todo_type: "approval", title: "Review " + number,
+      metadata: { rule_code: rule.code, rule_version: rule.version, round_no: 1, sequence_no: 2 },
+    }, 201);
+    const detail = await api(path + "/detail");
+    check(detail.approval_records.length === 1 && detail.approval_records[0].action === "submitted");
+    await refresh();
+    await card.getByText(name + " · open", { exact: true }).waitFor();
+    check((await card.innerText()).includes("USD 100 · submitted"));
+    await card.getByText("Rule cited by task · v" + version).click();
+    await card.getByText(rule.body, { exact: true }).waitFor();
+    await card.getByText(task.id, { exact: false }).waitFor();
+  };
+  step("first USD 100 quote and open review");
+  await route(1);
+  step("change only the reviewer in the trial rule");
+  await panel.getByText("2 / 3", { exact: false }).waitFor();
+  await api("business-rules/publish", {
+    ...scope, title: first.title,
+    body: first.body.replace("Avery Reviewer (NW-004)", "Blair Backup (NW-005)"),
+  }, 201);
+  await refresh();
+  await panel.getByText("3 / 3", { exact: false }).waitFor();
+  step("second USD 100 quote and preserved first assignment");
+  await route(2);
+  await cards.first().getByText(first.body, { exact: true }).waitFor();
+  await cards.first().getByText("Avery Reviewer · open").waitFor();
+  await cards.last().getByText("Blair Backup · open").waitFor();
+  await panel.getByText("Two reviews are open", { exact: false }).waitFor();
 }
 
 async function trial() {

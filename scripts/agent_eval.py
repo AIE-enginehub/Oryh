@@ -244,7 +244,9 @@ class Workspace:
         settings.standalone_seed_sample, settings.standalone_company_name = sample, company
         try:
             with self.sessions() as db:
-                created = ensure_standalone_tenant(db)
+                # The v1 scorecards predate the two routing recipients and their
+                # named rule. Preserve the original fixtures and their pinned hashes.
+                created = ensure_standalone_tenant(db, include_routing_trial=False)
         finally:
             settings.standalone_seed_sample, settings.standalone_company_name = previous
         self.tenant_id = created["tenant_id"]

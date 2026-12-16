@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from app.api.deps import Actor, get_actor
 from app.db.session import get_db
 from app.models import Tenant, User
-from app.services.console import dashboard_counts, sample_invoice_id, uses_initial_password
+from app.services.console import dashboard_counts, sample_invoice_id, sample_loaded, uses_initial_password
+from app.services.routing_trial import RoutingTrial, routing_trial
 from app.core.config import settings
 
 
@@ -58,6 +59,7 @@ class ConsoleDashboardCounts(BaseModel):
 class ConsoleDashboardData(BaseModel):
     counts: ConsoleDashboardCounts
     sample_invoice_id: str | None = None
+    routing_trial: RoutingTrial | None = None
 
 
 class ConsoleDashboardResponse(BaseModel):
@@ -118,5 +120,8 @@ def dashboard(
 ) -> ConsoleDashboardResponse:
     require_user_actor(actor)
     counts = ConsoleDashboardCounts(**dashboard_counts(db, actor))
-    example = sample_invoice_id(db, actor) if settings.resolved_edition == "standalone" and actor.role == "admin" else None
-    return ConsoleDashboardResponse(data=ConsoleDashboardData(counts=counts, sample_invoice_id=example))
+    sample = settings.resolved_edition == "standalone" and actor.role == "admin" and sample_loaded(db, actor)
+    return ConsoleDashboardResponse(data=ConsoleDashboardData(
+        counts=counts, sample_invoice_id=sample_invoice_id(db, actor) if sample else None,
+        routing_trial=routing_trial(db, actor) if sample else None,
+    ))

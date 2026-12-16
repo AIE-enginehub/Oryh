@@ -12016,6 +12016,7 @@ export interface components {
         /** ConsoleDashboardData */
         ConsoleDashboardData: {
             counts: components["schemas"]["ConsoleDashboardCounts"];
+            routing_trial?: components["schemas"]["RoutingTrial"] | null;
             /** Sample Invoice Id */
             sample_invoice_id?: string | null;
         };
@@ -22435,6 +22436,14 @@ export interface components {
              */
             user_count: number;
         };
+        /** RoutingTrial */
+        RoutingTrial: {
+            /** Code */
+            code: string;
+            current: components["schemas"]["TrialRule"];
+            /** Quotes */
+            quotes: components["schemas"]["TrialQuote"][];
+        };
         /** SalesChannelRead */
         SalesChannelRead: {
             /** Channel Code */
@@ -25441,6 +25450,40 @@ export interface components {
             to_facility_id?: string | null;
             /** Updated At */
             updated_at?: string | null;
+        };
+        /** TrialQuote */
+        TrialQuote: {
+            /** Amount */
+            amount?: number | null;
+            /** Currency */
+            currency: string;
+            /** Id */
+            id: string;
+            /** Number */
+            number: string;
+            /** Status */
+            status: string;
+            /** Tasks */
+            tasks: components["schemas"]["TrialTask"][];
+        };
+        /** TrialRule */
+        TrialRule: {
+            /** Body */
+            body: string;
+            /** Version */
+            version: number;
+        };
+        /** TrialTask */
+        TrialTask: {
+            /** Employee Id */
+            employee_id: string;
+            /** Id */
+            id: string;
+            /** Recipient */
+            recipient?: string | null;
+            rule?: components["schemas"]["TrialRule"] | null;
+            /** Status */
+            status: string;
         };
         /** TypeOptionRead */
         TypeOptionRead: {
