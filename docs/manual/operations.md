@@ -135,9 +135,12 @@ Before switching to SMTP, enable TLS for the shared deployment and set `ORYH_BAS
 
 ## Run the Flow Runner
 
-Flow Runner starts an agent to route pending documents. A driver can also
-create follow-up records when rules and permissions allow. See
-[how Flow Runner works and run the quotation example](https://docs.oryh.ai/concepts/flow-runner/).
+**Optional.** New developers should [try their own agent first](https://docs.oryh.ai/concepts/flow-runner/#use-your-own-agent).
+If you call it yourself or use your own scheduler, skip this section.
+Use Flow Runner when you want ORYH to check subscribed queues and start an
+agent for you. The agent interprets rules and can assign tasks, advance
+documents or create authorized follow-up records. Keep only one driver per queue.
+
 The `flow-runner` Compose profile starts it as a fifth service. Its Docker
 image already includes the Pi agent runtime. Start the
 [core stack](install.md#get-it-running) first so you have a workspace.

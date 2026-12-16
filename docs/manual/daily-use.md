@@ -53,7 +53,7 @@ Whole-document timesheet and expense creates support `?validate_only=true` for a
 | Approve, reject or return one document | `oryh-approve` |
 | Tell the participants something moved | `approval-notifier` |
 
-`oryh-approve` records the approver's decision. A separate driver reads the approval flow and routes documents. The public release includes templates, while hosted routing skills are maintained separately. For unattended self-hosted routing, supply an authorized driver skill, an enabled subscription and the [Flow Runner](operations.md#run-the-flow-runner) with workspace and model credentials.
+`oryh-approve` records the reviewer's decision. [Your own agent](https://docs.oryh.ai/concepts/flow-runner/#use-your-own-agent) can read the rule, check the decision and route the document when asked or on your schedule. [Flow Runner](operations.md#run-the-flow-runner) is an optional way to start that work automatically.
 
 ## Sales pipeline
 

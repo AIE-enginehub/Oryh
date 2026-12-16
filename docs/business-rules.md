@@ -70,7 +70,7 @@ from lying about what changed.
 
 A draft can be reviewed and revised. Publication fixes its content, effective dates govern use, and a later publication supersedes it. Repeal ends applicability while preserving history. A scoped rule can use `entity_kind=builtin` or `entity_kind=business_object`. Keep approval routing, required evidence and the next document separate so each consumer can retrieve the relevant text.
 
-Publishing an approval flow can clear a parked subscription for the same family. Routing still needs an active driver, an enabled subscription and a running agent. See [Flow Runner configuration](manual/operations.md#run-the-flow-runner).
+Publishing a rule does not run it. [Use your own agent](https://docs.oryh.ai/concepts/flow-runner/#use-your-own-agent) to interpret it on demand or on your schedule. If you use [Flow Runner](manual/operations.md#run-the-flow-runner), publishing an approval flow can clear a parked subscription for the same family. The runner still needs an active driver and an enabled subscription.
 
 ## Seeded drafts and workspace changes {#seeded-drafts-the-catalog-ships-a-starting-text}
 

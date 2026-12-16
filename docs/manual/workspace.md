@@ -74,7 +74,7 @@ Begin with the dependencies for a single real document. Inspect a small import b
 
 ## Company rules
 
-Use `oryh-business-rules` to inspect draft templates and any published versions. Choose one question, such as who approves a quotation above a discount threshold. Record the owner, exceptions and effective date, then have an authorized publisher release it. The agent reads the applicable version at decision time. Unattended routing also requires a [configured driver and subscription](operations.md#run-the-flow-runner). See [business rules](../business-rules.md).
+Use `oryh-business-rules` to inspect draft templates and any published versions. Choose one question, such as who approves a quotation above a discount threshold. Record the owner, exceptions and effective date, then have an authorized publisher release it. The agent reads the applicable version at decision time. [Your agent](https://docs.oryh.ai/concepts/flow-runner/#use-your-own-agent) can apply it on request or on your schedule. Only the optional [Flow Runner](operations.md#run-the-flow-runner) needs a registered driver and subscription. See [business rules](../business-rules.md).
 
 ## Your own object types
 

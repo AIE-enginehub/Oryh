@@ -23,8 +23,7 @@ from scripts.import_skill import import_skill
 DRIVER = "example-quotation-approval-flow"
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/flow-runner" / DRIVER
 BASE = "http://testserver/api/v1"
-REVIEWER = "reviewer@example.test"
-RULE = f"Only {REVIEWER} reviews each quotation. Mark it approved only after their explicit approval."
+RULE = "Only {email} reviews each quotation. Mark it approved only after their explicit approval."
 
 
 class LocalTransport:
@@ -67,19 +66,24 @@ class Replay:
         tasks = self.get("/todos", entity_type=request.entity_type, entity_id=quote["id"])
         rule, = self.get("/business-rules", entity_kind="builtin", object_type=request.entity_type,
                          in_force_on=business_today().isoformat())
-        assert rule["kind"] == "approval_flow" and rule["body"] == RULE
-        reviewer, = self.get("/auth/users", status="active", keyword=REVIEWER)
+        # Scripted stand-in for reading the one sentence used in the lab, not a policy parser.
+        prefix, suffix = RULE.split("{email}")
+        email = rule["body"].removeprefix(prefix).removesuffix(suffix)
+        assert rule["kind"] == "approval_flow" and rule["body"] == RULE.format(email=email)
+        assert re.fullmatch(r"[a-z]+@example\.test", email)
+        reviewer, = self.get("/auth/users", status="active", keyword=email)
+        assert reviewer["email"] == email
         assert reviewer["employee_id"] != quote["employee_id"]
         role, = [row for row in self.get("/roles") if row["name"] == reviewer["role"]]
         assert "approval.record" in role["permissions"]
         task = json.loads(task_json)
         task.update(employee_id=reviewer["employee_id"], entity_id=quote["id"])
         task["metadata"].update(rule_code=rule["code"], rule_version=rule["version"])
-        if self.turns == 1:
-            assert not tasks and len(trail) == 1
+        if len(trail) == 1:
+            assert not tasks
             created = self.api.call("POST", "/todos", payload=task)["data"]
             assert created["status"] == "open"
-            print("1. Submission found: one approval task assigned.")
+            print(f"  {quote['quote_number']} | {rule['code']} v{rule['version']} -> {email} | task: open")
         else:
             done, = tasks
             assert done["status"] == "completed" and done["metadata"] == task["metadata"]
@@ -89,7 +93,7 @@ class Replay:
             assert decision["approver_id"] == done["completed_by"] == f"user:{reviewer['id']}"
             result = self.api.call("PATCH", path, payload=json.loads(final_json))
             assert result["data"]["status"] == "approved"
-            print("4. Next pass: the recorded decision advances the quote to approved.")
+            print(f"  {quote['quote_number']} | decision verified -> approved (not sent)")
         return RunResult(ok=True)
 
 
@@ -101,9 +105,9 @@ def test_example_quotation_flow(client, monkeypatch, tmp_path):
     key = workspace["plain_text_api_key"]
     admin = {"X-API-Key": key}
     with redirect_stdout(StringIO()):  # keep the test invitation out of the walkthrough
-        reviewer = invite_member(client, admin, "reviewer", ["approval.record"],
-                                 employee="Avery Reviewer", email=REVIEWER)
-    seller = create(client, admin, "employees", name="Alex Seller")
+        seller = invite_member(client, admin, "seller", ["quotation.submit_own"], employee="Alex Seller")
+        reviewer = invite_member(client, admin, "reviewer", ["approval.record"], employee="Avery Reviewer")
+        alternate = invite_member(client, admin, "backup", role="reviewer", employee="Blair Backup")
     with client.session_factory() as db:
         skill = import_skill(db, tenant_id, EXAMPLE)
         assert skill.name == DRIVER and skill.required_capability == "quotation.advance"
@@ -118,36 +122,71 @@ def test_example_quotation_flow(client, monkeypatch, tmp_path):
         # A fresh dispatcher makes the subscription due without waiting five minutes.
         return Dispatcher(api, replay, tenant_id, BASE).poll_once()
 
-    quote = create(client, admin, "sales-quotations", employee_id=seller["id"],
-                   title="Flow Runner lab", quote_date=business_today().isoformat(),
-                   items=[{"product_name_snapshot": "Lab kit", "quantity": 1, "unit_price": 100}])
-    path = f"/sales-quotations/{quote['id']}"
-    api.call("POST", path + "/submit")
-    poll()
-    assert replay.turns == 0
-    print("0. No effective rule: no model turn.")
-    api.call("POST", "/business-rules/publish", payload={
-        "kind": "approval_flow", "entity_kind": "builtin", "object_type": "sales_quotation",
-        "title": "Lab review", "body": RULE,
-    })
-    assert poll()[0]["items_advanced"] == 1
-    poll()
-    assert replay.turns == 1
-    target = {"entity_type": "sales_quotation", "entity_id": quote["id"]}
-    todo, = replay.get("/todos", **target)
-    assert todo["employee_id"] == reviewer.employee_id and todo["todo_type"] == "approval"
-    print("2. Repeat poll: still one task; no extra model turn.")
+    def submit():
+        quote = create(client, seller, "sales-quotations", employee_id=seller.employee_id,
+                       title="Flow Runner lab", customer_name_snapshot="Lab Customer",
+                       quote_date=business_today().isoformat(), currency="USD",
+                       items=[{"product_name_snapshot": "Lab kit", "quantity": 1, "unit_price": 100}])
+        path = f"/sales-quotations/{quote['id']}"
+        assert quote["status"] == "draft"
+        response = client.post(f"/api/v1{path}/submit", headers=seller)
+        assert response.status_code == 200, response.text
+        assert replay.get(path)["status"] == "submitted"
+        print(f"  {quote['quote_number']} | seller: draft -> submitted | 1 x USD 100")
+        return {"entity_type": "sales_quotation", "entity_id": quote["id"]}
 
-    response = client.post("/api/v1/approval-records", headers=reviewer, json={
-        **target, "round_no": todo["metadata"]["round_no"],
-        "sequence_no": todo["metadata"]["sequence_no"], "action": "approved",
-    })
-    assert response.status_code == 201, response.text
-    assert response.json()["meta"]["completed_todo_ids"] == [todo["id"]]
-    assert replay.get(path)["status"] == "submitted"
-    print("3. Reviewer approved: task closed; quotation still submitted.")
-    assert poll()[0]["items_advanced"] == 1
+    def publish(email):
+        current = api.call("POST", "/business-rules/publish", payload={
+            "kind": "approval_flow", "entity_kind": "builtin", "object_type": "sales_quotation",
+            "title": "Lab review", "body": RULE.format(email=email),
+        })["data"]["current"]
+        print(f"  Rule v{current['version']}: {current['body']}")
+        return current
+
+    def review(target, person, rule):
+        path = f"/sales-quotations/{target['entity_id']}"
+        before = replay.turns
+        assert poll()[0]["items_advanced"] == 1
+        poll()
+        assert replay.turns == before + 1
+        todo, = replay.get("/todos", **target)
+        assert todo["employee_id"] == person.employee_id and todo["todo_type"] == "approval"
+        assert todo["metadata"]["rule_code"] == rule["code"]
+        assert todo["metadata"]["rule_version"] == rule["version"]
+        assert replay.get(path)["status"] == "submitted"
+        print("  Repeat poll: one open task; no extra model turn.")
+
+        response = client.post("/api/v1/approval-records", headers=person, json={
+            **target, "round_no": todo["metadata"]["round_no"],
+            "sequence_no": todo["metadata"]["sequence_no"], "action": "approved",
+        })
+        assert response.status_code == 201, response.text
+        assert response.json()["meta"]["completed_todo_ids"] == [todo["id"]]
+        assert replay.get(path)["status"] == "submitted"
+        print("  Reviewer: approved | task: completed | quotation: still submitted")
+        assert poll()[0]["items_advanced"] == 1
+        poll()
+        assert replay.turns == before + 2 and replay.get(path)["status"] == "approved"
+        assert len(replay.get("/approval-records", **target)) == 2
+        completed, = replay.get("/todos", **target)
+        assert completed["id"] == todo["id"] and completed["status"] == "completed"
+        return completed
+
+    first = submit()
     poll()
-    assert replay.turns == 2 and replay.get(path)["status"] == "approved"
-    assert len(replay.get("/todos", **target)) == 1
-    assert len(replay.get("/approval-records", **target)) == 2
+    assert replay.turns == 0 and not replay.get("/todos", **first)
+    print("  No effective rule: no task and no model turn.")
+    original = publish(reviewer.email)
+    first_task = review(first, reviewer, original)
+
+    print("Change only the rule's reviewer. Keep the skill, subscription and price.")
+    replacement = publish(alternate.email)
+    assert replacement["code"] == original["code"]
+    assert replacement["version"] == original["version"] + 1
+    second = submit()
+    assert second != first
+    second_task = review(second, alternate, replacement)
+    assert second_task["employee_id"] != first_task["employee_id"]
+    assert replay.get("/todos", **first) == [first_task]
+    assert replay.get(f"/sales-quotations/{first['entity_id']}")["status"] == "approved"
+    print("Verified: different assignees; the first task and quotation stayed intact.")

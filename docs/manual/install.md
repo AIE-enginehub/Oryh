@@ -81,9 +81,9 @@ and [connect an agent](connect-agent.md). Expand **Try a quotation** for
 a read-only preview. After saving a draft, refresh the quotation list or
 wait up to 15 seconds with the list visible.
 
-To let a server-side agent advance queued approvals, configure the
-[Flow Runner](operations.md#run-the-flow-runner). The sample data includes an
-approval rule, and the Flow Runner also needs a driver skill and a subscription.
+This sample needs no Flow Runner. To submit and approve quotes, use the
+[separate workflow lab](https://docs.oryh.ai/start/first-workflow/). Choose your own agent or Flow Runner there.
+Do not replace Northwind's discount rule.
 
 Use `docker compose stop` to pause the trial and `docker compose start` to
 resume it. For the source checkout, rerun `docker compose up -d --build --wait`

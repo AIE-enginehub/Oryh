@@ -14,6 +14,13 @@ ORYH checks permissions and records each action for review in the console.
 
 [Try locally](#try-oryh-locally) · [Hosted workspace](#hosted-workspace) · [First transaction](#your-first-transaction) · [Documentation](https://docs.oryh.ai/) · [Chinese documentation](https://docs.oryh.ai/zh/) · [Watch the demo](https://youtu.be/l4FrfPuXtvk)
 
+**[Run your first workflow with Claude Code →](https://docs.oryh.ai/start/first-workflow/)**
+([Simplified Chinese](https://docs.oryh.ai/zh/start/first-workflow/))
+
+Install a separate lab and submit a USD 100 quotation. Use your own agent
+or Flow Runner to route it. Change one sentence in the rule, submit a
+second quote and see who gets the task. [Preview without a model key](https://docs.oryh.ai/concepts/flow-runner/#offline-replay).
+
 ## How a rule changes a shipment
 
 With one warehouse and enough stock, a customer order can go out in one
@@ -43,36 +50,24 @@ are still due.
 both rules, including what happens if West has only 3 kits. East and West
 are example warehouses. The local trial below uses a separate sample company.
 
+<a name="enable-flow-runner-optional"></a>
+
 ## How Flow Runner works
 
-Who picks up a quotation after the salesperson closes their chat?
-The optional **Flow Runner** checks subscribed queues through the API. A
-subscription selects the records and the **driver skill** to run. With an
-effective approval flow and work waiting, the runner starts an agent.
-The agent reads the company's rule and the recorded facts to decide what to do.
+**Flow Runner is the clearest example of ORYH's design: software records
+facts, agents apply business logic.** A reviewer approves a quote. ORYH
+records who approved it and when. The agent reads the approval history and
+the company's rule to decide whether to ask a second reviewer or mark the
+quote approved. ORYH checks permissions and records the result.
 
-| What ORYH records | What happens next |
-|---|---|
-| Submitted quote, no open task | The driver assigns the reviewer named in the rule. |
-| Reviewer has an open task | The quote stays out of the queue. No model call for it. |
-| Reviewer approves and the task closes | The next pass checks the decision and finalizes the quote if the rule is satisfied. |
+**New developers: start with your own agent.** Walk through one quote with
+Codex or Claude Code. You can **replace Flow Runner entirely** by calling
+your agent yourself or on a schedule. The optional runner checks for work
+and starts an agent when needed. It doesn't decide who approves.
 
-An authorized driver can also follow a `linkage` rule to create a shipment
-draft from a confirmed order. A draft does not mean stock has left the warehouse.
-
-**Try it without a model key.** From a checkout of `main` with [uv](https://docs.astral.sh/uv/),
-run the [quotation example](examples/flow-runner/example-quotation-approval-flow/SKILL.md):
-
-```bash
-uv run --extra dev pytest -q -s tests/test_example_quotation_flow.py
-```
-
-This replays two scripted decisions against the real dispatcher and a temporary
-API database. It does not contact a model or your workspace. To run the skill
-with Pi, follow the [developer guide](https://docs.oryh.ai/concepts/flow-runner/)
-([Simplified Chinese](https://docs.oryh.ai/zh/concepts/flow-runner/)).
-The example is opt-in. Self-hosting includes the runner and rule templates,
-not the hosted service's production drivers.
+[Use your own agent](https://docs.oryh.ai/concepts/flow-runner/#use-your-own-agent) ·
+[Simplified Chinese](https://docs.oryh.ai/zh/concepts/flow-runner/#use-your-own-agent) ·
+[Optional Flow Runner setup](https://docs.oryh.ai/manual/operations/#run-the-flow-runner)
 
 <a name="try-it-in-five-minutes"></a>
 
@@ -81,8 +76,6 @@ not the hosted service's production drivers.
 Use Git and Docker with Compose v2 or later. Allow about 2 GB of RAM and
 keep port 8080 free. This trial uses prebuilt images and requires no hosted
 account. Already on [oryh.ai](https://oryh.ai)? [Connect your hosted workspace](#hosted-workspace).
-For [unattended work](#how-flow-runner-works), [enable Flow Runner](#enable-flow-runner-optional)
-after the trial is running.
 
 A fresh database includes **Northwind Instruments**, a fictional company with
 customers, stock, an open invoice and a project. To start with your own company,
@@ -233,6 +226,9 @@ Under the sample `SALES-DISC-01` policy and quotation approval flow (both v1),
 8% gives **USD 2,300** with Daniel Cho reviewing. At 9%, **USD 2,275**
 requires operations and finance review. No approval is started by this preview.
 
+Ready to submit? [Run the approval lab](https://docs.oryh.ai/start/first-workflow/) in a separate workspace.
+Keep the Northwind draft and discount rules intact.
+
 ## What you get
 
 The [v2026.12.15.1 release](https://github.com/AIE-enginehub/Oryh/releases/tag/v2026.12.15.1)
@@ -296,10 +292,8 @@ Use a fresh shell so earlier exports do not override the file.
 ORYH_CONSOLE_PORT=127.0.0.1:8080
 ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
 ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
-ORYH_RUNNER_IMAGE=ghcr.io/aie-enginehub/oryh-flow-runner
 ORYH_API_TAG=v2026.12.15.1
 ORYH_CONSOLE_TAG=v2026.12.15.1
-ORYH_RUNNER_TAG=v2026.12.15.1
 ```
 
 Run `docker compose up -d --pull always --no-build --wait` for the four
@@ -308,49 +302,6 @@ succeeded for your tag, you can replace `ghcr.io/aie-enginehub/` with
 `docker.io/oryh/` in the image names.
 
 </details>
-
-## Enable Flow Runner (optional)
-
-The four-service trial works without a model key. To route approvals
-automatically, add the fifth service after [first boot](docs/manual/first-boot.md).
-The image includes Pi. Keep the two keys in separate **private files** outside
-the checkout, readable by the container's UID 10001. Never edit the tracked
-templates with real keys.
-
-| Private file | What goes in it |
-|---|---|
-| [flow-runner-credentials.json](flow-runner-credentials.example.json) | Set `tenant_id` to the first-boot `workspace id` and `api_key` to a service key from **Access credentials** or the first-boot `agent key`. |
-| [flow-runner-provider.json](flow-runner-provider.example.json) | Set `ANTHROPIC_API_KEY` to your model key, or use the key variable for your provider. |
-
-Save copies under `../oryh-runner/` using the filenames above. If your
-pinned checkout predates the templates, use the linked examples on GitHub.
-If the log has no workspace ID, use `data.id` from `GET /api/v1/tenant`
-with the service key in the `X-API-Key` header.
-
-For the [prebuilt trial](#try-oryh-locally), add these lines to the existing
-`.env` after `ORYH_API_TAG`. Replace the model ID. The keys stay in JSON.
-
-```dotenv
-ORYH_RUNNER_IMAGE=ghcr.io/aie-enginehub/oryh-flow-runner
-ORYH_RUNNER_TAG=${ORYH_API_TAG}
-ORYH_RUNNER_CREDENTIALS_HOST_FILE=../oryh-runner/flow-runner-credentials.json
-ORYH_RUNNER_PROVIDER_HOST_FILE=../oryh-runner/flow-runner-provider.json
-ORYH_RUNNER_PI_BINARY=pi
-ORYH_RUNNER_PI_PROVIDER=anthropic
-ORYH_RUNNER_PI_MODEL=<your-model-id>
-```
-
-```bash
-docker compose --profile flow-runner up -d --pull always --no-build --no-deps flow-runner
-docker compose --profile flow-runner logs --tail=30 flow-runner
-```
-
-Look for `adapter=pi`. To poll without model calls, leave
-`ORYH_RUNNER_PI_BINARY` empty and put `{}` in the provider file instead.
-The runner needs an installed driver skill, an effective approval flow and an
-enabled subscription to advance a document. [Import the example in a disposable
-workspace](https://docs.oryh.ai/concepts/flow-runner/#run-with-pi) or
-[configure your own driver](https://docs.oryh.ai/manual/operations/#run-the-flow-runner).
 
 ## Documentation
 
@@ -383,7 +334,6 @@ uv run --extra dev pytest
 
 The test suite uses in-memory SQLite. Deployments use PostgreSQL.
 `sql/schema.sql` contains the schema snapshot checked by the tests.
-See [Reproducing CI locally](CONTRIBUTING.md#reproducing-ci-locally) for PostgreSQL and Docker tests.
 
 ## Relationship to the hosted service
 
