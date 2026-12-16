@@ -6,10 +6,13 @@ a separate database and its own connection page.
 
 ## Hosted workspace
 
-Use an active account on [oryh.ai](https://oryh.ai). Ask your team for an
-invitation or [request a workspace](https://oryh.ai/web/register) and wait
-for activation. Pick one client. MCP uses browser authorization and needs
-no separate skill download.
+[Sign up on oryh.ai](https://oryh.ai/web/register) with a personal or work
+email address. Open the verification link in your email to create your
+workspace and sign in immediately. If your team already has a workspace,
+ask your team administrator for an invitation.
+
+Choose one client below and authorize it in your browser.
+Hosted MCP needs no separate skill download.
 
 **Claude Code**
 

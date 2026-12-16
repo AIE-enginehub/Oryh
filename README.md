@@ -136,10 +136,13 @@ before replacing it, then revoke any old embedded keys after reconnecting.
 
 ### Hosted workspace
 
-For [oryh.ai](https://oryh.ai), ask your team for an invitation or
-[request a workspace](https://oryh.ai/web/register)
-and wait for activation. With an active account, choose one client and
-authorize it in your browser. Hosted MCP needs no separate skill download.
+[Sign up on oryh.ai](https://oryh.ai/web/register) with a personal or work
+email address. Open the verification link in your email to create your
+workspace and sign in immediately. If your team already has a workspace,
+ask your team administrator for an invitation.
+
+Choose one client below and authorize it in your browser.
+Hosted MCP needs no separate skill download.
 The hosted workspace and local trial have separate accounts and databases.
 
 **Claude Code**
