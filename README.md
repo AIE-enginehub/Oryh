@@ -43,6 +43,37 @@ are still due.
 both rules, including what happens if West has only 3 kits. East and West
 are example warehouses. The local trial below uses a separate sample company.
 
+## How Flow Runner works
+
+Who picks up a quotation after the salesperson closes their chat?
+The optional **Flow Runner** checks subscribed queues through the API. A
+subscription selects the records and the **driver skill** to run. With an
+effective approval flow and work waiting, the runner starts an agent.
+The agent reads the company's rule and the recorded facts to decide what to do.
+
+| What ORYH records | What happens next |
+|---|---|
+| Submitted quote, no open task | The driver assigns the reviewer named in the rule. |
+| Reviewer has an open task | The quote stays out of the queue. No model call for it. |
+| Reviewer approves and the task closes | The next pass checks the decision and finalizes the quote if the rule is satisfied. |
+
+An authorized driver can also follow a `linkage` rule to create a shipment
+draft from a confirmed order. A draft does not mean stock has left the warehouse.
+
+**Try it without a model key.** From a checkout of `main` with [uv](https://docs.astral.sh/uv/),
+run the [quotation example](examples/flow-runner/example-quotation-approval-flow/SKILL.md):
+
+```bash
+uv run --extra dev pytest -q -s tests/test_example_quotation_flow.py
+```
+
+This replays two scripted decisions against the real dispatcher and a temporary
+API database. It does not contact a model or your workspace. To run the skill
+with Pi, follow the [developer guide](https://docs.oryh.ai/concepts/flow-runner/)
+([Simplified Chinese](https://docs.oryh.ai/zh/concepts/flow-runner/)).
+The example is opt-in. Self-hosting includes the runner and rule templates,
+not the hosted service's production drivers.
+
 <a name="try-it-in-five-minutes"></a>
 
 ## Try ORYH locally
@@ -50,7 +81,7 @@ are example warehouses. The local trial below uses a separate sample company.
 Use Git and Docker with Compose v2 or later. Allow about 2 GB of RAM and
 keep port 8080 free. This trial uses prebuilt images and requires no hosted
 account. Already on [oryh.ai](https://oryh.ai)? [Connect your hosted workspace](#hosted-workspace).
-For unattended approval routing, [enable Flow Runner](#enable-flow-runner-optional)
+For [unattended work](#how-flow-runner-works), [enable Flow Runner](#enable-flow-runner-optional)
 after the trial is running.
 
 A fresh database includes **Northwind Instruments**, a fictional company with
@@ -316,9 +347,10 @@ docker compose --profile flow-runner logs --tail=30 flow-runner
 
 Look for `adapter=pi`. To poll without model calls, leave
 `ORYH_RUNNER_PI_BINARY` empty and put `{}` in the provider file instead.
-The runner needs a driver skill, a published approval flow and an enabled
-subscription to advance a document. See the [Flow Runner guide](https://docs.oryh.ai/manual/operations/#run-the-flow-runner)
-for source builds and a workflow test.
+The runner needs an installed driver skill, an effective approval flow and an
+enabled subscription to advance a document. [Import the example in a disposable
+workspace](https://docs.oryh.ai/concepts/flow-runner/#run-with-pi) or
+[configure your own driver](https://docs.oryh.ai/manual/operations/#run-the-flow-runner).
 
 ## Documentation
 

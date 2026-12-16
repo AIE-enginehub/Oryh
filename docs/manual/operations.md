@@ -135,7 +135,9 @@ Before switching to SMTP, enable TLS for the shared deployment and set `ORYH_BAS
 
 ## Run the Flow Runner
 
-The Flow Runner is the server-side agent for unattended approval routing.
+Flow Runner starts an agent to route pending documents. A driver can also
+create follow-up records when rules and permissions allow. See
+[how Flow Runner works and run the quotation example](https://docs.oryh.ai/concepts/flow-runner/).
 The `flow-runner` Compose profile starts it as a fifth service. Its Docker
 image already includes the Pi agent runtime. Start the
 [core stack](install.md#get-it-running) first so you have a workspace.
@@ -187,7 +189,9 @@ an employee record. Use [business rules](../business-rules.md) to publish an
 `approval_flow` rule for that family. The rule must be in force for the date
 of the test and name approvers the agent can resolve in the workspace.
 
-The public checkout requires a workspace-authored driver skill. Use
+The public checkout requires an installed driver skill. In a disposable
+workspace, you can [import the example](https://docs.oryh.ai/concepts/flow-runner/#run-with-pi).
+For your own workflow, use
 `oryh-skill-author` with an administrator's connected agent, or import a skill
 directory that you already maintain. The skill needs the matching advance
 capability in its frontmatter, such as `required_capability: quotation.advance`,
