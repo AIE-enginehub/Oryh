@@ -315,6 +315,7 @@ uv run --extra dev pytest
 
 The test suite uses in-memory SQLite. Deployments use PostgreSQL.
 `sql/schema.sql` contains the schema snapshot checked by the tests.
+See [Reproducing CI locally](CONTRIBUTING.md#reproducing-ci-locally) for PostgreSQL and Docker tests.
 
 ## Relationship to the hosted service
 
