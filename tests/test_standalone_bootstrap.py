@@ -28,7 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from ensure_standalone_tenant import ensure_standalone_tenant  # noqa: E402
+from ensure_standalone_tenant import ensure_standalone_tenant, main  # noqa: E402
 
 from conftest import make_stack  # noqa: E402
 
@@ -69,6 +69,24 @@ def test_first_boot_creates_the_workspace_and_second_boot_creates_nothing() -> N
         listed = client.get("/api/v1/customers", headers={"X-API-Key": created["bootstrap_api_key"]})
         assert listed.status_code == 200, listed.text
         assert listed.json()["data"] == []
+
+
+def test_first_boot_reports_the_runner_workspace_id_only_once(monkeypatch, capsys) -> None:
+    from sqlalchemy.orm import sessionmaker
+
+    monkeypatch.setattr(settings, "edition", "standalone")
+    with make_stack() as (_client, engine):
+        sessions = sessionmaker(bind=engine)
+        monkeypatch.setattr("app.db.session.create_ops_sessionmaker", lambda: sessions)
+        assert main() == 0
+        with sessions() as db:
+            workspace_id = db.scalars(select(Tenant.id)).one()
+        output = capsys.readouterr().out
+        assert f"workspace id: {workspace_id}" in output
+        assert output.count("agent key:") == 1
+
+        assert main() == 0
+        assert capsys.readouterr().out.strip() == "ensure_standalone_tenant: workspace already exists; nothing to do"
 
 
 def test_supplied_password_is_used_and_never_echoed(monkeypatch) -> None:

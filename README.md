@@ -50,6 +50,8 @@ are example warehouses. The local trial below uses a separate sample company.
 Use Git and Docker with Compose v2 or later. Allow about 2 GB of RAM and
 keep port 8080 free. This trial uses prebuilt images and requires no hosted
 account. Already on [oryh.ai](https://oryh.ai)? [Connect your hosted workspace](#hosted-workspace).
+For unattended approval routing, [enable Flow Runner](#enable-flow-runner-optional)
+after the trial is running.
 
 A fresh database includes **Northwind Instruments**, a fictional company with
 customers, stock, an open invoice and a project. To start with your own company,
@@ -276,13 +278,47 @@ succeeded for your tag, you can replace `ghcr.io/aie-enginehub/` with
 
 </details>
 
-**Automated approval routing is optional.** An approver uses `oryh-approve`
-to record a decision. For unattended routing, the `flow-runner` profile
-adds a fifth service. The public release includes rule templates. Supply
-a driver skill for the document type, a published approval flow, an enabled
-subscription, a workspace service credential and a model provider. The
-[Flow Runner guide](https://docs.oryh.ai/manual/operations/#run-the-flow-runner)
-shows how to verify that a document actually advances.
+## Enable Flow Runner (optional)
+
+The four-service trial works without a model key. To route approvals
+automatically, add the fifth service after [first boot](docs/manual/first-boot.md).
+The image includes Pi. Keep the two keys in separate **private files** outside
+the checkout, readable by the container's UID 10001. Never edit the tracked
+templates with real keys.
+
+| Private file | What goes in it |
+|---|---|
+| [flow-runner-credentials.json](flow-runner-credentials.example.json) | Set `tenant_id` to the first-boot `workspace id` and `api_key` to a service key from **Access credentials** or the first-boot `agent key`. |
+| [flow-runner-provider.json](flow-runner-provider.example.json) | Set `ANTHROPIC_API_KEY` to your model key, or use the key variable for your provider. |
+
+Save copies under `../oryh-runner/` using the filenames above. If your
+pinned checkout predates the templates, use the linked examples on GitHub.
+If the log has no workspace ID, use `data.id` from `GET /api/v1/tenant`
+with the service key in the `X-API-Key` header.
+
+For the [prebuilt trial](#try-oryh-locally), add these lines to the existing
+`.env` after `ORYH_API_TAG`. Replace the model ID. The keys stay in JSON.
+
+```dotenv
+ORYH_RUNNER_IMAGE=ghcr.io/aie-enginehub/oryh-flow-runner
+ORYH_RUNNER_TAG=${ORYH_API_TAG}
+ORYH_RUNNER_CREDENTIALS_HOST_FILE=../oryh-runner/flow-runner-credentials.json
+ORYH_RUNNER_PROVIDER_HOST_FILE=../oryh-runner/flow-runner-provider.json
+ORYH_RUNNER_PI_BINARY=pi
+ORYH_RUNNER_PI_PROVIDER=anthropic
+ORYH_RUNNER_PI_MODEL=<your-model-id>
+```
+
+```bash
+docker compose --profile flow-runner up -d --pull always --no-build --no-deps flow-runner
+docker compose --profile flow-runner logs --tail=30 flow-runner
+```
+
+Look for `adapter=pi`. To poll without model calls, leave
+`ORYH_RUNNER_PI_BINARY` empty and put `{}` in the provider file instead.
+The runner needs a driver skill, a published approval flow and an enabled
+subscription to advance a document. See the [Flow Runner guide](https://docs.oryh.ai/manual/operations/#run-the-flow-runner)
+for source builds and a workflow test.
 
 ## Documentation
 

@@ -8,6 +8,8 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .env
+flow-runner-credentials.json
+flow-runner-provider.json
 oryh.db
 docker-compose.override.yml
 .claude/

@@ -19,6 +19,20 @@ def config_for(path: Path, **extra):
     return load_config({"ORYH_RUNNER_CREDENTIALS_FILE": str(path), **extra})
 
 
+def test_standalone_examples_load_separate_workspace_and_model_credentials() -> None:
+    root = Path(__file__).resolve().parents[1]
+    config = config_for(
+        root / "flow-runner-credentials.example.json",
+        ORYH_RUNNER_PROVIDER_ENV_FILE=str(root / "flow-runner-provider.example.json"),
+        ORYH_RUNNER_PI_BINARY="pi",
+        ORYH_RUNNER_PI_PROVIDER="anthropic",
+    )
+    tenant, = config.tenants
+    assert tenant.tenant_id == "<workspace-id>"
+    assert tenant.api_key == "<workspace-service-key>"
+    assert build_adapter(config).provider_env() == {"ANTHROPIC_API_KEY": "<model-api-key>"}
+
+
 def write(path: Path, tenants: list[tuple[str, str]]) -> None:
     path.write_text(json.dumps([{"tenant_id": t, "api_key": k} for t, k in tenants]))
 

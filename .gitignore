@@ -10,3 +10,5 @@ frontend/dist/
 coverage/
 
 .env
+flow-runner-credentials.json
+flow-runner-provider.json

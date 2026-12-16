@@ -142,11 +142,15 @@ image already includes the Pi agent runtime. Start the
 
 ### 1. Configure workspace and model access
 
-Use the workspace service key from [first boot](first-boot.md), or issue a
-dedicated service key in **Access credentials**. Call `GET /api/v1/tenant` with
-that key in the `X-API-Key` header and use the returned `data.id` as the workspace
-ID. Save the following two JSON files in a directory outside the checkout.
-The runner container must be able to read the files as UID 10001.
+Use the `workspace id` from [first boot](first-boot.md) as `tenant_id`.
+Issue a dedicated service key in **Access credentials** or use the first-boot
+`agent key`. If you do not have the ID, call `GET /api/v1/tenant` with the
+service key in the `X-API-Key` header and use the returned `data.id`.
+
+Copy `flow-runner-credentials.example.json` and `flow-runner-provider.example.json`
+to a private directory outside the checkout, removing `.example` from the
+filenames. If your checkout has no templates, create the files as shown below.
+Only edit the copies. The runner container must be able to read them as UID 10001.
 
 `flow-runner-credentials.json`:
 
@@ -212,11 +216,24 @@ subscription with the expected `entity_type` and `driver_skill`.
 
 ### 3. Start the service and verify a document advances
 
-Run these commands from the [source checkout](install.md#build-from-source)
-with the matching workspace configuration.
+For the **prebuilt trial**, set `ORYH_RUNNER_IMAGE=ghcr.io/aie-enginehub/oryh-flow-runner`
+and `ORYH_RUNNER_TAG=${ORYH_API_TAG}` after `ORYH_API_TAG` in the existing `.env`.
+With the core services already running, start just the runner:
+
+```bash
+docker compose --profile flow-runner up -d --pull always --no-build --no-deps flow-runner
+```
+
+For a [source build](install.md#build-from-source), omit the prebuilt image
+settings and use the build command instead:
 
 ```bash
 docker compose --profile flow-runner up -d --build --wait
+```
+
+For either installation, check the service and its log:
+
+```bash
 docker compose --profile flow-runner ps
 docker compose --profile flow-runner logs --tail=100 flow-runner
 ```

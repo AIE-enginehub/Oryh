@@ -115,6 +115,7 @@ def main() -> int:
         "=" * 64,
         "  oryh standalone workspace created",
         f"  company:   {created['company_name']}",
+        f"  workspace id: {created['tenant_id']}",
         f"  console:   sign in as {created['admin_email']}",
     ]
     if created["admin_password"] is not None:

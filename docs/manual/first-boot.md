@@ -33,9 +33,10 @@ docker compose logs api | grep -A6 "standalone workspace created"
 ================================================================
   oryh standalone workspace created
   company:   Northwind Instruments
+  workspace id: <workspace-id>
   console:   sign in as admin@oryh.local
   password:  <generated password>   (change it after first sign-in)
-  agent key: oryh_sk_...       (service key for connecting agents)
+  agent key: <workspace-service-key>   (service key for connecting agents)
   This is printed ONCE. Store it now.
 ================================================================
 ```
@@ -43,6 +44,10 @@ docker compose logs api | grep -A6 "standalone workspace created"
 The `password:` line appears only when the password was generated here. If you
 set `ORYH_STANDALONE_ADMIN_PASSWORD` yourself, it is presumed you already know
 it and it is not echoed.
+
+For [Flow Runner](operations.md#run-the-flow-runner), `workspace id` is
+`tenant_id`. The `agent key` is an ORYH service key, not a model provider
+key. If an older image did not print the ID, use the lookup in that guide.
 
 **Store the generated credentials privately.** The workspace service key has broad access. Use a personal [device authorization](connect-agent.md) for everyday work. Keep the startup log, invitation and password reset links out of chat and issue reports.
 
