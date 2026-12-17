@@ -1,9 +1,8 @@
-"""Publish the exact multi-architecture indexes built for a stable release."""
+"""Verify all release indexes and promote the latest stable release on GHCR."""
 
 import argparse
 import hashlib
 import json
-import os
 import re
 import subprocess
 
@@ -33,22 +32,13 @@ def copy_verified(source: str, digest: str, target: str) -> None:
     print(f"Verified {target} at {digest}", flush=True)
 
 
-def publish(registry: str, tag: str) -> None:
+def publish(tag: str) -> None:
     if not re.fullmatch(r"v\d{4}\.\d{1,2}\.\d{1,2}(?:\.\d+)?", tag):
         raise ValueError("Expected a calendar release tag")
-    target = GHCR
-    if registry == "dockerhub":
-        namespace = os.environ.get("DOCKERHUB_NAMESPACE", "oryh")
-        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", namespace):
-            raise ValueError("Invalid Docker Hub namespace")
-        target = f"docker.io/{namespace}"
 
     # Pin every source before writing any destination. A failed or partial
     # release must not promote just the images that happened to build.
     indexes = {image: inspect(f"{GHCR}/{image}:{tag}") for image in IMAGES}
-    if registry == "dockerhub":
-        for image, digest in indexes.items():
-            copy_verified(f"{GHCR}/{image}", digest, f"{target}/{image}:{tag}")
 
     # A retry can be for an older stable version, including after a newer
     # release was published while these images were being built.
@@ -61,12 +51,10 @@ def publish(registry: str, tag: str) -> None:
         return
 
     for image, digest in indexes.items():
-        copy_verified(f"{target}/{image}", digest, f"{target}/{image}:latest")
+        copy_verified(f"{GHCR}/{image}", digest, f"{GHCR}/{image}:latest")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("registry", choices=("ghcr", "dockerhub"))
     parser.add_argument("tag")
-    args = parser.parse_args()
-    publish(args.registry, args.tag)
+    publish(parser.parse_args().tag)

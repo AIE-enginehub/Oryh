@@ -49,57 +49,49 @@ def registry(monkeypatch):
         manifests[dest] = raw
         manifests[dest.rsplit(":", 1)[0] + "@sha256:" + hashlib.sha256(raw).hexdigest()] = raw
 
-    monkeypatch.delenv("DOCKERHUB_NAMESPACE", raising=False)
     monkeypatch.setattr(subprocess, "check_output", output)
     monkeypatch.setattr(subprocess, "run", run)
     return manifests, copies
 
 
-@pytest.mark.parametrize("registry_name", ["ghcr", "dockerhub"])
-def test_multiarch_tags_match_ghcr(registry, registry_name):
+def test_latest_matches_each_versioned_ghcr_index(registry):
     manifests, copies = registry
-    images.publish(registry_name, TAG)
-    target = images.GHCR if registry_name == "ghcr" else "docker.io/oryh"
-    assert len(copies) == (3 if registry_name == "ghcr" else 6)
+    images.publish(TAG)
+    assert copies == [f"docker://{images.GHCR}/{name}:latest" for name in images.IMAGES]
     for name in images.IMAGES:
-        source = manifests[f"docker://{images.GHCR}/{name}:{TAG}"]
-        for tag in (TAG, "latest"):
-            assert manifests[f"docker://{target}/{name}:{tag}"] == source
+        ref = f"docker://{images.GHCR}/{name}"
+        assert manifests[f"{ref}:latest"] == manifests[f"{ref}:{TAG}"]
 
 
 def test_incomplete_release_does_not_promote(registry):
     manifests, copies = registry
     manifests[f"docker://{images.GHCR}/oryh-flow-runner:{TAG}"] = index("amd64")
     with pytest.raises(ValueError, match="linux/arm64"):
-        images.publish("dockerhub", TAG)
+        images.publish(TAG)
     assert not copies
 
 
-def test_mirror_corruption_stops_before_latest(registry, monkeypatch):
+def test_digest_mismatch_stops_promotion(registry, monkeypatch):
     _, copies = registry
     inspect = images.inspect
-    monkeypatch.setattr(images, "inspect", lambda ref: "wrong" if ref.startswith("docker.io/") else inspect(ref))
+    monkeypatch.setattr(images, "inspect", lambda ref: "wrong" if ref.endswith(":latest") else inspect(ref))
     with pytest.raises(ValueError, match="digest mismatch"):
-        images.publish("dockerhub", TAG)
-    assert copies == [f"docker://docker.io/oryh/oryh-api:{TAG}"]
+        images.publish(TAG)
+    assert copies == [f"docker://{images.GHCR}/oryh-api:latest"]
 
 
-def test_backfill_does_not_move_latest(registry, monkeypatch):
+def test_older_release_does_not_move_latest(registry, monkeypatch):
     _, copies = registry
-    monkeypatch.setenv("DOCKERHUB_NAMESPACE", "another-org")
     output = subprocess.check_output
     monkeypatch.setattr(subprocess, "check_output", lambda cmd, **kw:
                         "v2026.12.13" if cmd[0] == "gh" else output(cmd, **kw))
-    images.publish("dockerhub", TAG)
-    assert copies == [f"docker://docker.io/another-org/{name}:{TAG}" for name in images.IMAGES]
+    images.publish(TAG)
+    assert not copies
 
 
-def test_only_release_tags_and_plain_namespaces(registry, monkeypatch):
+def test_only_release_tags(registry):
     with pytest.raises(ValueError, match="tag"):
-        images.publish("dockerhub", "main")
-    monkeypatch.setenv("DOCKERHUB_NAMESPACE", "example.com/elsewhere")
-    with pytest.raises(ValueError, match="namespace"):
-        images.publish("dockerhub", TAG)
+        images.publish("main")
 
 
 def test_release_matrix_matches_compose_services():
@@ -107,6 +99,8 @@ def test_release_matrix_matches_compose_services():
     compose = (ROOT / ("docker-compose.standalone.yml" if PUBLIC != ROOT else "docker-compose.yml")).read_text()
     assert "platforms: linux/amd64,linux/arm64" in workflow
     assert "types: [published]" in workflow
+    assert 'python3 .github/scripts/publish_images.py "$TAG"' in workflow
+    assert "needs: ghcr" in workflow and "uses: ./.github/workflows/docker-trial.yml" in workflow
     for image in images.IMAGES:
         assert f"- image: {image}\n" in workflow
         assert f":-{image}}}" in compose

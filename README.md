@@ -326,9 +326,7 @@ ORYH_CONSOLE_TAG=v2026.12.16
 ```
 
 Run `docker compose up -d --pull always --no-build --wait` for the four
-core services. If the [Docker Hub mirror job](https://github.com/AIE-enginehub/Oryh/actions/workflows/ghcr.yml)
-succeeded for your tag, you can replace `ghcr.io/aie-enginehub/` with
-`docker.io/oryh/` in the image names.
+core services. The ORYH images are published on GitHub Container Registry (GHCR).
 
 </details>
 

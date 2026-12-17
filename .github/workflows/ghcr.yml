@@ -3,27 +3,18 @@ name: Publish Container Images
 on:
   release:
     types: [published]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Published version to mirror from GHCR to Docker Hub (no rebuild)
-        type: string
-        required: true
 
 permissions:
   contents: read
 
-# Keep promotion of a release together, including manual retries.
+# Serialize releases while promoting the three GHCR images.
 concurrency:
   group: oryh-container-release
   cancel-in-progress: false
 
 jobs:
   release:
-    if: >-
-      github.repository == 'AIE-enginehub/Oryh' &&
-      ((github.event_name == 'release' && !github.event.release.prerelease) ||
-       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    if: github.repository == 'AIE-enginehub/Oryh' && !github.event.release.prerelease
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.version.outputs.tag }}
@@ -31,7 +22,7 @@ jobs:
       - id: version
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
           [[ "$TAG" =~ ^v[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}(\.[0-9]+)?$ ]] || {
             echo "::error::Expected a release tag such as v2026.12.12"; exit 1;
@@ -42,7 +33,6 @@ jobs:
 
   build:
     needs: release
-    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -110,52 +100,9 @@ jobs:
           TAG: ${{ needs.release.outputs.tag }}
         run: |
           command -v skopeo || (sudo apt-get update -qq && sudo apt-get install -y skopeo)
-          python3 .github/scripts/publish_images.py ghcr "$TAG"
+          python3 .github/scripts/publish_images.py "$TAG"
 
-  # A fresh runner pulls anonymously, independently of the Docker Hub mirror.
+  # Verify anonymous GHCR pulls on a fresh runner.
   docker-install:
-    if: github.event_name == 'release'
     needs: ghcr
     uses: ./.github/workflows/docker-trial.yml
-
-  dockerhub:
-    needs: [release, ghcr]
-    if: >-
-      !cancelled() && needs.release.result == 'success' &&
-      (needs.ghcr.result == 'success' || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      packages: read
-    steps:
-      - name: Require Docker Hub publishing credentials
-        env:
-          HUB_USER: ${{ secrets.DOCKERHUB_USERNAME }}
-          HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          if [[ -z "$HUB_USER" || -z "$HUB_TOKEN" ]]; then
-            echo "::error::Docker Hub not published. Set DOCKERHUB_USERNAME and DOCKERHUB_TOKEN, then dispatch this workflow with the same release tag."
-            exit 1
-          fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: docker.io
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Mirror and verify Docker Hub indexes
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release.outputs.tag }}
-          DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE || 'oryh' }}
-        run: |
-          command -v skopeo || (sudo apt-get update -qq && sudo apt-get install -y skopeo)
-          python3 .github/scripts/publish_images.py dockerhub "$TAG"
