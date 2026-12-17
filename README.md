@@ -2,11 +2,13 @@
 
 **Software records business facts. Your agent applies the business rules.**
 
-ORYH is an open-source ERP and CRM you can use through a general-purpose AI
-agent such as Claude Code or Codex. Tell your agent how your company handles
-orders, approvals and payments. The agent reads the relevant records and
-rules, proposes an action and carries it out with your authorization.
-ORYH checks permissions and records each action for review in the console.
+ORYH is an open-source ERP and CRM. **Your agent is your interface to ORYH.**
+In the same conversation with Claude Code or Codex, you can create an order,
+check who approved it and ask how much the customer still owes.
+
+Tell your agent how your company handles orders, approvals and payments.
+It reads the relevant records and rules, proposes an action and carries it
+out with your authorization. ORYH checks permissions and records each action.
 
 [![CI](https://github.com/AIE-enginehub/Oryh/actions/workflows/ci.yml/badge.svg)](https://github.com/AIE-enginehub/Oryh/actions/workflows/ci.yml)
 [![AIE-enginehub/Oryh MCP server](https://glama.ai/mcp/servers/AIE-enginehub/Oryh/badges/score.svg)](https://glama.ai/mcp/servers/AIE-enginehub/Oryh)
@@ -111,11 +113,13 @@ Open <http://127.0.0.1:8080/>, sign in as `admin@oryh.local` and select
 also contains a workspace service key. Keep it private and use your personal
 account to connect your agent.
 
-In a fresh sample workspace, the dashboard shows **3 business records**.
-Select **View sample invoice** to check the **USD 7,400** outstanding for
-Cascade Marine Lab. Return to the dashboard to **Connect an agent**, then
-[change one sentence](#change-one-sentence) in the same workspace. For a
-read-only exercise, expand **Try a quotation**.
+[Connect your agent](#connect-your-agent), then ask it to
+[check the sample invoice](#check-the-connection). Once connected, you can
+do your daily work and verify results entirely in chat.
+
+While you're getting familiar with ORYH, you can also explore the sample
+data in the web console. The dashboard starts with **3 business records**.
+Select **View sample invoice** to see the same balance your agent reports.
 
 Use `docker compose stop` to pause the trial and `docker compose start` to
 resume it. In a new terminal, return to `oryh-trial`. Compose reads the
@@ -198,28 +202,38 @@ local skills and hosted MCP.
 > show the customer, currency and balance. If none is visible, say so.
 > Do not create or change any records.
 
-If the workspace is wrong, stop and check the server and account. An empty
-workspace may have no invoices.
+In the fresh local trial, expect **Northwind Instruments**, `admin@oryh.local`
+and **USD 7,400** outstanding for **Cascade Marine Lab**. If the workspace
+is wrong, stop and check the server and account. An empty workspace may
+have no invoices.
 
 ### Change one sentence
 
-Use a **fresh local Northwind Instruments** workspace and one connected agent.
-The dashboard gives you the next prompt. Select **Copy prompt**, paste it
-into the same chat, check the plan before confirming, then click **Refresh**
-on the dashboard. Repeat for each step.
+Use a **fresh local Northwind Instruments** workspace. Give your agent these
+requests one at a time in the same chat. Review each proposed change before
+confirming it. Leave both quotes pending review and unsent.
 
-1. Submit `NW-ROUTE-1`. After submitting as the seller, the same agent
-   acts as workflow operator. It reads the **trial** rule, looks up the
-   employee and asks you to confirm the assignment. Check **Avery Reviewer · open**.
-2. Change only **Avery Reviewer (NW-004)** to **Blair Backup (NW-005)**.
-   Check the one-line diff before publishing v2. The first task stays with Avery.
-3. Submit `NW-ROUTE-2` with the same customer, item and price. Expand
-   **Rule cited by task** below each quote to compare the saved evidence.
+1. Work only in my local Northwind Instruments trial. Prepare quote
+   `NW-ROUTE-1` for Trial Customer. Include one Trial kit at USD 100. Stop if
+   the quote already exists. Ask me before submitting. Then read the current
+   **trial** approval rule, look up the reviewer and confirm the assignment
+   with me. Create one review task citing the rule code and version.
+2. In the **trial** rule only, replace **Avery Reviewer (NW-004)** with
+   **Blair Backup (NW-005)**. Show me the one-line change before publishing
+   v2. Check that the first task still belongs to Avery.
+3. Prepare `NW-ROUTE-2` with the same customer, item and price. Use the
+   same checks and confirmations, reading the **trial** rule again before
+   assigning the task. Read back both quotes and their saved tasks. Show
+   the recipients, task statuses and rule versions side by side.
 
 | Quotation | Amount | Rule | Task recipient | Quotation status |
 |---|---|---|---|---|
 | NW-ROUTE-1 | USD 100 | trial v1 | Avery Reviewer | submitted |
 | NW-ROUTE-2 | USD 100 | trial v2 | Blair Backup | submitted |
+
+If you want to follow along visually, the dashboard offers **Copy prompt**
+for each step. Click **Refresh** after the agent finishes and expand
+**Rule cited by task** to see the saved rule text.
 
 **The agent chooses the reviewer.** ORYH stores the rule versions, submissions
 and tasks. Submitting a quote alone creates no task. Both reviews stay open
