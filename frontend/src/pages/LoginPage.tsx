@@ -15,7 +15,7 @@ type AuthMode = "login" | "reset";
 const APP_VERSION = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "dev";
 
 export function LoginPage() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -163,8 +163,8 @@ export function LoginPage() {
 
           {mode === "login" && (
             <>
-              <a className="connector-download" href="/api/v1/connect-skill" download>
-                {t("downloadConnectorSkill")} <span aria-hidden="true">↓</span>
+              <a className="connector-download" href={`/web/connect?lang=${language === "en" ? "en" : "zh"}`}>
+                {t("connectAgent")} <span aria-hidden="true">→</span>
               </a>
             </>
           )}

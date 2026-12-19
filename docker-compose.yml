@@ -2,14 +2,15 @@
 # one company, no SaaS platform layer, no marketing site.
 #
 #   docker compose up -d
-#   docker compose logs api   # first-boot credentials
+# Next, open your local agent and paste the connection prompt from the README.
+# Wait for the device link before signing in. Keep the first-boot log private.
 #
 # First boot creates the workspace and prints its credentials ONCE to the api
 # service log: the console sign-in (ORYH_STANDALONE_ADMIN_EMAIL, password
 # generated unless ORYH_STANDALONE_ADMIN_PASSWORD is set) and a service API
 # key for connecting agents. The default workspace is Northwind Instruments
 # with fictional records. Set ORYH_STANDALONE_SEED_SAMPLE=false for an empty
-# workspace. Open http://127.0.0.1:8080/ afterwards.
+# workspace.
 #
 # Runs on its own named volume. Point a second stack at an existing
 # database only if you mean to: sharing one between deployments is how a

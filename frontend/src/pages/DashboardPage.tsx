@@ -12,6 +12,7 @@ import {
   Users,
 } from "@phosphor-icons/react";
 
+import { ConnectPrompt } from "../components/ConnectPrompt";
 import { RoutingTrial } from "./RoutingTrial";
 import { ApiError, getDashboard } from "../api/client";
 import { listTodos } from "../api/activity";
@@ -134,11 +135,12 @@ export function DashboardPage() {
       </div>}
       {canReadObjects && (dashboard.data?.sample_invoice_id || dashboard.data?.routing_trial) && (
         <section className="workspace-card workspace-trial" aria-labelledby="trial-title">
+          {dashboard.data.routing_trial && <ConnectPrompt key={language} />}
           <h2 id="trial-title">{t(dashboard.data.routing_trial ? "routeTitle" : "firstTrial")}</h2>
           <p>{t(dashboard.data.routing_trial ? "routeIntro" : "sampleRead")}</p>
           <div className="trial-actions">
             {dashboard.data.sample_invoice_id && <Link className={dashboard.data.routing_trial ? "button" : "button primary"} to={`/objects/invoice/${encodeURIComponent(dashboard.data.sample_invoice_id)}?kind=builtin&object_type=invoice`}>{t("sampleInvoice")}</Link>}
-            <a className="button" href={`/web/connect?lang=${language === "en" ? "en" : "zh"}`}>{t("sampleConnect")}</a>
+            {!dashboard.data.routing_trial && <a className="button" href={`/web/connect?lang=${language === "en" ? "en" : "zh"}`}>{t("sampleConnect")}</a>}
           </div>
           {dashboard.data.routing_trial && <RoutingTrial trial={dashboard.data.routing_trial} />}
           <details>
@@ -392,18 +394,10 @@ export function DashboardPage() {
         <Robot size={25} aria-hidden />
         <div>
           <h3 id="connect-agent-title">{t("connectAgentTitle")}</h3>
-          <p>
-            {text(
-              zhCN.pagesDashboardPage.letAgentsHandleWorkflowsKeepDataAndOutcomesIn,
-              "Let agents handle workflows. Keep data and outcomes in view here.",
-            )}
-          </p>
+          <p>{t("connectAgentDescription")}</p>
         </div>
         <div className="workspace-agent-actions">
-          <a href={`/web/connect?lang=${language === "en" ? "en" : "zh"}`}>{t("connectAgentGuide")}</a>
-          <a className="button" href="/api/v1/connect-skill" download>
-            {t("downloadConnectorSkill")}
-          </a>
+          <a className="button" href={`/web/connect?lang=${language === "en" ? "en" : "zh"}`}>{t("connectAgentGuide")}</a>
         </div>
       </section>
     </div>

@@ -5,6 +5,7 @@
 Use Git and Docker with Compose v2 or later. Allow about 2 GB of RAM for
 the four core services and keep port 8080 free. The commands use a POSIX
 shell on macOS, Linux or WSL. The local trial runs without a hosted account.
+Use a local agent with permission to download files, install skills and run Python 3.
 
 ## Get it running
 
@@ -16,25 +17,67 @@ only on this computer. To start with your own company, [disable sample
 data](#the-first-workspace) before the first `docker compose up`.
 
 ```bash
-git clone --depth 1 --branch v2026.12.16 https://github.com/AIE-enginehub/Oryh.git oryh-trial &&
+git clone --depth 1 --branch v2026.12.19 https://github.com/AIE-enginehub/Oryh.git oryh-trial &&
 cd oryh-trial && (
 cat > .env <<'EOF'
 ORYH_CONSOLE_PORT=127.0.0.1:8080
 ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
 ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
-ORYH_API_TAG=v2026.12.16
-ORYH_CONSOLE_TAG=v2026.12.16
+ORYH_API_TAG=v2026.12.19
+ORYH_CONSOLE_TAG=v2026.12.19
 EOF
 docker compose up -d --pull always --no-build --wait
 )
 ```
 
+### Open your agent and paste this prompt
+
+**Open your local agent** (for example, Codex or Claude Code) on the same
+computer as Docker. Paste this into a new chat. You can leave the browser
+closed until your agent gives you a device link.
+
+```text
+Connect to my ORYH workspace at http://127.0.0.1:8080. Follow http://127.0.0.1:8080/connect.md to install the skills and show me the device link and code for approval. Then verify my workspace and account and show one outstanding sales invoice if visible. Do not change business data.
+```
+
+Your agent reads `/connect.md`, downloads the connector and shows you a
+device link and short code. When the link appears, read the generated
+password privately in the terminal where you started Compose.
+
+```bash
+docker compose logs --no-log-prefix api | awk '/^[[:space:]]*password:/ {print $2}'
+```
+
+Open the agent's link yourself. Sign in as `admin@oryh.local`, check the
+account, device name and code, and select **Authorize**. Keep passwords,
+keys and logs out of chat.
+
+**Return to your agent.** In a fresh trial it should report **Northwind
+Instruments**, invoice `INV-000001` and **USD 7,400** outstanding for
+**Cascade Marine Lab**. No business records have changed.
+
+## Explore the demo workspace
+
+Stay in the same chat to [route two USD 100 quotes](https://docs.oryh.ai/start/first-workflow/).
+Ask the agent to change one sentence in the trial rule between submissions.
+It should find two open reviews, one for Avery and one for Blair. ORYH
+keeps the rule version cited on each task. You need one account and one agent.
+
+After the first sign-in, replace the generated password with **Change password**
+on the [dashboard](http://127.0.0.1:8080/). To compare the saved invoice with
+the answer in chat, choose **View sample invoice**. For a different address
+or client, see [connection options and manual installation](connect-agent.md).
+
+Existing databases keep their data. To try the sample company from scratch,
+use a new directory and a unique Compose project.
+
+### Keep the trial settings
+
 Compose reads the image names, versions and loopback binding from `oryh-trial/.env`
 even in a new terminal. Run later commands in that directory. Environment variables
 exported in your shell take precedence. Check `docker compose config --images`
 and `docker compose port gateway 8080` if the version or address differs.
-Keep this checkout
-for the pinned trial and use a separate directory for source builds.
+Keep this checkout for the pinned trial and use a separate directory for source builds.
 
 ### Build from source
 
@@ -48,6 +91,8 @@ printf '%s\n' ORYH_CONSOLE_PORT=127.0.0.1:8080 >> .env
 docker compose up -d --build --wait
 ```
 
+After startup, [open your agent and paste the same prompt](#open-your-agent-and-paste-this-prompt).
+
 ### Check the services and sign in
 
 Run `docker compose ps`. All four services should report healthy.
@@ -59,35 +104,12 @@ Run `docker compose ps`. All four services should report healthy.
 | `console` | The browser console displays records and settings. |
 | `gateway` | nginx publishes the local port. |
 
-Open <http://127.0.0.1:8080/>. The default administrator is `admin@oryh.local`.
-Read the [first-boot log](first-boot.md) privately and change the generated
-password with **Change password** on the dashboard. The log also contains
-a service key. Keep it out of chat and support requests.
-
-```bash
-docker compose logs api | grep -A6 "standalone workspace created"
-```
-
-## Explore the demo workspace
-
 Check `info.version` in <http://127.0.0.1:8080/openapi.json>. For the prebuilt
-trial it should be `2026.12.16`. If PostgreSQL reports `No space left on device`,
+trial it should be `2026.12.19`. If PostgreSQL reports `No space left on device`,
 check the Docker disk image as well as free space on the host.
 
-A fresh Northwind Instruments workspace shows **3 business records**.
-Choose **View sample invoice** on the dashboard. Invoice `INV-000001` for
-Cascade Marine Lab has **USD 7,400** outstanding. Return to the dashboard
-and [connect an agent](connect-agent.md). Expand **Try a quotation** for
-a read-only preview. After saving a draft, refresh the quotation list or
-wait up to 15 seconds with the list visible.
-
-For a hands-on approval exercise, [change one sentence with one agent](https://docs.oryh.ai/start/first-workflow/).
-Follow **Copy prompt** on the dashboard three times, refreshing after each step.
-Two USD 100 quotations go to Avery (v1) and Blair (v2). Both stay pending.
-The named trial rule leaves the default discount policy intact. No separate
-workspace, second login or Flow Runner is needed. Existing databases keep
-their data and do not receive new sample records. To try this on an older
-installation, stop it and use a new directory and a unique Compose project.
+Use the device link from your agent to sign in. See [first boot](first-boot.md)
+if you need to recover the password.
 
 Use `docker compose stop` to pause the trial and `docker compose start` to
 resume it. For the source checkout, rerun `docker compose up -d --build --wait`

@@ -4,6 +4,44 @@ Choose the server that holds your records. A hosted sign-in reaches your
 company on `oryh.ai`. A [local trial](install.md) has a separate account,
 a separate database and its own connection page.
 
+## Copy a connection prompt {#copy-prompt}
+
+[Start the Docker trial](install.md). Use an agent that can download files,
+install skills and run Python 3. For a custom host or port, replace both
+addresses in the prompt or copy it from your own server's `/web/connect` page.
+
+**Open your local agent** (for example, Codex or Claude Code) on the same
+computer as Docker. Paste this into a new chat. You can leave the browser
+closed until your agent gives you a device link.
+
+```text
+Connect to my ORYH workspace at http://127.0.0.1:8080. Follow http://127.0.0.1:8080/connect.md to install the skills and show me the device link and code for approval. Then verify my workspace and account and show one outstanding sales invoice if visible. Do not change business data.
+```
+
+Your agent reads `/connect.md`, downloads the connector and shows you a
+device link and short code. When the link appears, read the generated
+password privately in the terminal where you started Compose.
+
+```bash
+docker compose logs --no-log-prefix api | awk '/^[[:space:]]*password:/ {print $2}'
+```
+
+Open the agent's link yourself. Sign in as `admin@oryh.local`, check the
+account, device name and code, and select **Authorize**. Keep passwords,
+keys and logs out of chat.
+
+**Return to your agent.** In a fresh trial it should report **Northwind
+Instruments**, invoice `INV-000001` and **USD 7,400** outstanding for
+**Cascade Marine Lab**. No business records have changed.
+
+After your first sign-in, change the generated password on the
+[dashboard](http://127.0.0.1:8080/). If your client needs a new session
+to discover skills, [check access](#check-the-connection) without authorizing again.
+
+A cloud agent cannot reach your computer's loopback address. Keep the trial
+private. If the agent cannot install skills or the server predates v2026.12.19,
+use [manual installation](#manual-installation).
+
 ## Hosted workspace
 
 [Sign up on oryh.ai](https://oryh.ai/web/register) with a personal or work
@@ -41,9 +79,11 @@ A remote agent or a separate container has its own loopback address.
 For a shared installation, use the HTTPS address of your deployment in
 place of the local address below.
 
+### Manual installation
+
 ### 1. Download the bootstrap skill
 
-Open <http://127.0.0.1:8080/web/connect> or download the archive in a terminal.
+Expand **Manual installation** at <http://127.0.0.1:8080/web/connect> or download the archive in a terminal.
 
 ```bash
 curl -fL http://127.0.0.1:8080/api/v1/connect-skill -o oryh-connect.zip
@@ -94,9 +134,9 @@ before replacing it. Verify access on the new device before revoking old keys.
 > show the customer, currency and balance. If none is visible, say so.
 > Do not create or change any records.
 
-In a fresh **Northwind Instruments** workspace, look for the sales invoice
-*Cascade Q4 Calibration Supply* in the console. Compare the customer and
-balance with the agent’s answer. On an empty workspace,
+In a fresh **Northwind Instruments** workspace, expect **Cascade Marine Lab**
+and **USD 7,400** in the reply. To check the original document, open
+*Cascade Q4 Calibration Supply* in the console. On an empty workspace,
 a result with no invoices is expected. If the company is wrong, stop and
 check which server the client used before asking it to write anything.
 

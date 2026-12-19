@@ -60,6 +60,7 @@ from app.core.request_context import RequestBaseUrlMiddleware
 from app.core.responses import JSONCharsetMiddleware
 from app.api.deps import authenticate_credential
 from app.db.session import get_db
+from app.web.connect import router as connection_router
 from app.web.routes import router as web_router
 
 
@@ -180,6 +181,7 @@ if settings.resolved_edition == "cloud":
 # (/web/{legacy_path}), and Starlette matches in registration order — every
 # other /web contributor, the saas registration pages included, must land
 # before the catch-all or it answers 404 for them.
+app.include_router(connection_router)
 app.include_router(web_router)
 app.include_router(oauth_router)
 app.include_router(mcp_router)

@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, Form, HTTPException, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
@@ -15,7 +15,7 @@ from app.api.deps import Actor, _resolve_session_actor
 from app.core.browser_auth import SESSION_COOKIE, clear_browser_auth_cookies, set_session_cookie
 from app.core.config import settings
 from app.core.legacy_usage import legacy_tenant_successor
-from app.core.request_context import resolved_base_url
+from app.web.connect import PUBLIC_TEXT_HEADERS, connection_origin, connection_prompt
 from app.core.security import hash_token
 from app.db.session import get_db
 from app.models import Tenant, User, UserSession
@@ -123,8 +123,16 @@ def web_root():
 def connect_page(request: Request, actor: WebActor):
     # public even when signed in: this is what you hand to a *new* agent or
     # device, not a per-user download
-    return render("connect.html", request, actor, base_url=resolved_base_url(),
-                  skill_name=f"{settings.skill_brand}-connect")
+    base = connection_origin()
+    return render("connect.html", request, actor, base_url=base,
+                  prompt=connection_prompt(base, page_locale(request)), skill_name=f"{settings.skill_brand}-connect")
+
+
+@router.get("/connect/prompt", include_in_schema=False)
+def connect_prompt_text(request: Request):
+    return PlainTextResponse(
+        connection_prompt(connection_origin(), page_locale(request)), headers=PUBLIC_TEXT_HEADERS
+    )
 
 
 def safe_next_url(next_url: str) -> str:

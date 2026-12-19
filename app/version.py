@@ -12,4 +12,4 @@ until a new base image is built and re-pinned (it did, on v2026.9.12). It
 changes only when the dependencies do.
 """
 
-RELEASE_VERSION = "2026.12.16"
+RELEASE_VERSION = "2026.12.19"

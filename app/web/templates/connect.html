@@ -1,25 +1,32 @@
 {% extends "base.html" %}
 {% block title %}Connect an agent{% endblock %}
 {% block pgtitle %}Connect an agent{% endblock %}
-{% block pgsub %}<div class="sub">A credential-free bootstrap for a permitted local Agent Skills runtime.</div>{% endblock %}
+{% block pgsub %}<div class="sub">Use a local agent that can install skills and run Python 3.</div>{% endblock %}
 {% block content %}
-<div class="card auth-card" style="max-width:560px">
-  <h1>{{ skill_name }}</h1>
-  <p>Workspace address <code>{{ base_url }}</code></p>
-  <p class="muted">Download this from the ORYH environment you intend to use. It contains no password, access credential, user identity, or company data. It does contain this deployment's address, so a copy downloaded from one environment should not be reused for another.</p>
-
-  <a class="btn pri" href="/api/v1/connect-skill" download style="margin:16px 0;text-decoration:none">
+<div class="card auth-card connect-guide" style="max-width:620px">
+  <h1>Paste this into your agent</h1>
+  <p class="muted">Check the workspace address before you copy. For a local address, use the computer running ORYH.</p>
+  {% set copy_label = "Copy connection prompt" %}
+  {% set copied_label = "Copied. Paste it into your agent." %}
+  {% set select_label = "Copy the selected text manually." %}
+  {% include "_connect_prompt.html" %}
+  <p>Your agent follows <a href="{{ base_url }}/connect.md">connect.md</a> and shows a device link. Open it yourself. Check the account, device name and code before approving. Never paste a password or key into chat.</p>
+  <p class="muted">The agent installs your personal skills and checks one outstanding invoice. Some clients need a new session to load the skills.</p>
+  <details id="manual">
+    <summary>Manual installation</summary>
+    <p>Use this option if your agent cannot install its connector. This public ZIP contains only the connector and the deployment address. Use a fresh folder for a different deployment.</p>
+  <a class="btn" href="/api/v1/connect-skill" download style="margin:16px 0;text-decoration:none">
     <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg>
     Download {{ skill_name }}.zip
   </a>
 
-  <h2>Install</h2>
+
   <p class="muted">In the download directory on macOS, Linux or WSL, run the command for your agent. For a loopback address, run it on the same computer as ORYH.</p>
   {% include "_connect_commands.html" %}
   <p class="muted">Start a new session and ask your agent to “connect this device to ORYH” or “{{ zh_web.connect_request }}”. Only approve the request here after checking the device name and code. Your agent will install the personal skills.</p>
   {% if edition == "cloud" %}<p><a href="/docs#install">ORYH user guide</a></p>{% endif %}
 
-  <p class="muted">After connecting, ask “Which workspace and account am I using? Show the number, customer, currency and balance of one open sales invoice. Say if none is visible. Do not change anything.”</p>
+  </details>
   {% if actor %}
   <p class="muted">Already have an agent connected? Each device gets its own key — running this again on a new machine won't disturb your existing ones. Manage or revoke individual devices under <a href="/console/api-keys">Access credentials</a>.</p>
   {% else %}

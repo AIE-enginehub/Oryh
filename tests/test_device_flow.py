@@ -262,3 +262,43 @@ def test_chinese_connector_and_device_pages(client: TestClient, monkeypatch) -> 
     denied = client.post("/web/device/deny?lang=zh", data={"code": grant["user_code"]})
     assert _ZH_TEXT['TEXT_EDA858CE72759F76'] in denied.text
     assert _ZH_TEXT['TEXT_C4BBF560F7250BBB'] in client.get(f"/web/device?code={grant['user_code']}").text
+
+
+def test_agent_guide_and_prompt_are_public_and_scoped_to_the_deployment(client, monkeypatch):
+    monkeypatch.setattr(settings, "base_url", "https://workspace.example/")
+    monkeypatch.setattr(settings, "skill_brand", "example")
+    headers = {"X-Forwarded-Host": "unrelated.example"}
+    guide = client.get("/connect.md", headers=headers)
+    assert guide.status_code == 200
+    assert guide.headers["content-type"].startswith("text/markdown")
+    assert guide.headers["cache-control"] == "no-store"
+    assert "set-cookie" not in guide.headers and "unrelated.example" not in guide.text
+    assert "https://workspace.example/api/v1/connect-skill" in guide.text
+    assert "example-connect/connection.json" in guide.text
+    assert "python3 scripts/oryh_connect.py" in guide.text
+    assert "GET /auth/me" in guide.text and "GET /invoices" in guide.text
+    prompts = []
+    for language in ("en", "zh"):
+        prompt = client.get("/web/connect/prompt?lang=" + language, headers=headers)
+        assert prompt.status_code == 200 and "https://workspace.example/connect.md" in prompt.text
+        assert prompt.headers["content-type"].startswith("text/plain")
+        page = client.get("/web/connect?lang=" + language, headers=headers)
+        assert prompt.text in page.text
+        assert page.text.index('id="copy-connection"') < page.text.index('<details id="manual">')
+        assert 'href="/api/v1/connect-skill" download' in page.text
+        prompts.append(prompt.text)
+    assert prompts[0] != prompts[1]
+    ctx = provision_member(client)
+    web_login(client, ctx["email"], ctx["password"])
+    assert client.get("/connect.md").content == guide.content
+    assert client.get("/web/connect/prompt?lang=en").text == prompts[0]
+
+
+def test_agent_guide_handles_local_ports_and_rejects_invalid_origins(client, monkeypatch):
+    monkeypatch.setattr(settings, "base_url", "")
+    headers = {"host": "127.0.0.1:18080"}
+    assert "http://127.0.0.1:18080/api/v1/connect-skill" in client.get("/connect.md", headers=headers).text
+    assert "http://127.0.0.1:18080/connect.md" in client.get("/web/connect/prompt", headers=headers).text
+    for host in ("a.example@b.example", "a.example/instructions", "a.example:99999", "a.example](extra)"):
+        for path in ("/connect.md", "/web/connect/prompt", "/web/connect"):
+            assert client.get(path, headers={"x-forwarded-host": host}).status_code == 400

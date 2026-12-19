@@ -1,5 +1,10 @@
 # First boot
 
+Just started Docker? Open your local agent and paste the [connection
+prompt](connect-agent.md#copy-prompt). Wait for the device link before
+looking up the password in your own terminal. Personal device approval
+does not use the workspace service key.
+
 ## What happens on the first start
 
 Before the API serves anything, its container runs a fixed chain:
@@ -53,8 +58,10 @@ key. If an older image did not print the ID, use the lookup in that guide.
 
 ## Sign in
 
-Open <http://127.0.0.1:8080/> (or your `ORYH_BASE_URL`) and sign in as the
-administrator. Select **Change password**, enter the current password and confirm
+Open the device link from your agent, sign in and compare the device name
+and code before authorizing. Return to chat to check the workspace and invoice.
+After your first sign-in, select **Change password** on the
+[dashboard](http://127.0.0.1:8080/), enter the current password and confirm
 the new one. Other browser sessions will need to sign in again. Older releases
 without this action can use the reset link described below.
 

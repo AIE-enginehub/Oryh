@@ -55,7 +55,7 @@ describe("tenant console shell", () => {
 
     expect(screen.getByRole("heading", { name: "Sign in to your workspace" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open console" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Download agent connector skill" })).toHaveAttribute("href", "/api/v1/connect-skill");
+    expect(screen.getByRole("link", { name: "Connect an agent" })).toHaveAttribute("href", "/web/connect?lang=en");
     expect(document.documentElement.lang).toBe("en");
     expect(window.localStorage.getItem("oryh.console.language")).toBe("en");
   });
@@ -101,7 +101,7 @@ describe("tenant console shell", () => {
     expect(screen.queryByText(zhCN.app.message)).not.toBeInTheDocument();
   });
 
-  it("offers the connector download on the dashboard of a member with no admin capabilities", async () => {
+  it("offers the connection guide on the dashboard of a member with no admin capabilities", async () => {
     document.cookie = "oryh_csrf=existing; Path=/";
     vi.stubGlobal("fetch", vi.fn((path: string) => {
       if (path === "/api/v1/console/bootstrap") {
@@ -126,11 +126,8 @@ describe("tenant console shell", () => {
     renderApp();
 
     expect(await screen.findByRole("heading", { name: zhCN.app.name3 })).toBeInTheDocument();
-    const download = screen.getByRole("link", { name: zhCN.app.name4() });
-    expect(download).toHaveAttribute("href", "/api/v1/connect-skill");
-    expect(download).toHaveAttribute("download");
     expect(screen.getByRole("link", { name: zhCN.app.name5 })).toHaveAttribute("href", "/web/connect?lang=zh");
-    // a plain member sees no management shortcuts, so the download must not be gated behind one
+    // a plain member sees no management shortcuts, so the guide must not be gated behind one
     expect(screen.queryByRole("link", { name: zhCN.app.name6() })).not.toBeInTheDocument();
     const user = userEvent.setup();
     await user.keyboard("{Control>}k{/Control}");
@@ -147,9 +144,7 @@ describe("tenant console shell", () => {
     renderApp();
 
     expect(await screen.findByRole("heading", { name: zhCN.app.name })).toBeInTheDocument();
-    const connectorDownload = screen.getByRole("link", { name: zhCN.app.name7 });
-    expect(connectorDownload).toHaveAttribute("href", "/api/v1/connect-skill");
-    expect(connectorDownload).toHaveAttribute("download");
+    expect(screen.getByRole("link", { name: zhCN.app.name7 })).toHaveAttribute("href", "/web/connect?lang=zh");
     expect(screen.queryByText(/PostgreSQL/i)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: zhCN.app.name10 })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: zhCN.app.name11 })).not.toBeInTheDocument();

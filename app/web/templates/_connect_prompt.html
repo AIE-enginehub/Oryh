@@ -1,0 +1,35 @@
+<div class="connect-copy">
+  <p id="connection-prompt" tabindex="0">{{ prompt }}</p>
+  <button class="btn pri" type="button" id="copy-connection"
+          data-copied="{{ copied_label }}" data-select="{{ select_label }}">
+    <svg class="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h1"/></svg>
+    {{ copy_label }}
+  </button>
+  <span role="status" id="copy-result"></span>
+</div>
+<style>
+  .connect-copy{margin:16px 0;overflow-wrap:anywhere}
+  #connection-prompt{background:var(--bg);border:1px solid var(--line);padding:16px;border-radius:10px;line-height:1.65;user-select:all}
+  #copy-result{display:inline-block;color:var(--accent-ink);padding:6px}
+  .connect-guide{overflow-wrap:anywhere}
+  .connect-guide summary{cursor:pointer;font-weight:600;margin:12px 0}
+  .connect-guide a:not(.btn){text-decoration:underline;text-underline-offset:3px}
+  .connect-guide>details{margin-top:20px;border-top:1px solid var(--line)}
+</style>
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    if (location.hash === "#manual") document.getElementById("manual").open = true;
+  });
+  document.getElementById("copy-connection").addEventListener("click", async function () {
+    const prompt = document.getElementById("connection-prompt");
+    const result = document.getElementById("copy-result");
+    try {
+      await navigator.clipboard.writeText(prompt.textContent);
+      result.textContent = this.dataset.copied;
+    } catch {
+      prompt.focus();
+      window.getSelection()?.selectAllChildren(prompt);
+      result.textContent = this.dataset.select;
+    }
+  });
+</script>

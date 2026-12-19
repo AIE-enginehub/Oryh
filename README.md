@@ -77,7 +77,8 @@ and starts an agent when needed. It doesn't decide who approves.
 ## Try ORYH locally
 
 Use Git and Docker with Compose v2 or later. Allow about 2 GB of RAM and
-keep port 8080 free. This trial uses prebuilt images and requires no hosted
+keep port 8080 free. Bring a local agent that can download files, install
+skills and run Python 3. The trial uses prebuilt images and requires no hosted
 account. Already on [oryh.ai](https://oryh.ai)? [Connect your hosted workspace](#hosted-workspace).
 
 A fresh database includes **Northwind Instruments**, a fictional company with
@@ -85,59 +86,87 @@ customers, stock, an open invoice and a project. To start with your own company,
 [disable the sample data](https://docs.oryh.ai/manual/install/#the-first-workspace)
 before the first start.
 
+**After Docker starts, go straight to your agent.** In one chat you’ll
+check an invoice, change a rule and see who gets the next quote.
+
 Run these commands in a fresh terminal on macOS, Linux or WSL.
 
 ```bash
-git clone --depth 1 --branch v2026.12.16 https://github.com/AIE-enginehub/Oryh.git oryh-trial &&
+git clone --depth 1 --branch v2026.12.19 https://github.com/AIE-enginehub/Oryh.git oryh-trial &&
 cd oryh-trial && (
 cat > .env <<'EOF'
 ORYH_CONSOLE_PORT=127.0.0.1:8080
 ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
 ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
-ORYH_API_TAG=v2026.12.16
-ORYH_CONSOLE_TAG=v2026.12.16
+ORYH_API_TAG=v2026.12.19
+ORYH_CONSOLE_TAG=v2026.12.19
 EOF
 docker compose up -d --pull always --no-build --wait
 )
 ```
 
-Run `docker compose ps` to check that all four services are healthy. Read
-the generated administrator password privately in the same terminal.
+## Connect your agent
 
-```bash
-docker compose logs api | grep -A6 "standalone workspace created"
+**Open your local agent** (for example, Codex or Claude Code) on the same
+computer as Docker. Paste this into a new chat. You can leave the browser
+closed until your agent gives you a device link.
+
+```text
+Connect to my ORYH workspace at http://127.0.0.1:8080. Follow http://127.0.0.1:8080/connect.md to install the skills and show me the device link and code for approval. Then verify my workspace and account and show one outstanding sales invoice if visible. Do not change business data.
 ```
 
-Open <http://127.0.0.1:8080/>, sign in as `admin@oryh.local` and select
-**Change password** on the dashboard. The [first-boot log](https://docs.oryh.ai/manual/first-boot/)
-also contains a workspace service key. Keep it private and use your personal
-account to connect your agent.
+Your agent reads `/connect.md`, downloads the connector and shows you a
+device link and short code. When the link appears, read the generated
+password privately in the terminal where you started Compose.
 
-[Connect your agent](#connect-your-agent), then ask it to
-[check the sample invoice](#check-the-connection). Once connected, you can
-do your daily work and verify results entirely in chat.
+```bash
+docker compose logs --no-log-prefix api | awk '/^[[:space:]]*password:/ {print $2}'
+```
 
-While you're getting familiar with ORYH, you can also explore the sample
-data in the web console. The dashboard starts with **3 business records**.
-Select **View sample invoice** to see the same balance your agent reports.
+Open the agent's link yourself. Sign in as `admin@oryh.local`, check the
+account, device name and code, and select **Authorize**. Keep passwords,
+keys and logs out of chat.
 
-Use `docker compose stop` to pause the trial and `docker compose start` to
-resume it. In a new terminal, return to `oryh-trial`. Compose reads the
-pinned images and loopback address from `.env`. The [installation guide](https://docs.oryh.ai/manual/install/)
-also covers [building from source](https://docs.oryh.ai/manual/install/#build-from-source).
+**Return to your agent.** In a fresh trial it should report **Northwind
+Instruments**, invoice `INV-000001` and **USD 7,400** outstanding for
+**Cascade Marine Lab**. No business records have changed.
 
-The settings above match [trial.env](trial.env). Keep any existing `.env`
-and local changes intact. To check the running release, open
-[the API description](http://127.0.0.1:8080/openapi.json) and look for
-`2026.12.16` in `info.version`.
+Stay in this chat and [change one sentence](#change-one-sentence).
+Ask your agent to route two identical USD 100 quotes. Which reviewer gets
+each task, and why?
 
-## Connect your agent
+After the first sign-in, use **Change password** on the
+[dashboard](http://127.0.0.1:8080/) to replace the generated password.
+**View sample invoice** lets you cross-check the agent's answer there.
 
 ### Local trial or self-hosted workspace
 
-For the local trial, run your agent on the same computer as ORYH. Open
-<http://127.0.0.1:8080/web/connect> or download the bootstrap skill below.
-For a shared deployment, use its HTTPS address in place of the local URL.
+For a different port or host, replace both origins in the prompt or choose
+**Copy connection prompt** on your server's `/web/connect` page. Use HTTPS
+for remote servers. If your client needs a fresh session to discover skills,
+reopen it and [check the connection](#check-the-connection).
+
+<details>
+<summary>Check, stop or restart the local trial</summary>
+
+Run `docker compose ps` in `oryh-trial`. All four services should be healthy.
+Check `info.version` in the [API description](http://127.0.0.1:8080/openapi.json)
+for `2026.12.19`. See [first boot](https://docs.oryh.ai/manual/first-boot/)
+for password recovery. Keep the startup log private. It also contains a
+workspace service key.
+
+Use `docker compose stop` to pause the trial and `docker compose start` to
+resume it. Compose reads the images and loopback address from `.env`.
+The settings above match [trial.env](trial.env). Preserve existing local
+changes and use a separate checkout for [source builds](https://docs.oryh.ai/manual/install/#build-from-source).
+
+</details>
+
+If your agent cannot install files or the server predates `v2026.12.19`,
+use the manual steps below.
+
+<details>
+<summary>Manual installation</summary>
 
 ```bash
 curl -fL http://127.0.0.1:8080/api/v1/connect-skill -o oryh-connect.zip
@@ -160,11 +189,13 @@ Open the link in your browser. Check that the device name and short code
 match what the agent showed you before approving. Then
 [check the connection](#check-the-connection) and [try the two quotes](#change-one-sentence).
 
-In `v2026.12.16`, the bootstrap and personal skill bundles contain no device
+In `v2026.12.19`, the bootstrap and personal skill bundles contain no device
 key. The connection helper stores credentials in a separate private profile.
 Use `oryh-skill-sync` to refresh skills without changing device access.
 Upgrading from `v2026.12.12`? [Migrate your old bundle](docs/device-flow.md#migration-and-revocation)
 before replacing it, then revoke any old embedded keys after reconnecting.
+
+</details>
 
 ### Hosted workspace
 
@@ -274,7 +305,7 @@ Keep this draft for the discount comparison.
 
 ## What you get
 
-The [v2026.12.16 release](https://github.com/AIE-enginehub/Oryh/releases/tag/v2026.12.16)
+The [v2026.12.19 release](https://github.com/AIE-enginehub/Oryh/releases/tag/v2026.12.19)
 includes [39 skills organized by role](https://docs.oryh.ai/manual/daily-use/).
 Each scenario below includes a prompt and a way to check the result.
 
@@ -328,15 +359,15 @@ transfers, store reports and device credentials before restarting.
 <details>
 <summary>Pin the prebuilt images in .env</summary>
 
-For a checkout of `v2026.12.16`, save these settings beside `docker-compose.yml`.
+For a checkout of `v2026.12.19`, save these settings beside `docker-compose.yml`.
 Use a fresh shell so earlier exports do not override the file.
 
 ```dotenv
 ORYH_CONSOLE_PORT=127.0.0.1:8080
 ORYH_API_IMAGE=ghcr.io/aie-enginehub/oryh-api
 ORYH_CONSOLE_IMAGE=ghcr.io/aie-enginehub/oryh-console
-ORYH_API_TAG=v2026.12.16
-ORYH_CONSOLE_TAG=v2026.12.16
+ORYH_API_TAG=v2026.12.19
+ORYH_CONSOLE_TAG=v2026.12.19
 ```
 
 Run `docker compose up -d --pull always --no-build --wait` for the four

@@ -354,6 +354,10 @@
   background: var(--canvas);
   user-select: all;
 }
+.trial-connect { padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+.trial-connect strong { font-size: 18px; }
+.trial-connect p { max-width: 80ch; user-select: all; overflow-wrap: anywhere; }
+.trial-connect [role="status"] { color: var(--accent-deep); }
 .routing-trial { margin-top: 18px; display: grid; gap: 14px; overflow-wrap: anywhere; }
 .routing-rule { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .routing-rule strong { color: var(--accent-deep); }
