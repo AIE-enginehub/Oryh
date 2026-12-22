@@ -18,6 +18,7 @@ from app.core.browser_auth import (
     set_session_cookie,
 )
 from app.core.config import settings
+from app.core.mcp_endpoints import ResourceMismatch, audience_matches
 from app.core.permissions import HOSTED_FLOW_AGENT_ROLE, DEFAULT_ROLE_PERMISSIONS, permissions_fingerprint
 from app.core.request_context import resolved_base_url
 from app.core.login_throttle import login_keys, throttle
@@ -207,25 +208,43 @@ def refresh_api_key(
 
 def refresh_interactive_key(
     payload: TokenRefreshRequest, db: Session, *, legacy: str | None = None, verify_only: bool = False,
+    oauth_resource: str | None = None,
 ):
     """Shared OAuth and device rotation. Only migration requires a matching old key."""
     presented = hash_api_key(payload.refresh_token)
-    api_key = db.scalar(
-        select(ApiKey).where(ApiKey.refresh_token_hash == presented, ApiKey.is_active.is_(True)).with_for_update()
-    )
-    if legacy is not None and (api_key is None or api_key.key_hash != hash_api_key(legacy)):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="device credential mismatch")
-    if api_key is None:
+    # RLS permits authentication lookups before tenant selection, but FOR UPDATE
+    # also needs the tenant's write policy. Keep the indexed current-token path
+    # separate from the rare lookup of a previously spent token.
+    lookup = select(ApiKey.id, ApiKey.tenant_id).where(ApiKey.is_active.is_(True))
+    candidate = db.execute(lookup.where(ApiKey.refresh_token_hash == presented)).first()
+    if candidate is None and legacy is None:
+        candidate = db.execute(lookup.where(ApiKey.prior_refresh_token_hash == presented)).first()
+    api_key = None
+    if candidate is not None:
+        bind_tenant_context(db, candidate.tenant_id)
+        # Another request may have rotated or revoked the key before we got
+        # the lock. Only the locked version may authorize rotation or replay.
         api_key = db.scalar(
             select(ApiKey).where(
-                ApiKey.prior_refresh_token_hash == presented, ApiKey.is_active.is_(True)
-            ).with_for_update()
+                ApiKey.id == candidate.id,
+                ApiKey.tenant_id == candidate.tenant_id,
+                ApiKey.is_active.is_(True),
+                or_(ApiKey.refresh_token_hash == presented, ApiKey.prior_refresh_token_hash == presented),
+            ).with_for_update().execution_options(populate_existing=True)
         )
-        if api_key is not None and not interactive_keys.within_retry_grace(api_key):
+    if legacy is not None and (
+        api_key is None or api_key.refresh_token_hash != presented or api_key.key_hash != hash_api_key(legacy)
+    ):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="device credential mismatch")
+    if api_key is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid refresh token")
+    if oauth_resource and not audience_matches(api_key.oauth_resource, oauth_resource):
+        raise ResourceMismatch
+    if api_key.refresh_token_hash != presented:
+        if not interactive_keys.within_retry_grace(api_key):
             # A spent token outside the retry window means a second party holds
             # a copy. Revoke rather than guess which one is legitimate; the
             # real device reconnects through the browser, in front of a person.
-            bind_tenant_context(db, api_key.tenant_id)
             db.info["audit_actor"] = f"key:{api_key.id}"
             api_key.is_active = False
             db.commit()
@@ -235,10 +254,6 @@ def refresh_interactive_key(
                     "refresh token already used — this device's key has been "
                     "revoked as a precaution; reconnect with the oryh-connect skill"
                 ),
-            )
-        if api_key is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid refresh token"
             )
         # Within the grace window: a lost-response retry. Rotate again — the
         # pair from the response that never arrived dies with this rotation.
@@ -253,7 +268,6 @@ def refresh_interactive_key(
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="API key owner is not active"
             )
 
-    bind_tenant_context(db, api_key.tenant_id)
     db.info["audit_actor"] = f"key:{api_key.id}"
     if verify_only:
         return envelope({"matched": True})

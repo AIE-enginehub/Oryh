@@ -11,6 +11,7 @@ import re
 import secrets
 from urllib.parse import parse_qs, urlsplit
 
+import pytest
 from fastapi.testclient import TestClient
 
 from conftest import make_client, provision_tenant
@@ -115,6 +116,29 @@ def _connect(client: TestClient, person: dict) -> dict:
     return exchanged.json()
 
 
+def test_pre_split_grant_survives_rotation_only_on_the_original_path(monkeypatch):
+    from sqlalchemy import select
+    from app.core.config import settings
+    from app.models import ApiKey
+
+    monkeypatch.setattr(settings, "mcp_legacy_request_enabled", True)
+    with make_client([]) as client:
+        tokens = _connect(client, _person(client))
+        with client.session_factory() as db:
+            key = db.scalars(select(ApiKey).where(ApiKey.label.like("oauth:%"))).one()
+            key.oauth_resource = "/mcp"  # Path-only audience backfilled by the MCP migration.
+            db.commit()
+        grant = {"grant_type": "refresh_token", "refresh_token": tokens["refresh_token"]}
+        wrong = client.post("/oauth/token", data={**grant, "resource": "http://testserver/mcp/v2"})
+        assert wrong.json()["error"] == "invalid_target"
+        rotated = client.post("/oauth/token", data={**grant, "resource": "http://testserver/mcp"})
+        headers = {"Authorization": "Bearer " + rotated.json()["access_token"]}
+        msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+        assert client.post("/mcp/v2", headers=headers, json=msg).status_code == 401
+        tools = client.post("/mcp", headers=headers, json=msg).json()["result"]["tools"]
+        assert "oryh_request" in {t["name"] for t in tools}
+
+
 def test_disconnect_in_the_client_revokes_the_pair_on_the_server() -> None:
     with make_client([]) as client:
         person = _person(client)
@@ -178,10 +202,14 @@ def test_the_redirect_must_be_the_clients_own_host_or_loopback() -> None:
         assert denied["error"] == ["access_denied"] and denied["state"] == ["s1"]
 
 
-def test_the_device_grant_is_the_existing_device_flow_under_its_rfc_name() -> None:
+@pytest.mark.parametrize("resource", [None, "http://testserver/mcp/v2"])
+def test_the_device_grant_is_the_existing_device_flow_under_its_rfc_name(resource) -> None:
     with make_client([]) as client:
         person = _person(client)
-        started = client.post("/oauth/device_authorization", data={"client_id": CLIENT_ID}).json()
+        params = {"client_id": CLIENT_ID}
+        if resource:
+            params["resource"] = resource
+        started = client.post("/oauth/device_authorization", data=params).json()
         assert started["user_code"] and started["verification_uri"].endswith("/web/device")
         pending = client.post("/oauth/token", data={
             "grant_type": "urn:ietf:params:oauth:grant-type:device_code", "device_code": started["device_code"]})
@@ -189,9 +217,19 @@ def test_the_device_grant_is_the_existing_device_flow_under_its_rfc_name() -> No
         _login(client, person["email"], person["password"])
         approved = client.post("/web/device/approve", data={"code": started["user_code"]})
         assert approved.status_code == 200
+        other = "/mcp" if resource else "/mcp/v2"
+        wrong = client.post("/oauth/token", data={
+            "grant_type": "urn:ietf:params:oauth:grant-type:device_code", "device_code": started["device_code"],
+            "resource": "http://testserver" + other})
+        assert wrong.json()["error"] == "invalid_target"
         tokens = client.post("/oauth/token", data={
             "grant_type": "urn:ietf:params:oauth:grant-type:device_code", "device_code": started["device_code"]})
         assert tokens.status_code == 200 and tokens.json()["token_type"] == "Bearer", tokens.text
+        client.cookies.clear()
+        headers = {"Authorization": "Bearer " + tokens.json()["access_token"]}
+        msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+        assert client.post(other, headers=headers, json=msg).status_code == 401
+        assert client.post("/mcp/v2" if resource else "/mcp", headers=headers, json=msg).status_code == 200
 
 
 def test_the_consent_is_a_nonce_shown_to_this_session_and_spent_once() -> None:

@@ -35,6 +35,7 @@ from app.api import device as device_api
 from app.web.routes import get_web_actor, render
 from app.core.browser_auth import SESSION_COOKIE
 from app.core.config import settings
+from app.core.mcp_endpoints import DEFAULT_PATH, STANDARD_PATH, ResourceMismatch, oauth_target, resource_url
 from app.core.request_context import resolved_base_url
 from app.core.security import generate_token, hash_token
 from app.db.session import bind_tenant_context, get_db
@@ -56,10 +57,6 @@ LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 def issuer() -> str:
     return resolved_base_url().rstrip("/")
-
-
-def mcp_resource() -> str:
-    return issuer() + "/mcp"
 
 
 def _dynamic_registration_available() -> bool:
@@ -90,9 +87,9 @@ def authorization_server_metadata():
     }
 
 
-def _protected_resource_document() -> dict:
+def _protected_resource_document(path: str = DEFAULT_PATH) -> dict:
     return {
-        "resource": mcp_resource(),
+        "resource": resource_url(path),
         "authorization_servers": [issuer()],
         "bearer_methods_supported": ["header"],
         "resource_name": "oryh MCP",
@@ -107,6 +104,11 @@ def protected_resource_metadata():
 @router.get("/.well-known/oauth-protected-resource/mcp")
 def protected_resource_metadata_for_mcp():
     return _protected_resource_document()
+
+
+@router.get("/.well-known/oauth-protected-resource/mcp/v2")
+def protected_resource_metadata_for_standard_mcp():
+    return _protected_resource_document(STANDARD_PATH)
 
 
 REGISTERED_CLIENT_PREFIX = "urn:oryh:oauth-client:"
@@ -329,9 +331,9 @@ def _validate_authorize(p: dict[str, str], db: Session):
             "error": "invalid_request", "error_description": "PKCE S256 code_challenge is required",
             "state": p["state"],
         })
-    if p["resource"] and p["resource"].rstrip("/") not in {mcp_resource(), issuer()}:
+    if not oauth_target(p["resource"]):
         return _redirect_with(p["redirect_uri"], {
-            "error": "invalid_target", "error_description": f"resource must be {mcp_resource()}",
+            "error": "invalid_target", "error_description": "Unknown MCP resource",
             "state": p["state"],
         })
     return None
@@ -357,7 +359,7 @@ def authorize_page(request: Request, db: Annotated[Session, Depends(get_db)]):
         client_id=p["client_id"],
         redirect_uri=p["redirect_uri"],
         code_challenge=_consent_fingerprint(p),
-        resource=p["resource"] or None,
+        resource=oauth_target(p["resource"]),
         scope=p["scope"] or None,
         tenant_id=actor.tenant_id,
         user_id=actor.user_id,
@@ -426,7 +428,7 @@ async def authorize_decide(request: Request, db: Annotated[Session, Depends(get_
         client_id=p["client_id"],
         redirect_uri=p["redirect_uri"],
         code_challenge=p["code_challenge"],
-        resource=p["resource"] or None,
+        resource=oauth_target(p["resource"]),
         scope=p["scope"] or None,
         tenant_id=actor.tenant_id,
         user_id=actor.user_id,
@@ -463,8 +465,9 @@ def _redeem_code(db: Session, p: dict[str, str]) -> JSONResponse:
         return _oauth_error(400, "invalid_grant", "client_id and redirect_uri must match the authorization request")
     if not _pkce_matches(verifier, row.code_challenge):
         return _oauth_error(400, "invalid_grant", "PKCE verification failed")
-    if p.get("resource") and p["resource"].rstrip("/") not in {mcp_resource(), issuer()}:
-        return _oauth_error(400, "invalid_target", f"resource must be {mcp_resource()}")
+    target = oauth_target(row.resource)
+    if not target or (p.get("resource") and oauth_target(p["resource"]) != target):
+        return _oauth_error(400, "invalid_target", "Resource does not match the approved MCP endpoint")
     user = db.get(User, row.user_id)
     if user is None or user.status != "active":
         return _oauth_error(400, "invalid_grant", "the authorizing user is no longer active")
@@ -485,6 +488,7 @@ def _redeem_code(db: Session, p: dict[str, str]) -> JSONResponse:
         tenant_id=row.tenant_id,
         key_hash=hash_api_key(plaintext),
         label=f"oauth:{_client_host(row.client_id)}",
+        oauth_resource=target,
         user_id=user.id,
         role=user.role,
         is_active=True,
@@ -510,7 +514,14 @@ def _refresh(db: Session, p: dict[str, str]) -> JSONResponse:
     if not token:
         return _oauth_error(400, "invalid_request", "refresh_token is required")
     try:
-        data = auth_api.refresh_interactive_key(TokenRefreshRequest(refresh_token=token), db)["data"]
+        target = oauth_target(p["resource"]) if p.get("resource") else None
+        if p.get("resource") and not target:
+            return _oauth_error(400, "invalid_target", "Unknown MCP resource")
+        data = auth_api.refresh_interactive_key(
+            TokenRefreshRequest(refresh_token=token), db, oauth_resource=target
+        )["data"]
+    except ResourceMismatch:
+        return _oauth_error(400, "invalid_target", "Resource does not match the approved MCP endpoint")
     except HTTPException as exc:
         return _oauth_error(400, "invalid_grant", str(exc.detail))
     return _token_response(data["api_key"], data["refresh_token"], data.get("expires_at"))
@@ -521,7 +532,12 @@ def _device(db: Session, p: dict[str, str]) -> JSONResponse:
     if not device_code:
         return _oauth_error(400, "invalid_request", "device_code is required")
     try:
-        data = device_api.poll_device_authorization(DeviceTokenRequest(device_code=device_code), db)["data"]
+        target = oauth_target(p["resource"]) if p.get("resource") else None
+        if p.get("resource") and not target:
+            return _oauth_error(400, "invalid_target", "Unknown MCP resource")
+        data = device_api.poll_device(DeviceTokenRequest(device_code=device_code), db, oauth_resource=target)["data"]
+    except ResourceMismatch:
+        return _oauth_error(400, "invalid_target", "Resource does not match the approved MCP endpoint")
     except HTTPException as exc:
         return _oauth_error(400, "invalid_grant", str(exc.detail))
     outcome = data.get("status")
@@ -610,5 +626,8 @@ async def device_authorization(request: Request, db: Annotated[Session, Depends(
     or a client_name labels the device the person approves."""
     p = await _grant_params(request)
     client_name = p.get("client_name") or (_client_host(p.get("client_id", "")) or "agent")
-    data = device_api.start_device_authorization(DeviceStartRequest(client_name=client_name), db)["data"]
+    target = oauth_target(p.get("resource"))
+    if not target:
+        return _oauth_error(400, "invalid_target", "Unknown MCP resource")
+    data = device_api.start_device(DeviceStartRequest(client_name=client_name), db, oauth_resource=target)["data"]
     return JSONResponse(data, headers={"Cache-Control": "no-store"})

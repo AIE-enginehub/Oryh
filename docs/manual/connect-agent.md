@@ -79,6 +79,22 @@ A remote agent or a separate container has its own loopback address.
 For a shared installation, use the HTTPS address of your deployment in
 place of the local address below.
 
+### Choosing an MCP endpoint
+
+By default, both `/mcp` and `/mcp/v2` offer the same 12 standard tools:
+reads use `oryh_read`, and writes use `oryh_write` with an idempotency key.
+
+If an older client requires `oryh_request`, set
+`ORYH_MCP_LEGACY_REQUEST_ENABLED=true` and restart the API. This reserves
+`/mcp` for the eight legacy tools. Configure standard clients to use
+`/mcp/v2` and authorize them separately. The two endpoints share business
+records, permissions and Skills. The URL determines which tools are
+available, not the client name. This is not a separate access control role.
+
+Use the full endpoint URL as the OAuth resource. Existing authorizations
+stay on `/mcp`. Changing paths requires a fresh sign-in. Upgrading a running
+instance requires the database migration as well as the updated API.
+
 ### Manual installation
 
 ### 1. Download the bootstrap skill

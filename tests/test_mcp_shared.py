@@ -19,9 +19,9 @@ def workspace(monkeypatch):
         yield client, headers
 
 
-def rpc(workspace, method, **params):
+def rpc(workspace, method, *, endpoint=PATH, **params):
     client, headers = workspace
-    response = client.post(PATH, headers=headers, json={
+    response = client.post(endpoint, headers=headers, json={
         "jsonrpc": "2.0", "id": 1, "method": method, "params": params,
     })
     assert response.status_code == 200
@@ -37,13 +37,25 @@ def tool(workspace, tool_name, **arguments):
 @pytest.mark.parametrize("legacy", [False, True])
 def test_shared_discovery_uses_the_deployment_policy(workspace, monkeypatch, legacy):
     monkeypatch.setattr(settings, "mcp_legacy_request_enabled", legacy)
-    for name in ("Claude Code", "Codex", "WorkBuddy"):
-        init = rpc(workspace, "initialize", clientInfo={"name": name})
-        assert set(init["capabilities"]) == {"tools", "prompts", "resources"}
-        tools = rpc(workspace, "tools/list")["tools"]
-        assert len(tools) == 12 + legacy
-        assert ("oryh_request" in {tool["name"] for tool in tools}) is legacy
-        assert {"oryh_skill", "oryh_skills", "oryh_write"} <= {tool["name"] for tool in tools}
+    client, headers = workspace
+    assert client.get("/.well-known/oauth-protected-resource/mcp").json()["resource"] == "http://testserver/mcp"
+    for path in (PATH, "/mcp/v2"):
+        compatibility = legacy and path == PATH
+        assert client.get("/.well-known/oauth-protected-resource" + path).json()["resource"] == "http://testserver" + path
+        assert client.get(path).status_code == 405
+        for name in ("Claude Code", "Codex", "WorkBuddy"):
+            init = rpc(workspace, "initialize", endpoint=path, clientInfo={"name": name})
+            assert set(init["capabilities"]) == {"tools", "prompts", "resources"}
+            assert ("oryh_request" in init["instructions"]) is compatibility
+            names = {tool["name"] for tool in rpc(workspace, "tools/list", endpoint=path)["tools"]}
+            if compatibility:
+                assert names == {
+                    "oryh_request", "oryh_get", "oryh_list", "oryh_detail", "builtin_object_types",
+                    "object_directory", "setup_report", "upload_attachment",
+                }
+            else:
+                assert len(names) == 12 and "oryh_request" not in names
+                assert {"oryh_skill", "oryh_skills", "oryh_read", "oryh_write", "oryh_contract"} <= names
 
 
 def test_cached_legacy_calls_are_refused_unless_enabled(workspace, monkeypatch):
@@ -68,8 +80,32 @@ def test_cached_legacy_calls_are_refused_unless_enabled(workspace, monkeypatch):
     assert malformed["error"]["code"] == -32602
     assert tool(workspace, "oryh_read", path="/customers") == before
     monkeypatch.setattr(settings, "mcp_legacy_request_enabled", True)
+    denied = client.post("/mcp/v2", headers=headers, json=messages).json()
+    assert all(item["error"]["code"] == -32602 for item in denied)
     assert tool(workspace, "oryh_request", **read) == before
+    messages[1]["params"]["name"] = "oryh_write"
+    messages[0]["params"]["name"] = "oryh_read"
+    refused = client.post(PATH, headers=headers, json=messages).json()
+    assert [item["error"]["code"] for item in refused] == [-32602, -32602]
     assert tool(workspace, "oryh_request", **write)["name"] == "Legacy customer"
+
+
+def test_one_skill_catalog_with_endpoint_specific_examples(workspace, monkeypatch):
+    monkeypatch.setattr(settings, "mcp_legacy_request_enabled", True)
+    for method in ("prompts/list", "resources/list"):
+        assert rpc(workspace, method) == rpc(workspace, method, endpoint="/mcp/v2")
+    for endpoint in (PATH, "/mcp/v2"):
+        prompt = rpc(workspace, "prompts/get", endpoint=endpoint, name="oryh-expense-submit")
+        guide = prompt["messages"][0]["content"]["text"]
+        resource = rpc(workspace, "resources/read", endpoint=endpoint,
+                       uri="oryh://skills/oryh-expense-submit/references/api.md")
+        reference = resource["contents"][0]["text"]
+        assert "upload_attachment" in guide
+        assert ("oryh_request" in reference) == (endpoint == PATH)
+        for name in ("oryh_read", "oryh_write"):
+            assert (name in reference) == (endpoint != PATH)
+        unavailable = "oryh_write" if endpoint == PATH else "oryh_request"
+        assert unavailable not in guide
 
 
 def test_every_default_tool_executes_on_synthetic_data(workspace, monkeypatch):

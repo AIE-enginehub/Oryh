@@ -1,12 +1,13 @@
 """MCP — the second door.
 
-One stateless JSON-RPC endpoint, `POST /mcp` (Streamable HTTP, no session,
+Stateless JSON-RPC endpoints, `POST /mcp` and `POST /mcp/v2` (Streamable HTTP, no session,
 no server-initiated stream), behind the same service layer as REST: the
 bearer is the OAuth access token (an interactive api key) or an api key,
 resolved by the same `get_actor`, so capabilities, RLS and the audit stamp
 are exactly what a REST call would get. Tool calls are dispatched IN
 PROCESS through the ASGI app, never re-implemented — a tool is a binding
 of the REST contract, not a second API.
+
 
 What stays out of tools: judgement. Skills — the reading before a write,
 the read-back, the iron rules — are delivered as MCP prompts and their
@@ -31,6 +32,7 @@ from app.api.deps import Actor, _authenticate
 from app.api.oauth import issuer
 from app.core.browser_auth import CSRF_COOKIE, SESSION_COOKIE
 from app.core.config import settings
+from app.core.mcp_endpoints import DEFAULT_PATH, STANDARD_PATH, audience_matches, resource_url, legacy_endpoint
 from app.core.request_context import resolved_api_base_url, resolved_base_url
 from app.db.session import get_db
 from app.models import Tenant, User
@@ -43,7 +45,7 @@ from app.services.bundles import (
     service_permissions,
     tenant_slug,
 )
-from app.services.delivery import for_delivery
+from app.services.delivery import for_delivery, legacy_transport
 
 router = APIRouter(include_in_schema=False)
 
@@ -52,13 +54,18 @@ router = APIRouter(include_in_schema=False)
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 SERVER_INFO = {"name": "oryh", "version": "1"}
 # Factual metadata, not an instruction to download or execute remote content.
-INSTRUCTIONS = (
+_SHARED_INSTRUCTIONS = (
     "Oryh records ERP and CRM facts. Business rules are versioned workspace data. "
     "Skills and references are available to authorized users on request. "
     "The write workflow requires a preview of the facts, identification of inferred values "
     "and explicit user confirmation. Consent is managed by the client, not by an idempotency key. "
-    "Each oryh_write action has its own idempotency key; retries reuse the same key and payload. "
-    "A 403 indicates a missing capability. A 404 can mean the record is not visible."
+    "A 403 indicates a missing capability. A 404 can mean the record is not visible. "
+)
+INSTRUCTIONS = _SHARED_INSTRUCTIONS + (
+    "Each oryh_write action has its own idempotency key; retries reuse the same key and payload."
+)
+LEGACY_INSTRUCTIONS = _SHARED_INSTRUCTIONS + (
+    "oryh_request supports reads and writes. Retries reuse the same idempotency key and payload."
 )
 REST_DOCS = "Oryh REST API v1: https://docs.oryh.ai/reference/rest/"
 
@@ -73,7 +80,7 @@ def _mcp_actor(
     """The REST authenticator, with RFC 9728's discovery hint on refusal so
     an MCP client can find the authorization server on its own."""
     try:
-        return _authenticate(
+        actor = _authenticate(
             request, db,
             request.headers.get("x-api-key"),
             request.headers.get("authorization"),
@@ -81,6 +88,9 @@ def _mcp_actor(
             request.cookies.get(CSRF_COOKIE),
             request.headers.get("x-csrf-token"),
         )
+        if not audience_matches(actor.oauth_resource, resource_url(request.scope["route"].path)):
+            raise HTTPException(status_code=401, detail="Token issued for a different MCP resource")
+        return actor
     except HTTPException as exc:
         if exc.status_code == status.HTTP_401_UNAUTHORIZED:
             raise HTTPException(
@@ -88,7 +98,7 @@ def _mcp_actor(
                 detail=exc.detail,
                 headers={
                     "WWW-Authenticate": (
-                        f'Bearer resource_metadata="{issuer()}/.well-known/oauth-protected-resource/mcp"'
+                        f'Bearer resource_metadata="{issuer()}/.well-known/oauth-protected-resource{request.scope["route"].path}"'
                     )
                 },
             )
@@ -164,7 +174,7 @@ _TOOL_DEFINITIONS = [
     ),
     _tool(
         "oryh_request", "Legacy Oryh request",
-        "DEPRECATED compatibility for older clients. Accepts GET, POST, PATCH, PUT or DELETE under "
+        "Legacy compatibility. Accepts GET, POST, PATCH, PUT or DELETE under "
         "/api/v1, with optional query, body and idempotency key. "
         f"{REST_DOCS}",
         {
@@ -256,10 +266,17 @@ _TOOL_DEFINITIONS = [
 ]
 
 
-def _available_tools() -> list[dict]:
-    """Discovery and execution use the same deployment policy, even for cached clients."""
-    if settings.mcp_legacy_request_enabled:
-        return _TOOL_DEFINITIONS
+# Legacy clients predate the split tools. New tools are standard-only.
+_LEGACY_TOOLS = frozenset({
+    "oryh_request", "oryh_list", "oryh_get", "oryh_detail", "builtin_object_types",
+    "object_directory", "setup_report", "upload_attachment",
+})
+
+
+def _available_tools(*, legacy: bool = False) -> list[dict]:
+    """Discovery and execution must agree even for cached clients."""
+    if legacy:
+        return [tool for tool in _TOOL_DEFINITIONS if tool["name"] in _LEGACY_TOOLS]
     return [tool for tool in _TOOL_DEFINITIONS if tool["name"] != "oryh_request"]
 
 
@@ -324,11 +341,6 @@ async def _dispatch(request: Request, method: str, path: str, query: dict | None
 
 WRITES = ("POST", "PATCH", "PUT", "DELETE")
 
-DEPRECATED_REQUEST = (
-    "oryh_request is deprecated and will be removed in a later release: use oryh_read for this "
-    "call (GET) and oryh_write for writes, with the same path, query and body."
-)
-
 
 def _refusal(text: str) -> dict:
     """A tool-level error the caller can fix and repeat at once: it names the
@@ -364,11 +376,10 @@ async def _call_tool(request: Request, db: Session, actor: Actor, name: str, arg
         return await _dispatch(request, method, str(args.get("path", "")), args.get("query"), args.get("body"),
                                idempotency_key=key)
     if name == "oryh_request":
-        result = await _dispatch(request, str(args.get("method", "GET")).upper(), str(args.get("path", "")), args.get("query"), args.get("body"),
-                                 idempotency_key=args.get("idempotency_key"))
-        # the answer stays first, so an older caller reads it where it always did
-        result["content"].append({"type": "text", "text": DEPRECATED_REQUEST})
-        return result
+        return await _dispatch(
+            request, str(args.get("method", "GET")).upper(), str(args.get("path", "")),
+            args.get("query"), args.get("body"), idempotency_key=args.get("idempotency_key"),
+        )
     if name == "oryh_contract":
         return await _dispatch(request, READ, "/api-contract",
                                {"method": str(args.get("method", "")).upper(), "path": str(args.get("path", ""))}, None)
@@ -443,19 +454,23 @@ def _skill(db: Session, actor: Actor, name: str):
     return next((s for s in _skills(db, actor) if s.name == name), None)
 
 
-def _skill_text(db: Session, actor: Actor, skill) -> str:
-    # the workspace's own refinement rides the prompt exactly as it rides a bundle
-    return _render(skill.files_jsonb.get("SKILL.md", "") + calibration_section(skill.calibration), _render_context(db, actor))
+def _skill_text(db: Session, actor: Actor, skill, *, legacy: bool = False) -> str:
+    context = _render_context(db, actor)
+    body = skill.files_jsonb.get("SKILL.md", "")
+    if legacy:
+        body = legacy_transport(body)
+    return _render(body + calibration_section(skill.calibration), context)
 
 
 def _references(skill) -> list[str]:
     return [path for path in sorted(skill.files_jsonb) if _is_mcp_resource(path)]
 
 
-def _reference_text(db: Session, actor: Actor, skill, path: str) -> str | None:
+def _reference_text(db: Session, actor: Actor, skill, path: str, *, legacy: bool = False) -> str | None:
     if path not in skill.files_jsonb or not _is_mcp_resource(path):
         return None
-    return _render(skill.files_jsonb[path], _render_context(db, actor))
+    text = skill.files_jsonb[path]
+    return _render(legacy_transport(text) if legacy else text, _render_context(db, actor))
 
 
 def _purpose(skill) -> str:
@@ -529,21 +544,24 @@ async def _handle(request: Request, db: Session, actor: Actor, message: dict) ->
     request_id = message.get("id")
     if request_id is None:
         return None  # a notification: acknowledged, nothing to say
+    if not isinstance(params, dict):
+        return _err(request_id, -32602, "Invalid params")
+    legacy = legacy_endpoint(request.scope["route"].path)
     if method == "initialize":
         asked = str(params.get("protocolVersion", ""))
         return _ok(request_id, {
             "protocolVersion": asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
             "capabilities": {"tools": {"listChanged": False}, "prompts": {"listChanged": False}, "resources": {"listChanged": False}},
             "serverInfo": SERVER_INFO,
-            "instructions": INSTRUCTIONS,
+            "instructions": LEGACY_INSTRUCTIONS if legacy else INSTRUCTIONS,
         })
     if method == "ping":
         return _ok(request_id, {})
     if method == "tools/list":
-        return _ok(request_id, {"tools": _available_tools()})
+        return _ok(request_id, {"tools": _available_tools(legacy=legacy)})
     if method == "tools/call":
         name = str(params.get("name", ""))
-        if not any(tool["name"] == name for tool in _available_tools()):
+        if not any(tool["name"] == name for tool in _available_tools(legacy=legacy)):
             return _err(request_id, -32602, f"unknown tool {name!r}")
         args = params.get("arguments", {})
         if not isinstance(args, dict):
@@ -557,7 +575,7 @@ async def _handle(request: Request, db: Session, actor: Actor, message: dict) ->
         skill = _skill(db, actor, name)
         if skill is None:
             return _err(request_id, -32602, f"no skill {name!r} reaches this credential")
-        text = _skill_text(db, actor, skill)
+        text = _skill_text(db, actor, skill, legacy=legacy)
         return _ok(request_id, {
             "description": skill.description or skill.title or skill.name,
             "messages": [{"role": "user", "content": {"type": "text", "text": text}}],
@@ -568,7 +586,7 @@ async def _handle(request: Request, db: Session, actor: Actor, message: dict) ->
         uri = str(params.get("uri", ""))
         match = re.match(r"^oryh://skills/([^/]+)/(.+)$", uri)
         skill = next((s for s in _skills(db, actor) if match and s.name == match.group(1)), None)
-        text = _reference_text(db, actor, skill, match.group(2)) if skill is not None else None
+        text = _reference_text(db, actor, skill, match.group(2), legacy=legacy) if skill is not None else None
         if text is None:
             return _err(request_id, -32602, f"no resource {uri!r} reaches this credential")
         return _ok(request_id, {"contents": [{"uri": uri, "mimeType": "text/markdown", "text": text}]})
@@ -587,7 +605,8 @@ def glama_connector_proof():
     )
 
 
-@router.post("/mcp")
+@router.post(DEFAULT_PATH)
+@router.post(STANDARD_PATH)
 async def mcp_endpoint(
     request: Request,
     db: Annotated[Session, Depends(get_db)],
@@ -614,7 +633,8 @@ async def mcp_endpoint(
     return JSONResponse(body)
 
 
-@router.get("/mcp")
+@router.get(DEFAULT_PATH)
+@router.get(STANDARD_PATH)
 def mcp_stream_not_offered():
     """Stateless server: no server-initiated stream to open."""
     return JSONResponse({"error": "this server is stateless; POST JSON-RPC messages"}, status_code=405)

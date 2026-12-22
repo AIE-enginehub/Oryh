@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import as_utc, utc_now
 from app.core.config import settings
+from app.core.mcp_endpoints import ResourceMismatch
 from app.core.request_context import resolved_base_url
 from app.core.security import generate_token, hash_token
 from app.db.session import bind_tenant_context, get_db
@@ -63,6 +64,10 @@ def start_device_authorization(
     """Begin the browser device flow for an agent that has no credential yet:
     returns the device_code the agent keeps and polls with, and the short
     user_code the person confirms in the web console after signing in."""
+    return start_device(payload, db)
+
+
+def start_device(payload: DeviceStartRequest, db: Session, *, oauth_resource: str | None = None):
     device_code = generate_token()
     user_code = generate_user_code()
     while db.scalar(
@@ -76,6 +81,7 @@ def start_device_authorization(
         device_code_hash=hash_token(device_code),
         user_code=user_code,
         client_name=payload.client_name,
+        oauth_resource=oauth_resource,
         expires_at=utc_now() + timedelta(minutes=settings.device_code_ttl_minutes),
     )
     db.add(row)
@@ -100,6 +106,10 @@ def poll_device_authorization(
 ):
     """Poll the outcome. The minted key is delivered exactly once: the row is
     consumed and its plaintext cleared on the first successful poll."""
+    return poll_device(payload, db)
+
+
+def poll_device(payload: DeviceTokenRequest, db: Session, *, oauth_resource: str | None = None):
     row = db.scalar(
         select(DeviceAuthorization).where(
             DeviceAuthorization.device_code_hash == hash_token(payload.device_code)
@@ -107,6 +117,8 @@ def poll_device_authorization(
     )
     if row is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid device code")
+    if oauth_resource and row.oauth_resource != oauth_resource:
+        raise ResourceMismatch
     if row.status == "pending":
         if as_utc(row.expires_at) < utc_now():
             return {"data": {"status": "expired"}, "meta": {}}

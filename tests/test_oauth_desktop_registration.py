@@ -1,4 +1,5 @@
 """Synthetic OAuth client registration; no production data or network."""
+import json
 import re
 from urllib.parse import parse_qs, urlsplit
 import pytest
@@ -31,7 +32,10 @@ def test_registration_is_opt_in(monkeypatch):
 ])
 def test_registered_client_pkce_consent_and_tool_discovery(monkeypatch, uri, fallback):
     workbuddy = uri in (CALLBACK, CLOUD_CALLBACK, QUALITY_CALLBACK)
-    monkeypatch.setattr(settings, "mcp_legacy_request_enabled", workbuddy)
+    split = workbuddy or uri == GLAMA_INSPECTOR_CALLBACK
+    monkeypatch.setattr(settings, "mcp_legacy_request_enabled", split)
+    path = "/mcp/v2" if split and not workbuddy else "/mcp"
+    other = "/mcp" if path == "/mcp/v2" else "/mcp/v2"
     glama = uri in (GLAMA_INSPECTOR_CALLBACK, GLAMA_APP_CALLBACK)
     monkeypatch.setattr(settings, "oauth_dynamic_registration_enabled", not glama)
     monkeypatch.setattr(settings, "oauth_glama_registration_enabled", glama)
@@ -48,7 +52,7 @@ def test_registered_client_pkce_consent_and_tool_discovery(monkeypatch, uri, fal
         person = _person(client)
         _login(client, person['email'], person['password'])
         verifier, challenge = _pkce()
-        params = {'client_id': registration['client_id'], 'redirect_uri': uri, 'response_type': 'code', 'code_challenge': challenge, 'code_challenge_method': 'S256', 'state': 'synthetic', 'resource': 'http://testserver/mcp'}
+        params = {'client_id': registration['client_id'], 'redirect_uri': uri, 'response_type': 'code', 'code_challenge': challenge, 'code_challenge_method': 'S256', 'state': 'synthetic', 'resource': 'http://testserver' + path}
         assert client.get('/oauth/authorize', params={**params, 'redirect_uri': uri + '?changed=true'}, follow_redirects=False).status_code == 400
         assert client.get('/oauth/authorize', params={**params, 'client_id': 'urn:oryh:oauth-client:invalid'}, follow_redirects=False).status_code == 400
         page = client.get('/oauth/authorize', params=params)
@@ -59,34 +63,78 @@ def test_registered_client_pkce_consent_and_tool_discovery(monkeypatch, uri, fal
         code = parse_qs(urlsplit(approved.headers['location']).query)['code'][0]
         exchange = {'grant_type': 'authorization_code', 'client_id': registration['client_id'], 'redirect_uri': uri, 'code': code, 'code_verifier': verifier}
         assert client.post('/oauth/token', data={**exchange, 'code_verifier': 'wrong'}).status_code == 400
+        swapped = client.post('/oauth/token', data={**exchange, 'resource': 'http://testserver' + other})
+        assert swapped.json()['error'] == 'invalid_target'
         result = client.post('/oauth/token', data=exchange)
         assert result.status_code == 200, result.text
         assert client.post('/oauth/token', data=exchange).status_code == 400
         client.cookies.clear()
         headers = {'Authorization': 'Bearer ' + result.json()['access_token']}
         for method, params in [('initialize', {'protocolVersion': '2025-11-25', 'capabilities': {}, 'clientInfo': {'name': 'synthetic', 'version': '1'}}), ('tools/list', {})]:
-            response = client.post('/mcp', headers=headers, json={'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params})
+            response = client.post(path, headers=headers, json={'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params})
             assert response.status_code == 200, response.text
             assert 'error' not in response.json(), response.text
             if method == 'initialize':
                 assert response.json()['result']['protocolVersion'] == '2025-11-25'
                 headers['MCP-Protocol-Version'] = '2025-11-25'
             else:
-                assert len(response.json()['result']['tools']) == 12 + workbuddy
-        if glama:
-            refreshed = client.post('/oauth/token', data={
-                'grant_type': 'refresh_token',
-                'client_id': registration['client_id'],
-                'refresh_token': result.json()['refresh_token'],
-            })
-            assert refreshed.status_code == 200, refreshed.text
-            headers['Authorization'] = 'Bearer ' + refreshed.json()['access_token']
-            response = client.post('/mcp', headers=headers, json={
-                'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list',
-            })
-            assert response.status_code == 200
-            assert len(response.json()['result']['tools']) == 12 + workbuddy
-        assert client.post('/mcp', json={'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'}).status_code == 401
+                assert len(response.json()['result']['tools']) == (8 if workbuddy else 12)
+        if workbuddy:
+            assert approved.headers["location"].startswith(uri + "?")
+            assert parse_qs(urlsplit(approved.headers["location"]).query)["state"] == ["synthetic"]
+        _check_shared_tools(client, headers, path, legacy=workbuddy)
+        refused = client.post('/oauth/token', data={
+            'grant_type': 'refresh_token', 'resource': 'http://testserver' + other,
+            'refresh_token': result.json()['refresh_token'],
+        })
+        assert refused.json()['error'] == 'invalid_target'
+        refreshed = client.post('/oauth/token', data={
+            'grant_type': 'refresh_token',
+            'client_id': registration['client_id'],
+            'refresh_token': result.json()['refresh_token'],
+        })
+        assert refreshed.status_code == 200, refreshed.text
+        headers['Authorization'] = 'Bearer ' + refreshed.json()['access_token']
+        response = client.post(path, headers=headers, json={
+            'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list',
+        })
+        assert response.status_code == 200
+        assert len(response.json()['result']['tools']) == (8 if workbuddy else 12)
+        _check_shared_tools(client, headers, path, legacy=workbuddy)
+        assert client.post(path, json={'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'}).status_code == 401
+
+
+def _check_shared_tools(client, headers, path, *, legacy):
+    other = "/mcp" if path == "/mcp/v2" else "/mcp/v2"
+    for auth in (headers, {"X-API-Key": headers["Authorization"].split()[1]}):
+        denied = client.post(other, headers=auth, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        assert denied.status_code == 401
+        assert denied.headers["www-authenticate"].endswith(other + '"')
+
+    def rpc(method, **params):
+        response = client.post(path, headers=headers, json={
+            "jsonrpc": "2.0", "id": 3, "method": method, "params": params,
+        })
+        assert response.status_code == 200
+        result = response.json()["result"]
+        assert not result.get("isError")
+        return result
+
+    names = {tool["name"] for tool in rpc("tools/list")["tools"]}
+    if legacy:
+        assert "oryh_request" in names and "oryh_write" not in names
+        response = rpc("tools/call", name="oryh_request", arguments={"method": "GET", "path": "/auth/me"})
+        assert json.loads(response["content"][0]["text"])["data"]["email"] == "admin@oauth-co.example"
+        return
+    assert {"oryh_skills", "oryh_skill", "oryh_read", "oryh_write"} <= names
+    assert "oryh_request" not in names
+    assert "oryh_create_quote_draft" not in names
+    listing = rpc("tools/call", name="oryh_skills", arguments={})
+    assert "oryh-help" in {s["name"] for s in json.loads(listing["content"][0]["text"])["skills"]}
+    skill = rpc("tools/call", name="oryh_skill", arguments={"name": "oryh-help"})
+    assert "references/faq.md" in skill["content"][0]["text"]
+    identity = rpc("tools/call", name="oryh_read", arguments={"path": "/auth/me"})
+    assert identity["structuredContent"]["data"]["email"] == "admin@oauth-co.example"
 
 
 def test_glama_only_registration_rejects_other_callbacks(monkeypatch):

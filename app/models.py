@@ -168,6 +168,8 @@ class Tenant(IdMixin, TimestampMixin, Base):
 class ApiKey(IdMixin, TimestampMixin, Base):
     __tablename__ = "api_keys"
 
+    # OAuth grants keep their audience across rotations. Native keys have none.
+    oauth_resource: Mapped[str | None] = mapped_column(String(500), nullable=True)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
     key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     label: Mapped[str | None] = mapped_column(String(200), nullable=True)
@@ -252,6 +254,7 @@ class DeviceAuthorization(IdMixin, CreatedAtMixin, Base):
 
     __tablename__ = "device_authorizations"
 
+    oauth_resource: Mapped[str | None] = mapped_column(String(500), nullable=True)
     device_code_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     user_code: Mapped[str] = mapped_column(String(16), index=True)
     client_name: Mapped[str | None] = mapped_column(String(200), nullable=True)

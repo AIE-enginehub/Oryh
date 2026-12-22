@@ -7,7 +7,7 @@
 -- those migrations land, dumped from a database migrated to head. The "why"
 -- behind any table lives in its migration's docstring, not here.
 --
--- Alembic revision: 20261210_0138
+-- Alembic revision: 20261222_mcp
 --
 
 --
@@ -130,7 +130,8 @@ CREATE TABLE oryh.api_keys (
     expires_at timestamp with time zone,
     refresh_token_hash character varying(64),
     prior_refresh_token_hash character varying(64),
-    refresh_rotated_at timestamp with time zone
+    refresh_rotated_at timestamp with time zone,
+    oauth_resource character varying(500)
 );
 
 
@@ -1016,6 +1017,7 @@ CREATE TABLE oryh.device_authorizations (
     consumed_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     refresh_token_plaintext character varying(200),
+    oauth_resource character varying(500),
     CONSTRAINT device_authorizations_status_chk CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'denied'::text, 'consumed'::text])))
 );
 

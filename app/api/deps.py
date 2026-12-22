@@ -43,6 +43,7 @@ class Actor:
     write_scope: dict | None = None
     # service actors only: whose machine holds the key (core/permissions.py)
     principal_kind: str = PRINCIPAL_TENANT_SERVICE
+    oauth_resource: str | None = None
 
     @property
     def label(self) -> str:
@@ -92,7 +93,7 @@ def _ensure_flow_runner_allowed(tenant: Tenant) -> None:
         )
 
 
-def _actor_from_user(db: Session, user: User, credential_id: str) -> Actor:
+def _actor_from_user(db: Session, user: User, credential_id: str, oauth_resource: str | None = None) -> Actor:
     return Actor(
         tenant_id=user.tenant_id,
         kind="user",
@@ -100,6 +101,7 @@ def _actor_from_user(db: Session, user: User, credential_id: str) -> Actor:
         user_id=user.id,
         employee_id=user.employee_id,
         credential_id=credential_id,
+        oauth_resource=oauth_resource,
         permissions=permissions_of_role(db, user.tenant_id, user.role),
     )
 
@@ -194,7 +196,7 @@ def _resolve_api_key_actor(db: Session, api_key_value: str) -> Actor:
     user = db.get(User, api_key.user_id)
     if user is None or user.status != "active":
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="API key owner is not active")
-    return _actor_from_user(db, user, api_key.id)
+    return _actor_from_user(db, user, api_key.id, api_key.oauth_resource)
 
 
 def hosted_agent_permissions(db: Session, tenant_id: str) -> frozenset[str]:

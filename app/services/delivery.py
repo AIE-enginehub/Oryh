@@ -52,3 +52,13 @@ def for_delivery(content: str, delivery: str) -> str:
         if keeping:
             kept.append(line)
     return "".join(kept)
+
+
+def legacy_transport(text: str) -> str:
+    """Adapt the shared Markdown's MCP examples, never the stored Skill or its hash."""
+    return (
+        text.replace('`oryh_read`', '`oryh_request` with `method: GET`')
+        .replace('`oryh_write`', '`oryh_request`')
+        .replace('`{"path", "query"}`', '`{"method": "GET", "path": "...", "query": {}}`')
+        .replace('`oryh_contract`', '`oryh_request` (GET /api-contract) with query')
+    )

@@ -99,6 +99,14 @@ def test_mcp_text_carries_no_credential_script_or_bundle_instruction() -> None:
     assert not found, "MCP-delivered skill text still says:\n  " + "\n  ".join(found)
 
 
+def test_legacy_business_examples_use_only_installed_tools() -> None:
+    from app.services.delivery import legacy_transport
+
+    for name, path, content in _mcp_files():
+        rendered = legacy_transport(for_delivery(content, "mcp"))
+        assert not re.search(r"\boryh_(read|write|contract|skills?)\b", rendered), (name, path)
+
+
 def test_bundle_templates_use_local_profiles_and_keep_their_scripts() -> None:
     for path in PRODUCT_SKILLS_DIR.rglob("*"):
         if path.is_file() and path.suffix in (".md", ".json", ".py", ".yaml"):

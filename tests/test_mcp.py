@@ -93,15 +93,8 @@ def test_tools_are_the_rest_contract_bound_and_dispatched_as_the_same_principal(
         assert names.count(_ZH_TEXT['TEXT_9F05995737530266']) == 1
 
 
-def test_reads_and_writes_are_separate_tools_and_the_old_one_still_answers(monkeypatch) -> None:
-    """AIE-enginehub/Oryh#13 (B1): hosts approve by tool, so a read must never
-    travel through a tool marked destructive. oryh_read refuses a write,
-    oryh_write refuses a read and a call with no idempotency_key — each
-    refusal names the tool and argument to use — and oryh_request still
-    answers in compatibility mode, with its answer first and a migration hint after it."""
-    from app.core.config import settings
-
-    monkeypatch.setattr(settings, "mcp_legacy_request_enabled", True)
+def test_reads_and_writes_are_separate_tools() -> None:
+    """Hosts approve by tool; reads and writes cannot substitute for one another."""
     with make_client([]) as client:
         t = provision_tenant(client, company_name="Split Co", email="admin@split-co.example")
         bearer = {"Authorization": f"Bearer {t['plain_text_api_key']}"}
@@ -114,7 +107,7 @@ def test_reads_and_writes_are_separate_tools_and_the_old_one_still_answers(monke
         assert "method" not in tools["oryh_read"]["inputSchema"]["required"]
         assert tools["oryh_write"]["inputSchema"]["required"] == ["method", "path", "idempotency_key"]
         assert "GET" not in tools["oryh_write"]["inputSchema"]["properties"]["method"]["enum"]
-        assert tools["oryh_request"]["description"].startswith("DEPRECATED")
+        assert "oryh_request" not in tools
 
         read = call("oryh_read", {"path": "/customers", "query": {"size": 5}})
         assert not read.get("isError") and read["structuredContent"]["data"] == []
@@ -133,12 +126,6 @@ def test_reads_and_writes_are_separate_tools_and_the_old_one_still_answers(monke
         written = call("oryh_write", {"method": "POST", "path": "/customers", "body": {"name": "Keyed"},
                                       "idempotency_key": "split-co-1"})
         assert not written.get("isError") and written["structuredContent"]["data"]["name"] == "Keyed"
-
-        legacy = call("oryh_request", {"method": "GET", "path": "/customers"})
-        assert not legacy.get("isError")
-        assert legacy["structuredContent"]["data"][0]["name"] == "Keyed", "the old tool still answers"
-        assert '"data"' in legacy["content"][0]["text"], "its answer stays first"
-        assert "deprecated" in legacy["content"][-1]["text"] and "oryh_read" in legacy["content"][-1]["text"]
 
 
 def test_prompts_and_resources_are_the_callers_skills() -> None:
@@ -274,16 +261,14 @@ def test_unknown_initialize_version_falls_back_but_invalid_transport_version_is_
         assert _rpc(client, headers, "tools/list").status_code == 200
 
 
-def test_mcp_tool_metadata_describes_operations_without_directing_skill_execution(monkeypatch):
+def test_mcp_tool_metadata_describes_operations_without_directing_skill_execution():
     from app.api.mcp import INSTRUCTIONS, _available_tools
-    from app.core.config import settings
 
     text = INSTRUCTIONS.lower()
     assert len(text.split()) <= 150
     assert all(word in text for word in ("preview", "inferred values", "explicit user confirmation",
                                          "403", "missing capability", "404", "not visible", "idempotency key"))
-    monkeypatch.setattr(settings, "mcp_legacy_request_enabled", True)
-    tools = {t["name"]: t for t in _available_tools()}
+    tools = {t["name"]: t for t in _available_tools() + _available_tools(legacy=True)}
     assert len(tools) == 13
     for name, tool in tools.items():
         hints = tool["annotations"]

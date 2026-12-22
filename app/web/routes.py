@@ -291,6 +291,7 @@ def device_approve(request: Request, actor: WebActor, db: Db, code: Annotated[st
         tenant_id=actor.tenant_id,
         key_hash=hash_api_key(plaintext),
         label=f"device:{auth.client_name or 'agent'}",
+        oauth_resource=auth.oauth_resource,
         user_id=user.id,
         role=user.role,
         is_active=True,
