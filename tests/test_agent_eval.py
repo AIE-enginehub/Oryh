@@ -135,7 +135,9 @@ def _replayer(task: dict, reply_for):
     return post, requests
 
 
-def test_anthropic_runtime_drives_a_task(monkeypatch) -> None:
+def test_anthropic_runtime_drives_a_task() -> None:
+    from app.api.mcp import INSTRUCTIONS
+
     task = next(t for t in TASKS if t["id"] == "open-invoices")
 
     def reply(step, n):
@@ -149,7 +151,8 @@ def test_anthropic_runtime_drives_a_task(monkeypatch) -> None:
     assert result["success"], result["checks"]
     assert result["metrics"]["model_input_tokens"] == 400
     first = requests[0]
-    assert first["model"] == "test-model" and "Five rules hold everywhere" in first["system"]
+    assert first["model"] == "test-model"
+    assert INSTRUCTIONS and INSTRUCTIONS in first["system"]
     assert {t["name"] for t in first["tools"]} >= {"oryh_read", "oryh_write", "oryh_skill"}
     assert "input_schema" in first["tools"][0]
     last = requests[-1]["messages"][-1]

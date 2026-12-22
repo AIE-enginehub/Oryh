@@ -22,6 +22,8 @@ from __future__ import annotations
 import ast
 import pathlib
 
+import pytest
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 API = ROOT / "app/api"
 WRITE_VERBS = {"post", "patch", "put", "delete"}
@@ -45,7 +47,8 @@ UNAUDITED: dict[str, str] = {
         "opt-in public-client metadata, with no tenant actor, secret or access grant; "
         "login, consent and PKCE remain required, and token issuance is audited"
     ),
-    "mcp.py POST /mcp": "a transport: every write it carries runs the REST endpoint, which audits it",
+    "mcp.py POST /mcp": "transport only; the dispatched REST endpoint owns the audit",
+    "mcp.py POST /mcp/v2": "transport only; the dispatched REST endpoint owns the audit",
     "auth.py POST /token/refresh": (
         "the rotation IS audited — by the ORM trail, as api_key.updated with both"
         " hashes redacted, and the replay-revocation branch as is_active"
@@ -256,6 +259,41 @@ def _declared_endpoints(path, tree: ast.Module, helpers: dict[str, ast.AST]) -> 
     return found
 
 
+def _string_constants(tree: ast.Module) -> dict[str, str]:
+    values = {}
+    for node in tree.body:
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
+            continue
+        if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    values[target.id] = node.value.value
+    return values
+
+
+def _route_path(expr: ast.expr, tree: ast.Module, path: pathlib.Path) -> str:
+    """Resolve literal paths and named strings without executing application code."""
+    if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+        return expr.value
+    if isinstance(expr, ast.Name):
+        constants = _string_constants(tree)
+        if expr.id in constants:
+            return constants[expr.id]
+        for node in tree.body:
+            if not isinstance(node, ast.ImportFrom) or node.level or not node.module or not node.module.startswith("app."):
+                continue
+            for alias in node.names:
+                if (alias.asname or alias.name) != expr.id:
+                    continue
+                source = ROOT.joinpath(*node.module.split(".")).with_suffix(".py")
+                if source.is_file():
+                    imported = _string_constants(ast.parse(source.read_text(encoding="utf-8")))
+                    if alias.name in imported:
+                        return imported[alias.name]
+    raise AssertionError(f"{path.name}:{expr.lineno}: unresolved write route {ast.unparse(expr)}")
+
+
 def _write_endpoints() -> list[tuple[str, bool]]:
     helpers = _helpers()
     found: list[tuple[str, bool]] = []
@@ -265,13 +303,13 @@ def _write_endpoints() -> list[tuple[str, bool]]:
         for node in tree.body:
             if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 continue
-            routes = [
-                f"{path.name} {d.func.attr.upper()} {d.args[0].value}"
-                for d in node.decorator_list
-                if isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute)
-                and d.func.attr in WRITE_VERBS and d.args
-                and isinstance(d.args[0], ast.Constant)
-            ]
+            routes = []
+            for d in node.decorator_list:
+                if not isinstance(d, ast.Call) or not isinstance(d.func, ast.Attribute) or d.func.attr not in WRITE_VERBS:
+                    continue
+                expr = d.args[0] if d.args else next((kw.value for kw in d.keywords if kw.arg == "path"), None)
+                assert expr is not None, f"{path.name}:{d.lineno}: missing write route path"
+                routes.append(f"{path.name} {d.func.attr.upper()} {_route_path(expr, tree, path)}")
             if routes:
                 audited = _audits(node, helpers)
                 found += [(route, audited) for route in routes]
@@ -283,6 +321,29 @@ def test_the_write_endpoints_were_found() -> None:
     endpoints = _write_endpoints()
     assert len(endpoints) > 150, f"only {len(endpoints)} write endpoints parsed"
     assert any(audited for _, audited in endpoints)
+
+
+def test_both_mcp_transports_are_scanned() -> None:
+    routes = [route for route, _ in _write_endpoints() if route.startswith("mcp.py POST ")]
+    assert routes.count("mcp.py POST /mcp") == 1
+    assert routes.count("mcp.py POST /mcp/v2") == 1
+
+
+def test_named_routes_and_unresolved_paths(tmp_path, monkeypatch) -> None:
+    monkeypatch.setitem(globals(), "ROOT", tmp_path)
+    monkeypatch.setitem(globals(), "API", tmp_path / "app/api")
+    API.mkdir(parents=True)
+    (tmp_path / "app/paths.py").write_text('ITEM = "/item"\n', encoding="utf-8")
+    module = API / "example.py"
+    module.write_text(
+        'from app.paths import ITEM as ROUTE\nLOCAL: str = "/local"\n'
+        '@router.patch(path=ROUTE)\n@router.post(LOCAL)\ndef write(): pass\n',
+        encoding="utf-8",
+    )
+    assert _write_endpoints() == [("example.py PATCH /item", False), ("example.py POST /local", False)]
+    module.write_text("@router.post(dynamic_path())\ndef write(): pass\n", encoding="utf-8")
+    with pytest.raises(AssertionError, match="unresolved write route"):
+        _write_endpoints()
 
 
 def test_every_write_either_audits_or_is_listed() -> None:
