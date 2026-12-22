@@ -51,26 +51,16 @@ router = APIRouter(include_in_schema=False)
 # negotiate the preferred revision instead of an invented future version.
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 SERVER_INFO = {"name": "oryh", "version": "1"}
-# Many clients never load prompts: an agent may see only the tools and this
-# string. So the rules every skill shares live here too, compressed. Keep it
-# within about 150 words (clients truncate); tests/test_mcp.py pins each rule.
+# Factual metadata, not an instruction to download or execute remote content.
 INSTRUCTIONS = (
-    "oryh is an AI-native ERP/CRM. Tools are the mechanics; the judgement lives "
-    "in the skills. Before acting at a desk, fetch its skill (oryh_skills lists "
-    "them, oryh_skill returns one) and follow it. If you cannot, stay read-only "
-    "and tell the person. Five rules hold everywhere: "
-    "1. Confirm before writing: show the facts about to be written and wait for "
-    "an explicit yes. "
-    "2. Label every value you supplied yourself (a date, amount or match not "
-    "stated). "
-    "3. On 403, stop and name the missing capability the detail gives; no other "
-    "route grants it. "
-    "4. A 404 does not mean it does not exist: it may be a record you may not "
-    "read. Say so; do not search elsewhere. "
-    "5. Every write carries an idempotency key: a new UUID per act, the same "
-    "one on a retry. "
-    "Answer the person's question first and only what was asked."
+    "Oryh records ERP and CRM facts. Business rules are versioned workspace data. "
+    "Skills and references are available to authorized users on request. "
+    "The write workflow requires a preview of the facts, identification of inferred values "
+    "and explicit user confirmation. Consent is managed by the client, not by an idempotency key. "
+    "Each oryh_write action has its own idempotency key; retries reuse the same key and payload. "
+    "A 403 indicates a missing capability. A 404 can mean the record is not visible."
 )
+REST_DOCS = "Oryh REST API v1: https://docs.oryh.ai/reference/rest/"
 
 READ = "GET"
 API = "/api/v1"
@@ -110,6 +100,7 @@ def _mcp_actor(
 
 def _tool(
     name: str,
+    title: str,
     description: str,
     properties: dict,
     required: list[str],
@@ -127,9 +118,11 @@ def _tool(
     carry the writer's hints, which made every read look like a write."""
     return {
         "name": name,
+        "title": title,
         "description": description,
         "inputSchema": {"type": "object", "properties": properties, "required": required},
         "annotations": {
+            "title": title,
             "readOnlyHint": read_only,
             "destructiveHint": False if read_only else destructive,
             "idempotentHint": True if read_only else idempotent,
@@ -138,15 +131,12 @@ def _tool(
     }
 
 
-TOOLS: list[dict] = [
+_TOOL_DEFINITIONS = [
     _tool(
-        "oryh_read",
-        "Read anything in oryh: a GET of any REST operation exactly as the skills document it — path "
-        "under /api/v1 (e.g. /customers, /sales-orders/{id}/detail) and optional query parameters in "
-        "`query`, never in the path. Never writes. The response is the API's own envelope; a 4xx is "
-        "returned as an error with the API's detail — read it, it names the fix. A 403 names the "
-        "missing capability: stop and say so. A 404 may be a record you may not read, not a missing one. Paths outside the "
-        "OpenAPI contract are refused. Writes go through oryh_write.",
+        "oryh_read", "Read Oryh data",
+        "Returns the response for a GET path under /api/v1, with optional query parameters. A 403 "
+        "indicates a missing capability; a 404 may indicate a record the caller may not read. "
+        f"{REST_DOCS}",
         {
             "path": {"type": "string"},
             "query": {"type": "object", "additionalProperties": True},
@@ -155,14 +145,12 @@ TOOLS: list[dict] = [
         read_only=True,
     ),
     _tool(
-        "oryh_write",
-        "Change something in oryh: a POST, PATCH, PUT or DELETE of a REST operation exactly as the "
-        "skills document it. Only after the person confirmed: show them the facts this will write, "
-        "label every value you supplied yourself, and wait for an explicit yes. Give method, path under /api/v1 (e.g. /customers, /sales-orders/{id}/submit), "
-        "optional query and JSON body. idempotency_key is required: a UUID you make up for this one "
-        "act. If the call is cut off, repeat it with the same key and body — the server answers what "
-        "the first attempt did and writes nothing twice. A 4xx is returned as an error with the API's "
-        "detail. Reads go through oryh_read.",
+        "oryh_write", "Change Oryh records",
+        "Creates, changes or deletes records via POST, PATCH, PUT or DELETE under /api/v1. Inputs "
+        "are the method, path, optional query and JSON body, and a required idempotency_key. "
+        "Intended for user-confirmed facts after a preview identifying inferred values. Retries use "
+        "the original key and payload. "
+        f"{REST_DOCS}",
         {
             "method": {"type": "string", "enum": ["POST", "PATCH", "PUT", "DELETE"]},
             "path": {"type": "string"},
@@ -175,10 +163,10 @@ TOOLS: list[dict] = [
         destructive=True,
     ),
     _tool(
-        "oryh_request",
-        "DEPRECATED — use oryh_read for GET and oryh_write for every write; this tool is kept for one "
-        "release so older prompts keep working. Calls any oryh REST operation: method, path under "
-        "/api/v1, optional query and JSON body, and an idempotency_key on every write.",
+        "oryh_request", "Legacy Oryh request",
+        "DEPRECATED compatibility for older clients. Accepts GET, POST, PATCH, PUT or DELETE under "
+        "/api/v1, with optional query, body and idempotency key. "
+        f"{REST_DOCS}",
         {
             "method": {"type": "string", "enum": ["GET", "POST", "PATCH", "PUT", "DELETE"]},
             "path": {"type": "string"},
@@ -191,55 +179,88 @@ TOOLS: list[dict] = [
         destructive=True,
     ),
     _tool(
-        "oryh_skills",
-        "The skills this credential can use, each with its one-line purpose: pick the one for the "
-        "business at hand, then fetch it with oryh_skill. Never writes.",
+        "oryh_skills", "List available Oryh Skills",
+        "Lists accessible workspace Skills with a name, title and purpose for each.",
         {},
         [],
         read_only=True,
     ),
     _tool(
-        "oryh_skill",
-        "Fetch a skill's full text, with this workspace's calibration — the same text as the MCP prompt "
-        "of that name. Fetch the relevant skill before handling that kind of business and follow its "
-        "confirmation and never-do rules: no skill, no write. Pass `reference` (a path the skill lists, "
-        "e.g. references/api.md) to read one of its reference files. Never writes.",
+        "oryh_skill", "View an Oryh Skill",
+        "Returns the requested workspace Skill as text, including calibration, or one named "
+        "reference file. Access depends on the current account.",
         {"name": {"type": "string"}, "reference": {"type": "string"}},
         ["name"],
         read_only=True,
     ),
     _tool(
-        "oryh_contract",
-        "One operation's contract: every query parameter and body field with type and required/optional. "
-        "Read the skill's flow first; call this only when a parameter is uncertain, instead of loading the "
-        "skill's whole api-contract reference. `path` may be the template or a concrete path "
-        "(/sales-orders/{order_id}/submit or /sales-orders/42/submit). Never writes.",
+        "oryh_contract", "Inspect an Oryh API operation",
+        "Returns the parameter and body schema for one operation. The method and path select an API "
+        "definition, not an operation to execute. Accepts a path template or a concrete path. "
+        f"{REST_DOCS}",
         {"method": {"type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"]}, "path": {"type": "string"}},
         ["method", "path"],
         read_only=True,
     ),
     _tool(
-        "oryh_list",
-        "List a collection with filters (status, keyword, ids, page/size) — the everyday answer: "
-        "master-data lists return active rows unless status=all is passed.",
+        "oryh_list", "List Oryh records",
+        "Returns a collection page with optional filters such as status, keyword, ids, page and "
+        "size. Master data defaults to active records. "
+        f"{REST_DOCS}",
         {"collection": {"type": "string"}, "filters": {"type": "object", "additionalProperties": True}},
         ["collection"],
         read_only=True,
     ),
-    _tool("oryh_get", "Read one record by id.", {"collection": {"type": "string"}, "id": {"type": "string"}}, ["collection", "id"], read_only=True),
-    _tool("oryh_detail", "Read a document's /detail — lines, derived totals, drift, execution.", {"collection": {"type": "string"}, "id": {"type": "string"}}, ["collection", "id"], read_only=True),
-    _tool("builtin_object_types", "What oryh ships — before ever proposing a custom object.", {}, [], read_only=True),
-    _tool("object_directory", "Every object type this workspace has, builtin and custom, with counts.", {}, [], read_only=True),
-    _tool("setup_report", "Where this workspace stands: derived from live data, stored nowhere.", {}, [], read_only=True),
     _tool(
-        "upload_attachment",
-        "Upload evidence (receipt, contract original, picture) — base64 bytes, 10 MB max, deduplicated by content; returns the attachment id to link from a document.",
+        "oryh_get", "Get an Oryh record",
+        "Returns one visible record by collection and ID. "
+        f"{REST_DOCS}",
+        {"collection": {"type": "string"}, "id": {"type": "string"}}, ["collection", "id"],
+        read_only=True,
+    ),
+    _tool(
+        "oryh_detail", "View Oryh document details",
+        "Returns document lines, totals, drift and execution details by collection and ID. "
+        f"{REST_DOCS}",
+        {"collection": {"type": "string"}, "id": {"type": "string"}}, ["collection", "id"],
+        read_only=True,
+    ),
+    _tool(
+        "builtin_object_types", "List built-in Oryh object types",
+        "Lists the built-in business object types supported by Oryh.",
+        {}, [],
+        read_only=True,
+    ),
+    _tool(
+        "object_directory", "Browse workspace objects",
+        "Lists built-in and custom object types in the workspace with record counts.",
+        {}, [],
+        read_only=True,
+    ),
+    _tool(
+        "setup_report", "View workspace setup",
+        "Summarizes workspace setup from live data without storing a report.",
+        {}, [],
+        read_only=True,
+    ),
+    _tool(
+        "upload_attachment", "Upload an Oryh attachment",
+        "Stores a receipt, contract or image from base64 content (10 MB maximum). Deduplicates by "
+        "content and returns the attachment ID.",
         {"filename": {"type": "string"}, "content_type": {"type": "string"}, "content_base64": {"type": "string"}},
         ["filename", "content_type", "content_base64"],
         read_only=False,
+        destructive=True,
         idempotent=True,
     ),
 ]
+
+
+def _available_tools() -> list[dict]:
+    """Discovery and execution use the same deployment policy, even for cached clients."""
+    if settings.mcp_legacy_request_enabled:
+        return _TOOL_DEFINITIONS
+    return [tool for tool in _TOOL_DEFINITIONS if tool["name"] != "oryh_request"]
 
 
 @lru_cache(maxsize=1)
@@ -276,7 +297,7 @@ async def _dispatch(request: Request, method: str, path: str, query: dict | None
     and every guard are the REST ones."""
     path = _normalise_path(path)
     if not _in_contract(method, path):
-        return {"isError": True, "content": [{"type": "text", "text": f"{method} {path} is not an operation of the oryh API — see the skill's api reference"}]}
+        return _refusal(f"{method} {path} is not an operation of the Oryh API. {REST_DOCS}")
     headers = {}
     for name in ("authorization", "x-api-key", "cookie", "x-csrf-token"):
         if name in request.headers:
@@ -336,7 +357,7 @@ async def _call_tool(request: Request, db: Session, actor: Actor, name: str, arg
                     if method == READ else f"method must be one of {', '.join(WRITES)}")
             return _refusal(f"oryh_write only writes: {hint}.")
         key = args.get("idempotency_key")
-        if not isinstance(key, str) or not key.strip():
+        if not isinstance(key, str) or not key.strip() or len(key) > 200:
             return _refusal("oryh_write needs an idempotency_key: make up a new UUID for this one act and "
                             "repeat the call with it. If a call is cut off, repeat it with the same key and "
                             "body — the server answers what the first attempt did and writes nothing twice.")
@@ -519,13 +540,15 @@ async def _handle(request: Request, db: Session, actor: Actor, message: dict) ->
     if method == "ping":
         return _ok(request_id, {})
     if method == "tools/list":
-        return _ok(request_id, {"tools": TOOLS})
+        return _ok(request_id, {"tools": _available_tools()})
     if method == "tools/call":
         name = str(params.get("name", ""))
-        try:
-            result = await _call_tool(request, db, actor, name, params.get("arguments") or {})
-        except KeyError:
+        if not any(tool["name"] == name for tool in _available_tools()):
             return _err(request_id, -32602, f"unknown tool {name!r}")
+        args = params.get("arguments", {})
+        if not isinstance(args, dict):
+            return _err(request_id, -32602, "Tool arguments must be an object")
+        result = await _call_tool(request, db, actor, name, args)
         return _ok(request_id, result)
     if method == "prompts/list":
         return _ok(request_id, {"prompts": _prompt_entries(db, actor)})

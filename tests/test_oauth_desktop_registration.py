@@ -30,6 +30,8 @@ def test_registration_is_opt_in(monkeypatch):
     (GLAMA_APP_CALLBACK, GLAMA_APP_LOOPBACK_CALLBACK),
 ])
 def test_registered_client_pkce_consent_and_tool_discovery(monkeypatch, uri, fallback):
+    workbuddy = uri in (CALLBACK, CLOUD_CALLBACK, QUALITY_CALLBACK)
+    monkeypatch.setattr(settings, "mcp_legacy_request_enabled", workbuddy)
     glama = uri in (GLAMA_INSPECTOR_CALLBACK, GLAMA_APP_CALLBACK)
     monkeypatch.setattr(settings, "oauth_dynamic_registration_enabled", not glama)
     monkeypatch.setattr(settings, "oauth_glama_registration_enabled", glama)
@@ -70,7 +72,7 @@ def test_registered_client_pkce_consent_and_tool_discovery(monkeypatch, uri, fal
                 assert response.json()['result']['protocolVersion'] == '2025-11-25'
                 headers['MCP-Protocol-Version'] = '2025-11-25'
             else:
-                assert len(response.json()['result']['tools']) == 13
+                assert len(response.json()['result']['tools']) == 12 + workbuddy
         if glama:
             refreshed = client.post('/oauth/token', data={
                 'grant_type': 'refresh_token',
@@ -83,7 +85,7 @@ def test_registered_client_pkce_consent_and_tool_discovery(monkeypatch, uri, fal
                 'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list',
             })
             assert response.status_code == 200
-            assert len(response.json()['result']['tools']) == 13
+            assert len(response.json()['result']['tools']) == 12 + workbuddy
         assert client.post('/mcp', json={'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'}).status_code == 401
 
 

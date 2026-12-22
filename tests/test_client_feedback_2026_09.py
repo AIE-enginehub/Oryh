@@ -104,9 +104,11 @@ def test_mcp_tools_say_whether_they_read_or_write() -> None:
         for name in ("oryh_read", "oryh_skills", "oryh_skill", "oryh_contract", "oryh_list", "oryh_get", "oryh_detail", "builtin_object_types", "object_directory", "setup_report"):
             assert tools[name]["annotations"]["readOnlyHint"] is True, name
             assert tools[name]["annotations"]["destructiveHint"] is False, name
-        for name in ("oryh_write", "oryh_request"):
-            assert tools[name]["annotations"] == {
-                "readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False}, name
+        assert "oryh_request" not in tools
+        assert tools["oryh_write"]["annotations"] == {
+            "title": tools["oryh_write"]["title"], "readOnlyHint": False, "destructiveHint": True,
+            "idempotentHint": False, "openWorldHint": False}
+        assert tools["upload_attachment"]["annotations"]["destructiveHint"] is True
         assert tools["upload_attachment"]["annotations"]["readOnlyHint"] is False
         assert tools["upload_attachment"]["annotations"]["idempotentHint"] is True, "deduplicated by content"
 

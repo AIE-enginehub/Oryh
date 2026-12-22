@@ -47,6 +47,7 @@ services:
       # Leave unset on a box reached by plain http; links and origin checks
       # then follow the address each request came in on.
       ORYH_BASE_URL: ${ORYH_BASE_URL:-}
+      ORYH_MCP_LEGACY_REQUEST_ENABLED: ${ORYH_MCP_LEGACY_REQUEST_ENABLED:-false}
       # "console" prints outbound mail (invitations, password resets) to this
       # service's log — a standalone box has no SMTP until its operator adds
       # one, and invitations must still be usable from `docker compose logs`.

@@ -49,13 +49,14 @@ def test_tools_are_the_rest_contract_bound_and_dispatched_as_the_same_principal(
         assert init.status_code == 200
         result = init.json()["result"]
         assert result["protocolVersion"] == "2025-06-18" and "tools" in result["capabilities"]
-        assert "judgement lives in the skills" in result["instructions"]
+        assert "versioned workspace data" in result["instructions"]
 
         notified = client.post("/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}, headers=bearer)
         assert notified.status_code == 202, "a notification is acknowledged with nothing to say"
 
         tools = {tool["name"] for tool in _rpc(client, bearer, "tools/list").json()["result"]["tools"]}
-        assert {"oryh_read", "oryh_write", "oryh_request", "oryh_list", "oryh_get", "builtin_object_types", "upload_attachment"} <= tools
+        assert {"oryh_read", "oryh_write", "oryh_list", "oryh_get", "builtin_object_types", "upload_attachment"} <= tools
+        assert "oryh_request" not in tools
 
         client.post("/api/v1/customers", json={"name": _ZH_TEXT['TEXT_85DED9E803B8D55E']}, headers=admin)
         listed = _rpc(client, bearer, "tools/call", {"name": "oryh_list", "arguments": {"collection": "customers"}}).json()["result"]
@@ -92,12 +93,15 @@ def test_tools_are_the_rest_contract_bound_and_dispatched_as_the_same_principal(
         assert names.count(_ZH_TEXT['TEXT_9F05995737530266']) == 1
 
 
-def test_reads_and_writes_are_separate_tools_and_the_old_one_still_answers() -> None:
+def test_reads_and_writes_are_separate_tools_and_the_old_one_still_answers(monkeypatch) -> None:
     """AIE-enginehub/Oryh#13 (B1): hosts approve by tool, so a read must never
     travel through a tool marked destructive. oryh_read refuses a write,
     oryh_write refuses a read and a call with no idempotency_key — each
     refusal names the tool and argument to use — and oryh_request still
-    answers, with its answer first and a migration hint after it."""
+    answers in compatibility mode, with its answer first and a migration hint after it."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "mcp_legacy_request_enabled", True)
     with make_client([]) as client:
         t = provision_tenant(client, company_name="Split Co", email="admin@split-co.example")
         bearer = {"Authorization": f"Bearer {t['plain_text_api_key']}"}
@@ -248,8 +252,9 @@ def test_protocol_negotiation_and_tool_discovery(version):
         listed = _rpc(client, headers, "tools/list")
         assert listed.status_code == 200
         tools = listed.json()["result"]["tools"]
-        assert len(tools) == 13
-        assert {"oryh_read", "oryh_write", "oryh_request"} <= {tool["name"] for tool in tools}
+        assert len(tools) == 12
+        assert {"oryh_read", "oryh_write"} <= {tool["name"] for tool in tools}
+        assert "oryh_request" not in {tool["name"] for tool in tools}
         assert all(tool["inputSchema"]["type"] == "object" for tool in tools)
 
 
@@ -269,29 +274,30 @@ def test_unknown_initialize_version_falls_back_but_invalid_transport_version_is_
         assert _rpc(client, headers, "tools/list").status_code == 200
 
 
-def test_the_rules_every_skill_shares_reach_an_agent_that_never_loads_a_prompt() -> None:
-    """Many clients show the agent only the tools and the instructions string,
-    never the prompts. The shared rules must therefore be in that string, short
-    enough not to be truncated, and no later edit may quietly drop one."""
-    from app.api.mcp import INSTRUCTIONS, TOOLS
+def test_mcp_tool_metadata_describes_operations_without_directing_skill_execution(monkeypatch):
+    from app.api.mcp import INSTRUCTIONS, _available_tools
+    from app.core.config import settings
 
     text = INSTRUCTIONS.lower()
-    assert len(INSTRUCTIONS.split()) <= 150, "clients truncate long instructions"
-    rules = {
-        "fetch the skill first, else read-only": ("fetch its skill", "stay read-only"),
-        "confirm before writing, showing the facts": ("confirm before writing", "facts", "explicit yes"),
-        "label values you supplied": ("label", "supplied yourself"),
-        "403 names the missing capability": ("403", "missing capability", "stop"),
-        "404 is not proof of absence": ("404", "does not mean it does not exist", "may not read"),
-        "every write carries an idempotency key": ("every write", "idempotency key"),
-    }
-    for rule, words in rules.items():
-        assert all(word in text for word in words), f"instructions lost the rule: {rule}"
-
-    described = {tool["name"]: tool["description"].lower() for tool in TOOLS}
-    assert all(w in described["oryh_write"] for w in ("confirmed", "facts", "supplied yourself", "idempotency_key")), \
-        "the write tool carries the write rules for a client that shows only tool descriptions"
-    assert all(w in described["oryh_read"] for w in ("403", "missing capability", "404", "may not read"))
+    assert len(text.split()) <= 150
+    assert all(word in text for word in ("preview", "inferred values", "explicit user confirmation",
+                                         "403", "missing capability", "404", "not visible", "idempotency key"))
+    monkeypatch.setattr(settings, "mcp_legacy_request_enabled", True)
+    tools = {t["name"]: t for t in _available_tools()}
+    assert len(tools) == 13
+    for name, tool in tools.items():
+        hints = tool["annotations"]
+        assert len(name) <= 64 and tool["title"].strip() == hints["title"] != ""
+        assert hints["readOnlyHint"] is (name not in {"oryh_request", "oryh_write", "upload_attachment"})
+        assert hints["destructiveHint"] is not hints["readOnlyHint"]
+        if {"path", "collection"} & tool["inputSchema"]["properties"].keys():
+            assert "https://docs.oryh.ai/reference/rest/" in tool["description"]
+    descriptions = " ".join(t["description"].lower() for t in tools.values())
+    for phrase in ("fetch its skill", "follow it", "no skill, no write", "wait for an explicit yes",
+                   "read the skill", "fetch the relevant skill", "then fetch it"):
+        assert phrase not in text and phrase not in descriptions
+    assert "user-confirmed" in tools["oryh_write"]["description"]
+    assert "idempotency_key" in tools["oryh_write"]["description"]
 
 
 def test_a_client_that_never_loads_prompts_gets_the_skills_through_tools() -> None:
@@ -311,7 +317,7 @@ def test_a_client_that_never_loads_prompts_gets_the_skills_through_tools() -> No
         tools = {tool["name"]: tool for tool in _rpc(client, member, "tools/list").json()["result"]["tools"]}
         for name in ("oryh_skills", "oryh_skill"):
             assert tools[name]["annotations"]["readOnlyHint"] is True
-        assert "no skill, no write" in tools["oryh_skill"]["description"]
+        assert "reference file" in tools["oryh_skill"]["description"]
 
         listed = loads(call(member, "oryh_skills", {})["content"][0]["text"])["skills"]
         names = {s["name"] for s in listed}

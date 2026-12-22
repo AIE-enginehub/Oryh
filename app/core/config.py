@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     # actually came in on (see app.core.request_context). Set it in production
     # to the real console domain so links are stable behind proxies.
     base_url: str = ""
+    # Temporary opt-in for deployments with older MCP clients.
+    # Never negotiate this with an untrusted client or request hostname.
+    mcp_legacy_request_enabled: bool = False
     # Opt-in public-client registration for MCP hosts such as WorkBuddy.
     oauth_dynamic_registration_enabled: bool = False
     # Permit only the observed WorkBuddy Open Platform connectivity callback.
